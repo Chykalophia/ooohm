@@ -36,6 +36,13 @@ Any other static host works too: serve the folder as is.
 `og:image`, `og:url` and the canonical link in `index.html` name the domain, since link previews ignore
 relative URLs. Change all three if the site moves.
 
+## Analytics
+
+Every page loads Google Tag Manager (`GTM-NPR9CFLF`), which sends to the GA4 property "OOOHM Marketing"
+in the Chykalophia Group account. The GA4 tag and anything else are configured in the container, not here.
+The snippet sits in two places: `index.html` and the page template in `demo/build-docs.mjs` (rerun
+`node site/demo/build-docs.mjs` after changing it there). Change both together.
+
 ## What's on the page
 
 - **The request sentence** (hero): a working copy of the app's sentence form. It counts working days

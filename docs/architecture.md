@@ -1311,7 +1311,8 @@ for every year they have an allowance row or booked days (computed by the dashbo
 entries about them as the viewer words them (`listAuditEntriesAbout`: the names load once, then a thousand rows per
 query, at most the newest 10,000). Admins of the person's company only (anyone else, another company's id or a
 tombstone: a bare 404), `Cache-Control: no-store`, a file name by short id (never the name), cells that look like a
-formula prefixed with `'` (`src/domain/csv.ts`). Each download is audited as `user.records_exported` (an audit row
+formula prefixed with `'`, at the start and after any comma, semicolon, tab or line break, and quoted when they
+hold one, so no locale's list separator splits a formula out (`src/domain/csv.ts`). Each download is audited as `user.records_exported` (an audit row
 and no event: nothing changed). Being a GET that writes and hands out personal data, it refuses a request another
 site started (`Sec-Fetch-Site` other than `same-origin` or `none`; `isCrossSiteRequest`) with a 404, so a link
 elsewhere cannot make a signed-in admin's browser download it. A full scrub deletes the export's audit row with the

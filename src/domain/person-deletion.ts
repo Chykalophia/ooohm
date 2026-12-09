@@ -409,24 +409,36 @@ export function nameInUse(person: { name: string; deletionMode: string | null })
 }
 
 /**
- * The strings to look for in stored text before redacting it, lowercased: the email, the
- * longest word of each free-text name, each as written and as escaped inside JSON, and
- * the person's id (which finds the records that are theirs, whatever name they hold).
- * A name is looked for by one word because the rewrite matches its words with any run of
- * spaces between them (two spaces, a line break, or `\n` inside JSON), which no single
- * substring covers. So the lookup finds every row the rewrite would change (as far as
- * the database lowercases letters as JavaScript does), and some it then leaves alone.
+ * The strings to look for in stored text before redacting it, folded ({@link foldForLookup}):
+ * the email, one ASCII stretch of each free-text name, each as written and as escaped
+ * inside JSON, and the person's id (which finds the records that are theirs, whatever
+ * name they hold). A name is looked for by part of one word because the rewrite matches
+ * its words with any run of spaces between them (two spaces, a line break, or `\n` inside
+ * JSON), which no single substring covers; and by ASCII only, because the rewrite's
+ * Unicode case folding matches letters ("σ" and "ς", "Á" and "á") that a database's
+ * lower() may not fold, while the only non-ASCII letters it folds into ASCII are the two
+ * {@link LOOKUP_FOLDS} undoes on both sides. So the lookup finds every row the rewrite
+ * would change, and some it then leaves alone. A name with no ASCII at all ("Σίγμα") is
+ * looked for by the empty string, which every row holds.
  */
 export function redactionNeedles(r: PersonRedaction): string[] {
-  // Any one word finds every text the rewrite changes (all of them must be there); the
-  // longest that is not a common short word finds the fewest others.
-  const rank = (w: string) => (STOP_WORDS.has(w.toLowerCase()) ? 0 : 1000) + w.length;
-  const longestWord = (name: string) => name.split(/\s+/).reduce((a, b) => (rank(b) > rank(a) ? b : a));
-  // Also as NFKC, which folds what the rewrite's Unicode case folding matches but the
-  // database's lower() does not ("ſue" finds "Sue", a full-width "Ａna" finds "Ana").
-  const words = (r.name?.freeText ?? []).map(longestWord).flatMap((w) => [w, w.normalize("NFKC")]);
-  const values = [r.owner.email, ...words].filter((v) => v.length > 0);
+  // Any one stretch finds every text the rewrite changes (all of the name must be there);
+  // the longest, not a whole common short word, finds the fewest others.
+  const rank = (run: string, word: string) => (run === word && STOP_WORDS.has(word) ? 0 : 1000) + run.length;
+  const lookupPart = (name: string) => {
+    let best = "";
+    let bestRank = -1;
+    for (const word of foldForLookup(name).split(/\s+/)) {
+      for (const run of word.match(/[\x21-\x7e]+/g) ?? []) {
+        if (rank(run, word) > bestRank) [best, bestRank] = [run, rank(run, word)];
+      }
+    }
+    return best;
+  };
+  const parts = (r.name?.freeText ?? []).map(lookupPart);
+  const values = [r.owner.email, ...parts.filter((v) => v.length > 0)].filter((v) => v.length > 0);
   const needles = values.flatMap((v) => [v, JSON.stringify(v).slice(1, -1)]);
+  if (parts.some((v) => v.length === 0)) needles.push("");
   if (r.name) needles.push(r.owner.id);
   return [...new Set(needles.map(foldForLookup))];
 }

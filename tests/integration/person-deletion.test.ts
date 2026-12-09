@@ -1131,6 +1131,8 @@ describe("admin: deleting people", { skip }, () => {
       { name: "Sue Wiseman", note: "Ask Sue Wi\u017feman" },
       { name: "\u017famuel Ko", note: "Ask Samuel Ko" },
       { name: "Kit Kirkwood", note: "Ask Kit \u212airkwood" },
+      // Letters outside ASCII that fold to each other, which lower() may not follow.
+      { name: "Σίγμα Άλφα", note: "Ask ςίγμα άλφα" },
     ];
     for (const [i, c] of cases.entries()) {
       const person = await add(c.name);

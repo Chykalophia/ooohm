@@ -361,6 +361,11 @@ test("lookup needles fold the long s and Kelvin sign, so the database finds what
   const needles = redactionNeedles(r);
   assert.ok(needles.includes("sue") && !needles.includes("ſue"), needles.join(","));
   assert.equal(redactText("Sue With agreed", r), `${TOMB} agreed`);
+  // Only ASCII is looked for: Greek sigma folds three ways, which lower() may not follow.
+  const greek = redactionNeedles(personRedactions({ id: ID, name: "Σίγμα John", email: "g@acme.com" }, "scrubbed"));
+  assert.ok(greek.includes("john") && !greek.some((n) => /[^\x00-\x7f]/.test(n)), greek.join(","));
+  const allGreek = redactionNeedles(personRedactions({ id: ID, name: "Σίγμα Λάμδα", email: "g@acme.com" }, "scrubbed"));
+  assert.ok(allGreek.includes(""), "a name with no ASCII looks at every row");
 });
 
 test("a redacted label that would take another's name gets a number, so a unique name index never aborts the scrub", () => {

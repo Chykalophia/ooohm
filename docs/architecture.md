@@ -1307,7 +1307,7 @@ rules (`PersonRedaction`, `redactText`, `redactJson`):
   removed from colleagues' notes, reasons or labels, only from their own records; nor is a current one that fails
   those checks. An admin who needs it gone renames them to it first (then it is admin-given) or edits the text.
   Names are compared as the rewrite matches them
-  (`sameName`: Unicode case folding, so "James ſmith" with a long s is "James Smith", and NFKC). All the names are one
+  (`nameMatcher`: Unicode case folding, so "James ſmith" with a long s is "James Smith", and NFKC). All the names are one
   alternation, compiled once per scrub. A department whose redacted name would equal another's (their names are
   unique per company) gets a number, "Team Former employee #3f9a2c (2)", so the scrub never fails on the index.
 

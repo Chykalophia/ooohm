@@ -58,9 +58,9 @@ export function authIpAddress(trustedProxyHops: number) {
 
 /**
  * The auth route's handlers: every request reaches Better Auth with
- * {@link CLIENT_ADDRESS_HEADER} set from the address `trustedProxyHops` trusts
- * (`withClientAddress`), so its sign-in limits key on that and never on a
- * client-written `X-Forwarded-For` ({@link authIpAddress}).
+ * {@link CLIENT_ADDRESS_HEADER} set from the address `trustedProxyHops` trusts, or
+ * removed when there is none (`withClientAddress`), so its sign-in limits key on that
+ * and never on a client-written `X-Forwarded-For` ({@link authIpAddress}).
  */
 export function authRouteHandlers(handler: (request: Request) => Promise<Response>, trustedProxyHops: number) {
   return toNextJsHandler((request: Request) => handler(withClientAddress(request, trustedProxyHops)));

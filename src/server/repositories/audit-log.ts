@@ -111,10 +111,11 @@ export async function listAuditPage(ex: Executor, q: AuditQuery, limit: number) 
  *
  * @param where.via Only rows made through this process; `null` for rows made directly
  *   (no `via`). Absent counts both.
+ * @param where.subjectUserId Only rows about this person. Absent counts everyone.
  */
 export async function countRecentActions(
   ex: Executor,
-  where: { companyId: string; actorId: string; actions: readonly string[]; via?: string | null },
+  where: { companyId: string; actorId: string; actions: readonly string[]; via?: string | null; subjectUserId?: string },
   minutes: number,
 ): Promise<number> {
   const [row] = await ex
@@ -126,6 +127,7 @@ export async function countRecentActions(
         eq(auditLog.actorId, where.actorId),
         inArray(auditLog.action, [...where.actions]),
         where.via === undefined ? undefined : where.via === null ? isNull(auditLog.actorVia) : eq(auditLog.actorVia, where.via),
+        where.subjectUserId === undefined ? undefined : eq(auditLog.subjectUserId, where.subjectUserId),
         gt(auditLog.createdAt, sql`now() - make_interval(mins => ${minutes})`),
       ),
     );

@@ -4,7 +4,8 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { isDomainError } from "@/domain/errors";
 import { cancelLeaveRequest, getDashboard } from "@/server/services/leave-requests";
-import { addLeaveFor, previewLeaveFor, removeLeaveFor } from "@/server/services/leave-on-behalf";
+import { LEAVE_ADD_REFUSED_AUDIT_ACTION } from "@/domain/events";
+import { addLeaveFor, previewLeaveFor, REFUSED_ADD_LIMIT, removeLeaveFor } from "@/server/services/leave-on-behalf";
 import { runYearRollover } from "@/server/services/rollover";
 import { getTeamMember } from "@/server/services/team-member";
 import { rejectsWith } from "./assertions";
@@ -152,6 +153,38 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
     assert.equal((await requestsOf(t.db, ana.id)).length, 0);
     // Someone who may see the balance still has the preview stop at a shortfall.
     await rejectsWith(previewLeaveFor(ctx, boss, ana.id, tooMany), "insufficient_balance");
+  });
+
+  test("nor from adding: each refused add is audited, and after a few the manager must wait", async () => {
+    const co = await seed();
+    const ctx = createTestContext(t.db, { now });
+    const { boss, mo, ana } = co.people;
+    await t.db.update(schema.companies).set({ managersSeeDetails: false }).where(eq(schema.companies.id, co.companyId));
+    const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 2 });
+    const tooMany = { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-04", dayPortion: "full" as const };
+
+    for (let i = 0; i < REFUSED_ADD_LIMIT; i++) await rejectsWith(addLeaveFor(ctx, mo, ana.id, tooMany), "insufficient_balance");
+    const refused = await companyAudit(t.db, co.companyId, LEAVE_ADD_REFUSED_AUDIT_ACTION);
+    assert.equal(refused.length, REFUSED_ADD_LIMIT);
+    assert.deepEqual(
+      refused.map((r) => [r.actorKind, r.actorId, r.subjectUserId, r.entityType, r.entityId]),
+      Array(REFUSED_ADD_LIMIT).fill(["user", mo.id, ana.id, "user", ana.id]),
+      "names who tried and for whom",
+    );
+    assert.deepEqual(refused[0].after, { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-04", dayPortion: "full" });
+    assert.equal((await requestsOf(t.db, ana.id)).length, 0, "no leave was booked");
+    assert.equal((await companyAudit(t.db, co.companyId, "leave_request.")).length, REFUSED_ADD_LIMIT, "and nothing else written");
+
+    // Past the limit, every add of the manager's for her is held back, fitting or not,
+    // before it is weighed against her balance; others are not held back.
+    await rejectsWith(addLeaveFor(ctx, mo, ana.id, { ...tooMany, endDate: "2026-11-02" }), "rate_limited");
+    await rejectsWith(addLeaveFor(ctx, mo, ana.id, tooMany), "rate_limited");
+    assert.equal((await companyAudit(t.db, co.companyId, LEAVE_ADD_REFUSED_AUDIT_ACTION)).length, REFUSED_ADD_LIMIT);
+    await addLeaveFor(ctx, boss, ana.id, { ...tooMany, endDate: "2026-11-02" });
+
+    // Someone who may see the balance learns nothing new from a refusal: not audited, not limited.
+    for (let i = 0; i <= REFUSED_ADD_LIMIT; i++) await rejectsWith(addLeaveFor(ctx, boss, ana.id, { ...tooMany, startDate: "2026-11-09", endDate: "2026-11-11" }), "insufficient_balance");
+    assert.equal((await companyAudit(t.db, co.companyId, LEAVE_ADD_REFUSED_AUDIT_ACTION)).length, REFUSED_ADD_LIMIT);
   });
 
   test("the team page offers the form only to an admin or the person's manager", async () => {

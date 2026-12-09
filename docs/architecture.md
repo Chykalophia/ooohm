@@ -435,8 +435,12 @@ with that admin or manager as actor, so the audit log names them. Nobody adds fo
 "added for you" email and can cancel it like any request of their own. A manager who may not see the person's
 balance (`managers_see_details` off) gets the cost but never what is left, in the preview or a shortfall. For them
 the preview skips the balance check (`assessLeaveRequest`'s `checkBalance: false`), so it answers the same whether the
-days are there or not and can't be used to work the balance out; adding still refuses leave that doesn't fit, with no
-number, and any add that goes through is booked, audited and emailed to the person.
+days are there or not and can't be used to work the balance out. Adding still refuses leave that doesn't fit, with no
+number, so it can't be the oracle instead: each such refusal is audited as `leave_request.add_refused` (an audit row
+and no event, naming the manager and the person, with the leave type and dates they tried; it commits while the add
+writes nothing else), and after `REFUSED_ADD_LIMIT` (3) of them in 24 hours every add of that manager's for that
+person is `rate_limited` before the balance is read, counted from those rows under the person's member lock. An add
+that goes through is booked, audited and emailed to the person as usual.
 
 ### Approval rule
 

@@ -428,7 +428,22 @@ export function redactionNeedles(r: PersonRedaction): string[] {
   const values = [r.owner.email, ...words].filter((v) => v.length > 0);
   const needles = values.flatMap((v) => [v, JSON.stringify(v).slice(1, -1)]);
   if (r.name) needles.push(r.owner.id);
-  return [...new Set(needles.map((s) => s.toLowerCase()))];
+  return [...new Set(needles.map(foldForLookup))];
+}
+
+/**
+ * The two letters the rewrite's Unicode case folding (the `iu` flags) turns into ASCII,
+ * which a database's lower() may leave alone: the long s ("ſue" is "Sue") and the Kelvin
+ * sign. The lookup folds both sides the same way (`translate` in SQL), so a note that
+ * spells a name with either still turns up, whichever way round.
+ */
+export const LOOKUP_FOLDS = { from: "\u017f\u212a", to: "sk" } as const;
+
+/** `s` lowercased with {@link LOOKUP_FOLDS} applied, as the lookup compares it. */
+function foldForLookup(s: string): string {
+  let out = s.toLowerCase();
+  for (let i = 0; i < LOOKUP_FOLDS.from.length; i++) out = out.replaceAll(LOOKUP_FOLDS.from[i], LOOKUP_FOLDS.to[i]);
+  return out;
 }
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

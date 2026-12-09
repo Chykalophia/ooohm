@@ -356,10 +356,10 @@ test("former names: only those someone else gave them (an admin, a sync, an impo
   assert.deepEqual(formerNamesSetByOthers([exported, { ...self, before: { name: "Ana Lima" }, after: { name: "Eve Carter" } }], owner), ["Ana Lima"]);
 });
 
-test("lookup needles also as NFKC, so the database finds what the rewrite's Unicode case folding matches", () => {
+test("lookup needles fold the long s and Kelvin sign, so the database finds what the rewrite's Unicode case folding matches", () => {
   const r = personRedactions({ id: ID, name: "Zed Q", email: "z@acme.com" }, "scrubbed", ["ſue With"]);
   const needles = redactionNeedles(r);
-  assert.ok(needles.includes("ſue") && needles.includes("sue"), needles.join(","));
+  assert.ok(needles.includes("sue") && !needles.includes("ſue"), needles.join(","));
   assert.equal(redactText("Sue With agreed", r), `${TOMB} agreed`);
 });
 

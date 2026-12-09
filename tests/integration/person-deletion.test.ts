@@ -1117,6 +1117,33 @@ describe("admin: deleting people", { skip }, () => {
     assert.equal((await userRow(t.db, eve.id)).name, outcome.tombstoneName);
   });
 
+  test("a name spelled with a long s or Kelvin sign is found both ways: the name's, and the note's", async () => {
+    const co = await seedCompany(t.db, { boss: { role: "admin" }, mia: {} });
+    const ctx = createTestContext(t.db, { now: NOW });
+    const { boss, mia } = co.people;
+    const add = async (name: string) => {
+      const row = await invitePerson(ctx, boss, { email: `p-${randomUUID().slice(0, 6)}@example.com`, name, departmentId: null, managerId: null, role: "employee", canSelfApprove: false });
+      await deactivatePerson(ctx, boss, row.id);
+      return row;
+    };
+    // Note-side long s, name-side long s, note-side Kelvin sign: each name's lookup word holds the letter.
+    const cases = [
+      { name: "Sue Wiseman", note: "Ask Sue Wi\u017feman" },
+      { name: "\u017famuel Ko", note: "Ask Samuel Ko" },
+      { name: "Kit Kirkwood", note: "Ask Kit \u212airkwood" },
+    ];
+    for (const [i, c] of cases.entries()) {
+      const person = await add(c.name);
+      const day = `2026-11-1${i}`;
+      const leave = await submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: day, endDate: day, dayPortion: "full", note: c.note });
+      const outcome = await deletePerson(ctx, boss, person.id, { mode: "scrubbed", confirmName: c.name });
+      assert.equal(outcome.outcome, "deleted");
+      if (outcome.outcome !== "deleted") return;
+      const [after] = await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, leave.id));
+      assert.equal(after.note, `Ask ${outcome.tombstoneName}`, c.note);
+    }
+  });
+
   test("a current name they chose that sits inside a label (a holiday, a department, the company) leaves the label alone", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, mia: {}, eve: {} });
     const ctx = createTestContext(t.db, { now: NOW });

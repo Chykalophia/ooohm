@@ -36,12 +36,13 @@ import {
   webhookEndpoints,
 } from "@/db/schema";
 import type { Executor, Transaction } from "@/db/types";
-import type { DeletionCounts, DeletionMode } from "@/domain/person-deletion";
+import { LOOKUP_FOLDS, type DeletionCounts, type DeletionMode } from "@/domain/person-deletion";
 
-/** True when `column`'s text contains any of `needles` (already lowercased). */
+/** True when `column`'s text contains any of `needles` (already folded: lowercased, with {@link LOOKUP_FOLDS}). */
 function mentions(column: SQL, needles: readonly string[]): SQL {
   if (needles.length === 0) return sql`false`;
-  return or(...needles.map((n) => sql`strpos(lower(${column}), ${n}) > 0`))!;
+  const folded = sql`lower(translate(${column}, ${LOOKUP_FOLDS.from}, ${LOOKUP_FOLDS.to}))`;
+  return or(...needles.map((n) => sql`strpos(${folded}, ${n}) > 0`))!;
 }
 
 /** The people who report to `userId`: their manager has to change before a delete. */

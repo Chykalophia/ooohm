@@ -64,10 +64,14 @@ async function assessFor(ex: Executor, actor: Actor, person: PersonRow, draft: L
 /**
  * What adding this time off for `userId` would cost, for the live preview on their team
  * page. Runs the checks {@link addLeaveFor} runs, without writing anything. What they
- * would have left is shown only to someone who may see their balance. `personName` is
- * how the preview names them.
+ * would have left is shown only to someone who may see their balance; for anyone else
+ * the preview skips the balance check too and gives the cost alone, so its answer never
+ * differs by how many days are left (a silent, repeatable yes or no would let them work
+ * the balance out). {@link addLeaveFor} still refuses leave that doesn't fit.
+ * `personName` is how the preview names them.
  *
- * @throws DomainError as {@link addLeaveFor}, minus `rate_limited`.
+ * @throws DomainError as {@link addLeaveFor}, minus `rate_limited`, and minus
+ *   `insufficient_balance` for someone who may not see the balance.
  */
 export async function previewLeaveFor(
   ctx: ServiceContext,
@@ -78,7 +82,9 @@ export async function previewLeaveFor(
   if (!isUuid(userId)) throw new DomainError("not_found");
   const person = await findPerson(ctx.db, actor.companyId, userId);
   const { seesBalance } = await checkAddFor(ctx.db, actor, person);
-  const assessment = await assessFor(ctx.db, actor, person as PersonRow, draft, seesBalance);
+  const assessment = seesBalance
+    ? await assessFor(ctx.db, actor, person as PersonRow, draft, seesBalance)
+    : await assessLeaveRequest(ctx.db, { id: userId, companyId: actor.companyId }, draft, { checkBalance: false });
   const years = assessment.charges.map(({ year, days, before }) => ({ year, days, remainingAfter: seesBalance ? remainingAfter(before, days) : null }));
   return { cost: { days: assessment.days, years }, personName: personLabel(person as PersonRow) };
 }

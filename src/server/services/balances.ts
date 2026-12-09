@@ -174,6 +174,9 @@ export interface LeaveAssessment {
  * concurrent submits by one person see each other's days. `actor` is whoever the time
  * off is for: the person themself, or the one a manager or admin adds it for.
  *
+ * @param options.checkBalance `false` skips only the balance check, for a preview shown
+ *   to someone who may not see the balance: its answer must not tell them whether the
+ *   days are there. Anything that writes keeps it on.
  * @throws DomainError `invalid_input`, `invalid_date_range`, `range_too_long`,
  *   `half_day_multi_day`, `leave_type_unavailable`, `no_company`,
  *   `policy_unavailable`, `zero_days`, `overlapping_request` or
@@ -183,6 +186,7 @@ export async function assessLeaveRequest(
   ex: Executor,
   actor: Pick<Actor, "id" | "companyId">,
   draft: LeaveDraft,
+  { checkBalance = true }: { checkBalance?: boolean } = {},
 ): Promise<LeaveAssessment> {
   const range = draftRange(draft);
   assertValidRange(range);
@@ -214,7 +218,7 @@ export async function assessLeaveRequest(
   ]);
   const inputs = balanceInputs(allowanceRows, bookedRows, defaults);
   const charges = split.map(({ year, days }) => ({ year, days, before: inputs.balance(policy, leaveType, actor.id, year) }));
-  assertCovered(charges);
+  if (checkBalance) assertCovered(charges);
 
   return {
     range,

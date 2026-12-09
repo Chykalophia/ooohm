@@ -7,8 +7,10 @@ import type { Actor } from "@/domain/actor";
 import type { ColleagueVisibility } from "@/domain/calendar-visibility";
 import { isDomainError } from "@/domain/errors";
 import { getCompanySettings, updateCompanySettings } from "@/server/services/admin-company";
+import { getApprovalTriage } from "@/server/services/approvals";
 import { getMonthCalendar, getTeamCalendar } from "@/server/services/calendar";
 import { issueCalendarFeed, renderCalendarFeed } from "@/server/services/calendar-feeds";
+import { submitLeaveRequest } from "@/server/services/leave-requests";
 import { getTeamMember } from "@/server/services/team-member";
 import { companyAudit, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
@@ -187,5 +189,53 @@ describe("who can see whose time off on calendars", { skip }, () => {
     // Her own reports go with her: moving kid to another manager takes kid out.
     await t.db.update(schema.user).set({ managerId: co.people.zed.id }).where(eq(schema.user.id, co.people.kid.id));
     assert.deepEqual(await people(), ["Ana", "Bo", "Mo"]);
+  });
+
+  test("an employee who approves reads 'also off' only for people they may see, on Approvals and in emails", async () => {
+    const { co, ctx, setVisibility } = await seeded();
+    const { ana, kid } = co.people;
+    // Kid reports to Ana, an employee, so Ana approves Kid's time off. Bo (Ana's teammate
+    // under Mo) and Cy (Zed's report, outside Ana's team) are off in the weeks Kid asks for.
+    const off = (key: "bo" | "cy", date: string) => ({
+      companyId: co.companyId,
+      userId: co.people[key].id,
+      leaveTypeId: co.pto,
+      startDate: date,
+      endDate: date,
+      dayPortion: "full" as const,
+      days: 1,
+      status: "approved" as const,
+    });
+    await t.db.insert(schema.leaveRequests).values([off("bo", "2026-11-17"), off("cy", "2026-11-18"), off("bo", "2026-11-24"), off("cy", "2026-11-25")]);
+    const lineFor = async (requestId: string) => (await getApprovalTriage(ctx, ana)).items.find((r) => r.id === requestId)?.alsoOff?.line;
+    const lastMailTo = async (email: string) => {
+      await ctx.settle();
+      return ctx.sent.filter((m) => m.to === email).at(-1)?.text ?? "";
+    };
+
+    await setVisibility("team");
+    const req = await submitLeaveRequest(ctx, kid, { leaveTypeId: co.pto, startDate: "2026-11-16", endDate: "2026-11-20", dayPortion: "full" });
+    assert.equal(req.approverId, ana.id);
+    const requested = await lastMailTo(ana.email);
+    assert.match(requested, /Bo is off then too\./, "the review email names only Ana's team");
+    assert.doesNotMatch(requested, /\bCy\b/);
+    assert.equal(await lineFor(req.id), "Bo is off then too.", "team: Cy is outside Ana's team");
+
+    await setVisibility("self");
+    assert.equal(await lineFor(req.id), "Nobody else is off then.", "self: Ana sees nobody else");
+    await setVisibility("everyone");
+    assert.equal(await lineFor(req.id), "Also off then: Bo and Cy.", "everyone: as before");
+
+    // The heads-up Ana gets while approval is off reads the same way.
+    await t.db.update(schema.companies).set({ approvalMode: "heads_up" }).where(eq(schema.companies.id, co.companyId));
+    await setVisibility("self");
+    await submitLeaveRequest(ctx, kid, { leaveTypeId: co.pto, startDate: "2026-11-23", endDate: "2026-11-27", dayPortion: "full" });
+    const told = await lastMailTo(ana.email);
+    assert.match(told, /Nobody else is off then\./);
+    assert.doesNotMatch(told, /\bBo\b|\bCy\b/);
+
+    // Admins still read everyone (on Waiting on others, as the request is Ana's to decide).
+    await setVisibility("team");
+    assert.equal((await getApprovalTriage(ctx, co.people.boss, { view: "others" })).items.find((r) => r.id === req.id)?.alsoOff?.line, "Also off then: Bo and Cy.");
   });
 });

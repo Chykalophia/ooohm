@@ -78,7 +78,7 @@ Some emails add their own; they're listed with each email below.
 | Subject | `{{requester}} asked for {{date_span}}` |
 | Message | `{{requester}} asked for {{leave_type}}, {{dates}}: {{days}}.` |
 
-Adds on its own: the requester's note in quotes, and who else is off then. **Approve** opens the
+Adds on its own: the requester's note in quotes, and who else is off then (as on [Approvals](approvals.md#needs-you)). **Approve** opens the
 [approve page](approvals.md#approving-from-the-email); **Open in OOOhm** opens the inbox. The footer
 says the Approve link is for this approver alone and stops working once the request is decided.
 

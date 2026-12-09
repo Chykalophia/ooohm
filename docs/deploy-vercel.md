@@ -55,7 +55,7 @@ printf '%s' "1"                          | vercel env add TRUSTED_PROXY_HOPS pro
 ```
 
 `TRUSTED_PROXY_HOPS=1`: Vercel's edge sets `X-Forwarded-For` to the client's address, so per-client rate limits
-count each client (they are per instance on Vercel, so approximate; see [hosting.md](hosting.md#limits)).
+(sign-in included) count each client (they are per instance on Vercel, so approximate; see [hosting.md](hosting.md#limits)).
 `CRON_SECRET` is what Vercel Cron sends as `Authorization: Bearer <secret>` (step 7). Keep a copy of
 `WEBHOOK_ENCRYPTION_KEY` in the password manager: losing it makes every webhook secret unreadable.
 

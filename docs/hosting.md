@@ -55,7 +55,9 @@ beyond a trial.
 - **Vercel Hobby cron runs once a day**, at a time Vercel picks within the hour. With `inline` mode the webhooks of
   a change still go out within seconds; what waits for the daily cron is a *retry* after a failed delivery, and the
   daily jobs. On Pro, run it every five minutes: set `"schedule": "*/5 * * * *"` in `vercel.json`.
-- **Rate limits are kept in memory** per process (the calendar feeds and the REST API). One server counts exactly;
+- **Rate limits are kept in memory** per process (the calendar feeds, the REST API and Better Auth's sign-in
+  limits). They count per client only behind a proxy that `TRUSTED_PROXY_HOPS` names (see `.env.example`); with
+  the default 0, every caller shares one bucket per limit. One server counts exactly;
   on Vercel each instance counts on its own, so the limits are approximate there. Submitting leave is limited in
   the database and is exact everywhere.
 - **Preview deployments share the production database** unless you stop them: see

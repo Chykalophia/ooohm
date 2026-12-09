@@ -122,7 +122,11 @@ builds its own with `scriptContext` (`scripts/script-context.mts`). Tests build 
 
 ### Signing in
 
-Invite-only: an admin (or the first install) creates every account, and no sign-in method creates one. People sign in
+Invite-only: an admin (or the first install) creates every account, and no sign-in method creates one. Better Auth
+is told so twice (`src/lib/auth-policy.ts`): Google and magic links run with `disableSignUp` (Google's
+`disableImplicitSignUp` alone would still create a user for a caller who sends `requestSignUp: true`), and a
+`databaseHooks.user.create.before` hook (`refuseNewUsers`) refuses any user Better Auth itself would write, whatever
+the path; `tests/integration/google-sign-in.test.ts` drives both Google flows with `requestSignUp`. People sign in
 with an emailed magic link, Google when it is configured, or a **passkey** (Better Auth's passkey plugin,
 `@better-auth/passkey`; credentials in the `passkey` table). A passkey is added on the account page, so only by
 someone already signed in (`registration.requireSession`), and removed there too; Home suggests one until the person
@@ -918,6 +922,14 @@ last_used_at, revoked_at)`, migration `0005` (`token_hint`: `0021`).
   of appending proxies would let a client choose its key again (rotate it to dodge the cap, or name someone
   else's address). `X-Real-IP` is not read. **M7 must deploy behind an appending or overwriting proxy and set
   `TRUSTED_PROXY_HOPS` to match**; that is a requirement for per-client limits, not a refinement.
+- **Better Auth's sign-in limits use the same key.** Its built-in limiter (per path: 3 sign-in attempts per 10
+  seconds, 5 magic-link requests or verifications a minute, 100 per 10 seconds for the rest, in production only)
+  would otherwise read `X-Forwarded-For` itself, which a client can write. The auth route
+  (`src/app/api/auth/[...all]/route.ts`) passes Better Auth a copy of the request with `x-ooohm-client-address` set
+  to `clientAddress(...)` (`withClientAddress`), or removed when that is the shared key, and Better Auth reads only
+  that header (`advanced.ipAddress.ipAddressHeaders`, `authIpAddress`). With no trusted address Better Auth finds no
+  IP and counts every caller in one bucket per path (logging once that it did): coarse, like the feeds' shared key,
+  but nobody can dodge it or spend someone else's budget. Sessions record the same trusted address, or none.
 - It answers `Cache-Control: private, max-age=300` and `Referrer-Policy: no-referrer`, and logs failures with the
   first 8 hex characters of the hash, never the token. The handler body is `handleFeedFetch`
   (`src/app/api/ics/[file]/feed-fetch.ts`), with the context, client and limits injected;

@@ -26,7 +26,8 @@ and the approver gets a [heads-up email](emails.md#heads-up) instead.
 
 Each request shows who asked, the dates, the leave type, how many days, and their note. Under it,
 OOOhm says who else is off then (*Aisha Khan is off then too*), or that nobody else in their
-department is.
+department is. It names only people whose time off you can see on your own calendar, so an
+employee who approves for someone follows the company's [colleague visibility](admin-company.md#who-sees-whose-time-off).
 
 If the person's department has a [coverage limit](admin-organization.md#coverage-limits) and this
 request would go past it, a warning says so in bold: *This would put up to 2 people in Design off at

@@ -130,6 +130,30 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
     });
   });
 
+  test("a manager who may not see balances can't learn one from the preview: it answers the same whether the days are there", async () => {
+    const co = await seed();
+    const ctx = createTestContext(t.db, { now });
+    const { boss, mo, ana } = co.people;
+    await t.db.update(schema.companies).set({ managersSeeDetails: false }).where(eq(schema.companies.id, co.companyId));
+    const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 2 });
+    const fits = { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-03", dayPortion: "full" as const };
+    const tooMany = { ...fits, endDate: "2026-11-04" };
+
+    assert.deepEqual(await previewLeaveFor(ctx, mo, ana.id, fits), {
+      cost: { days: 2, years: [{ year: 2026, days: 2, remainingAfter: null }] },
+      personName: "Ana",
+    });
+    assert.deepEqual(await previewLeaveFor(ctx, mo, ana.id, tooMany), {
+      cost: { days: 3, years: [{ year: 2026, days: 3, remainingAfter: null }] },
+      personName: "Ana",
+    });
+    // Adding it is still refused, without saying what is left; and nothing is written.
+    await rejectsWith(addLeaveFor(ctx, mo, ana.id, tooMany), "insufficient_balance");
+    assert.equal((await requestsOf(t.db, ana.id)).length, 0);
+    // Someone who may see the balance still has the preview stop at a shortfall.
+    await rejectsWith(previewLeaveFor(ctx, boss, ana.id, tooMany), "insufficient_balance");
+  });
+
   test("the team page offers the form only to an admin or the person's manager", async () => {
     const co = await seed();
     const ctx = createTestContext(t.db, { now });

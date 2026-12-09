@@ -429,7 +429,10 @@ there). It runs the same checks as the person's own submit, under the person's m
 theirs with the one adding it as approver, approved on the spot: `leave.requested` then `leave.approved`, both
 with that admin or manager as actor, so the audit log names them. Nobody adds for themself. The person gets an
 "added for you" email and can cancel it like any request of their own. A manager who may not see the person's
-balance (`managers_see_details` off) gets the cost but never what is left, in the preview or a shortfall.
+balance (`managers_see_details` off) gets the cost but never what is left, in the preview or a shortfall. For them
+the preview skips the balance check (`assessLeaveRequest`'s `checkBalance: false`), so it answers the same whether the
+days are there or not and can't be used to work the balance out; adding still refuses leave that doesn't fit, with no
+number, and any add that goes through is booked, audited and emailed to the person.
 
 ### Approval rule
 
@@ -510,10 +513,12 @@ credential) otherwise. Adding a provider is one file implementing `MailTransport
 "Who else is off then" (`alsoOffFor`, `src/server/services/also-off.ts`, sentences from `src/domain/overlap.ts`)
 is one line about other active people in the requester's department (everyone, when they have none) whose approved
 or pending leave costs a working day within the request's dates: "Nobody else in Design is off then.", "Aisha Khan
-is off then too." or "Also off then: A, B (not approved yet), C and 2 more." Each person is counted once. It shows
-the same names and dates the team calendar shows every member, never a note or a balance. The Approvals page shows
-it under each request (three queries for the whole page, four when a requester has a department) and the review
-email carries it. It is information only and never blocks a request.
+is off then too." or "Also off then: A, B (not approved yet), C and 2 more." Each person is counted once. It names
+only people its reader may see on their own calendar (`calendarScopeFor`; admins and managers see everyone, but an
+employee who approves for a report gets their colleague visibility, `team` or `self`), with the same dates the
+calendar shows them, never a note or a balance. The Approvals page shows it under each request (four queries for the
+whole page, five when a requester has a department, one more under department scoping) and the review and heads-up
+emails carry it. It is information only and never blocks a request.
 
 Coverage limits (`src/domain/coverage.ts`): a department may set the most of its people off at once
 (`departments.max_off`, Admin → Departments, audited as `department.limit_changed`). Past it, the request form's
@@ -810,9 +815,9 @@ off by default) narrows that for everyone but admins: managers, and employees wh
 department and the departments they manage (`departments.manager_id`; one more query, only when the setting is on).
 Someone in no department sees themself and their reports. `team` and `self` stay as they are. Under it the
 calendar's Everyone pill reads "My department(s)", My team keeps only the people inside those departments, and
-Who's out offers only those departments. Approvers' "also off" lines (the approvals inbox and request emails)
-are filtered by their reader's scope only while it is on; otherwise they name anyone in the requester's
-department, or anyone at all, as before. Reports are unaffected: managers already see only their direct reports
+Who's out offers only those departments. Approvers' "also off" lines (the approvals inbox, request and heads-up
+emails) are always filtered by their reader's scope, so under it they too stay inside the reader's departments.
+Reports are unaffected: managers already see only their direct reports
 there. A new kind of scope is a new `CalendarScope` case handled in
 `canSeeOnCalendar` and `scopeCondition`.
 

@@ -403,6 +403,12 @@ test("CSV: a formula right after a separator or line break is neutralized too", 
   // Read with ';' as the separator, the row has no field that starts a formula.
   const row = toCsv(["name", "days"], [["x;=1+1;", 3]]).split("\r\n")[1];
   for (const field of row.split(";")) assert.ok(!/^[=+\-@]/.test(field), field);
+  // A quote or space between the separator and the formula does not get past it: a reader
+  // that splits on ';' mid-row can read `""=1+1` as `=1+1`.
+  assert.equal(csvCell('x;"=1+1;'), '"x;""\'=1+1;"');
+  assert.equal(csvCell('x; "=1+1'), '"x; ""\'=1+1"');
+  assert.equal(csvCell(" =1+1"), "' =1+1");
+  assert.equal(csvCell('"=1+1'), '"\'""=1+1"');
   // Ordinary text is left alone.
   assert.equal(csvCell("Ann-Marie O'Neil"), "Ann-Marie O'Neil");
   assert.equal(csvCell("2026-01-05"), "2026-01-05");

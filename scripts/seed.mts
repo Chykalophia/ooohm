@@ -57,7 +57,7 @@ const companyName = process.env.SEED_COMPANY_NAME?.trim() || "My Company";
 const handle = await openDatabase(config, { purpose: "pnpm db:seed", max: 1 });
 const { db } = handle;
 
- // Every seed runs only until the instance is set up: once a company exists it skips,
+// Every seed runs only until the instance is set up: once a company exists it skips,
 // unless SEED_ON_DEPLOY=force. Otherwise a first admin who was deleted (their email
 // tombstoned) would be created again, as an admin, on the next start. Checked under the
 // lock below.

@@ -361,6 +361,8 @@ test("lookup needles fold the long s and Kelvin sign, so the database finds what
   const needles = redactionNeedles(r);
   assert.ok(needles.includes("sue") && !needles.includes("ſue"), needles.join(","));
   assert.equal(redactText("Sue With agreed", r), `${TOMB} agreed`);
+  const kelvin = redactionNeedles(personRedactions({ id: ID, name: "Zed Q", email: "z@acme.com" }, "scrubbed", ["Kit \u212airkwood"]));
+  assert.ok(kelvin.includes("kirkwood") && !kelvin.some((n) => n.includes("\u212a")), kelvin.join(","));
   // Only ASCII is looked for: Greek sigma folds three ways, which lower() may not follow.
   const greek = redactionNeedles(personRedactions({ id: ID, name: "Σίγμα John", email: "g@acme.com" }, "scrubbed"));
   assert.ok(greek.includes("john") && !greek.some((n) => /[^\x00-\x7f]/.test(n)), greek.join(","));

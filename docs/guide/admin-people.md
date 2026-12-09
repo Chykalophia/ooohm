@@ -60,7 +60,10 @@ on their page. You choose how:
 
 - **Remove everything**: nothing about them stays in OOOhm. Approvals they made on other people's leave
   stay, under "Former employee". If the company turned on the [7-day wait](admin-company.md), it's
-  scheduled instead, and you can **Undo** it on their page or the People list until it runs.
+  scheduled instead, and you can **Undo** it on their page or the People list until it runs. In other
+  people's notes and in labels, OOOhm replaces their current full name and any earlier name an admin, a
+  sync or an import gave them; not an earlier name they picked for themselves, a name a colleague also
+  goes by, or one that is also the name of a leave type, holiday, department or level.
 - **Remove their account, keep their records**: their sign-in and email go; their leave, balances,
   approvals and audit entries stay under "Name (deleted)", and their email can be invited again as a
   new account.

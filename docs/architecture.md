@@ -1271,14 +1271,23 @@ rules (`PersonRedaction`, `redactText`, `redactJson`):
   name from before a rename goes too. The `name` field of anyone else's record is kept bar the email (deleting one
   "Sam Lee" never renames the other Sam Lee).
 - **On a full scrub, free text** (every other string: notes, an admin's reason on a colleague's allowance row, import
-  messages, the name of a thing such as an API key or holiday) loses each **full name** they are known to have had,
-  as whole words, ignoring case and spacing (two spaces or a line break between the words too): the current name plus
-  earlier ones read from their `user.*` events and the audit snapshots of their account before those go
-  (`listOwnNameRecords`, `namesInOwnRecords`). Only names of two or more words are searched for: a one-word name
-  ("May", "Will") is too often an ordinary word to rewrite other people's text for, so "May Day" stays when a "May"
-  is deleted. Nor is a name **another person of the company also goes by** (anyone not deleted, or deleted with their
-  records kept, by the name before " (deleted)"; `listOtherNames`, `nameInUse`): the text cannot say which of them it
-  means, so the other Sam Lee's notes, and everyone's mentions of "Sam Lee", stay as written.
+  messages, the name of a thing such as an API key or holiday) loses each **full name** they are known by, as whole
+  words, ignoring case and spacing (two spaces or a line break between the words too): the current name plus the
+  **former names someone else gave them** (the invite, an admin, a sync or an import; at most the 20 most recent,
+  `FORMER_NAMES_MAX`), read from the audit rows about their account before those go (`listAccountAudit`,
+  `formerNamesSetByOthers`). A name they chose for themselves (Account page, their own API key or sync) is never
+  searched for once they have moved on from it: any member can call themselves anything ("Annual Leave", "of the",
+  a colleague's name), and a scrub must not turn that into a rewrite of everyone's text. Their own records still lose
+  it, by ownership (above), and the audit rows about their account go. Only names of two or more words are searched
+  for: a one-word name ("May", "Will") is too often an ordinary word to rewrite other people's text for, so "May Day"
+  stays when a "May" is deleted. Nor is a name **another person of the company also goes by** (anyone not deleted, or
+  deleted with their records kept, by the name before " (deleted)"; `listOtherNames`, `nameInUse`): the text cannot
+  say which of them it means, so the other Sam Lee's notes, and everyone's mentions of "Sam Lee", stay as written. Nor
+  is a name equal to a **label of the company's** (a leave type, holiday, department, level, API key or webhook;
+  `listCompanyLabels`): "Annual Leave" in a note means the leave type. Names are compared as the rewrite matches them
+  (`sameName`: Unicode case folding, so "James ſmith" with a long s is "James Smith", and NFKC). All the names are one
+  alternation, compiled once per scrub. A department whose redacted name would equal another's (their names are
+  unique per company) gets a number, "Team Former employee #3f9a2c (2)", so the scrub never fails on the index.
 
 The lookup needles are the email and the longest word of each of those names (as written and JSON-escaped), plus, on
 a scrub, the person's id, which finds their own records whatever name they hold. One word rather than the whole name,

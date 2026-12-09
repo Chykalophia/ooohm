@@ -7,7 +7,9 @@ import type { Database } from "@/db/types";
 import type { Actor } from "@/domain/actor";
 import { tombstoneEmail } from "@/domain/person-deletion";
 import type { WebhookFetch } from "@/lib/safe-fetch";
+import { renameSelf } from "@/server/services/account";
 import { updateCompanySettings } from "@/server/services/admin-company";
+import { createDepartment } from "@/server/services/admin-departments";
 import { createApiKey } from "@/server/services/api-keys";
 import { listBalancesForApi } from "@/server/services/api-v1";
 import { setAllowanceOverride } from "@/server/services/admin-allowances";
@@ -988,6 +990,103 @@ describe("admin: deleting people", { skip }, () => {
     assert.ok(!again.bodies[0].includes(email) && !again.bodies[0].includes("Quill"), again.bodies[0]);
     const [done] = await t.db.select().from(schema.webhookDeliveries).where(eq(schema.webhookDeliveries.id, row.id));
     assert.deepEqual([done.status, done.body], ["delivered", again.bodies[0]]);
+  });
+
+  test("names a person chose for themselves never rewrite company labels or colleagues' text, and cannot make the scrub fail", async () => {
+    const co = await seedCompany(t.db, { boss: { role: "admin" }, mia: {}, eve: {} });
+    const ctx = createTestContext(t.db, { now: NOW });
+    const { boss, mia, eve } = co.people;
+    await t.db.insert(schema.leaveTypes).values({ companyId: co.companyId, code: "AL", name: "Annual Leave", sortOrder: 2 });
+    await t.db.insert(schema.holidays).values({ companyId: co.companyId, date: "2026-12-28", name: "Bank Holiday" });
+    const sales = await createDepartment(ctx, boss, "Sales Team");
+    const support = await createDepartment(ctx, boss, "Support Team");
+    const note = "Half of the Annual Leave, then the Bank Holiday; the Sales Team and Support Team know. Ask Eve Mallory.";
+    const miaLeave = await submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full", note });
+    // Eve renames herself on the Account page, again and again, then settles on her real name.
+    for (const name of ["of the", "Annual Leave", "Bank Holiday", "Sales Team", "Support Team", "Eve Mallory"]) await renameSelf(ctx, eve, name);
+    await deactivatePerson(ctx, boss, eve.id);
+    const deptAudit = async () =>
+      (await companyAudit(t.db, co.companyId)).filter((a) => a.entityType === "department").map((a) => JSON.stringify([a.before, a.after]));
+    const auditBefore = await deptAudit();
+
+    const outcome = await deletePerson(ctx, boss, eve.id, { mode: "scrubbed", confirmName: "Eve Mallory" });
+    assert.equal(outcome.outcome, "deleted");
+    if (outcome.outcome !== "deleted") return;
+    assert.deepEqual([outcome.counts.settingsRedacted, outcome.counts.notesRedacted], [0, 1]);
+    const types = await t.db.select({ name: schema.leaveTypes.name }).from(schema.leaveTypes).where(eq(schema.leaveTypes.companyId, co.companyId));
+    assert.ok(types.some((x) => x.name === "Annual Leave"), JSON.stringify(types));
+    const days = await t.db.select({ name: schema.holidays.name }).from(schema.holidays).where(eq(schema.holidays.companyId, co.companyId));
+    assert.ok(days.some((x) => x.name === "Bank Holiday"), JSON.stringify(days));
+    const depts = await t.db.select({ id: schema.departments.id, name: schema.departments.name }).from(schema.departments).where(eq(schema.departments.companyId, co.companyId));
+    assert.deepEqual(
+      Object.fromEntries(depts.map((d) => [d.id, d.name])),
+      { [sales.id]: "Sales Team", [support.id]: "Support Team" },
+    );
+    const [after] = await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, miaLeave.id));
+    assert.equal(
+      after.note,
+      `Half of the Annual Leave, then the Bank Holiday; the Sales Team and Support Team know. Ask ${outcome.tombstoneName}.`,
+      "only her real, current name goes from a colleague's note",
+    );
+    assert.deepEqual(await deptAudit(), auditBefore, "the audit history of the departments is untouched");
+  });
+
+  test("a current name that only looks different from a colleague's (a long s) is still the colleague's: their text stays", async () => {
+    const co = await seedCompany(t.db, { boss: { role: "admin" }, mia: {}, eve: {} });
+    const ctx = createTestContext(t.db, { now: NOW });
+    const { boss, mia, eve } = co.people;
+    const james = await invitePerson(ctx, boss, {
+      email: `james-${randomUUID().slice(0, 6)}@example.com`,
+      name: "James Smith",
+      departmentId: null,
+      managerId: null,
+      role: "employee",
+      canSelfApprove: false,
+    });
+    const miaLeave = await submitLeaveRequest(ctx, mia, {
+      leaveTypeId: co.pto,
+      startDate: "2026-11-09",
+      endDate: "2026-11-09",
+      dayPortion: "full",
+      note: "Covering for James Smith",
+    });
+    await renameSelf(ctx, eve, "James ſmith");
+    await deactivatePerson(ctx, boss, eve.id);
+    const jamesAudit = async () =>
+      (await companyAudit(t.db, co.companyId)).filter((a) => a.subjectUserId === james.id).map((a) => JSON.stringify([a.before, a.after]));
+    const before = await jamesAudit();
+
+    const outcome = await deletePerson(ctx, boss, eve.id, { mode: "scrubbed", confirmName: "James ſmith" });
+    assert.equal(outcome.outcome, "deleted");
+    const [after] = await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, miaLeave.id));
+    assert.equal(after.note, "Covering for James Smith");
+    assert.deepEqual(await jamesAudit(), before);
+    assert.equal((await userRow(t.db, james.id)).name, "James Smith");
+  });
+
+  test("two department names that a scrub would turn into the same label both get one, numbered, and the scrub succeeds", async () => {
+    const co = await seedCompany(t.db, { boss: { role: "admin" } });
+    const ctx = createTestContext(t.db, { now: NOW });
+    const { boss } = co.people;
+    const ana = await invitePerson(ctx, boss, {
+      email: `ana-${randomUUID().slice(0, 6)}@example.com`,
+      name: "Ana Silva",
+      departmentId: null,
+      managerId: null,
+      role: "employee",
+      canSelfApprove: false,
+    });
+    await updatePerson(ctx, boss, ana.id, { name: "Ana Lima", departmentId: null, managerId: null, role: "employee", canSelfApprove: false });
+    await createDepartment(ctx, boss, "Team Ana Lima");
+    await createDepartment(ctx, boss, "Team Ana Silva");
+    await deactivatePerson(ctx, boss, ana.id);
+
+    const outcome = await deletePerson(ctx, boss, ana.id, { mode: "scrubbed", confirmName: "Ana Lima" });
+    assert.equal(outcome.outcome, "deleted");
+    if (outcome.outcome !== "deleted") return;
+    const depts = await t.db.select({ name: schema.departments.name }).from(schema.departments).where(eq(schema.departments.companyId, co.companyId));
+    assert.deepEqual(depts.map((d) => d.name).sort(), [`Team ${outcome.tombstoneName}`, `Team ${outcome.tombstoneName} (2)`]);
+    assert.equal(outcome.counts.settingsRedacted, 2);
   });
 
   test("the records export: requests, balances per year and audit entries, admin-only, audited, no formulas", async () => {

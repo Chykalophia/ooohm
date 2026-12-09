@@ -26,6 +26,7 @@ import {
   leaveRequestDays,
   leaveRequests,
   leaveTypes,
+  levels,
   passkey,
   session,
   user,
@@ -185,28 +186,38 @@ export async function deleteAuditAbout(tx: Transaction, companyId: string, userI
 }
 
 /**
- * What the person's own records say their name was: the payloads of their events that
- * carry a name, and the before and after snapshots of the audit rows about their account.
- * Read before a scrub removes those rows, to learn names they had before a rename.
+ * The audit rows about the person's account, oldest first, with who made each: what a
+ * scrub reads, before it removes those rows, to learn the names others gave them.
  */
-export async function listOwnNameRecords(ex: Executor, companyId: string, userId: string): Promise<{ events: unknown[]; accountSnapshots: unknown[] }> {
-  const [events, audit] = await Promise.all([
-    ex
-      .select({ payload: eventsOutbox.payload })
-      .from(eventsOutbox)
-      .where(
-        and(
-          eq(eventsOutbox.companyId, companyId),
-          sql`${eventsOutbox.payload}->>'userId' = ${userId}`,
-          sql`${eventsOutbox.payload}->>'name' is not null`,
-        ),
-      ),
-    ex
-      .select({ before: auditLog.before, after: auditLog.after })
-      .from(auditLog)
-      .where(and(eq(auditLog.companyId, companyId), eq(auditLog.entityType, "user"), eq(auditLog.entityId, userId))),
+export async function listAccountAudit(ex: Executor, companyId: string, userId: string) {
+  return ex
+    .select({ actorKind: auditLog.actorKind, actorId: auditLog.actorId, before: auditLog.before, after: auditLog.after })
+    .from(auditLog)
+    .where(and(eq(auditLog.companyId, companyId), eq(auditLog.entityType, "user"), eq(auditLog.entityId, userId)))
+    .orderBy(asc(auditLog.createdAt), asc(auditLog.id));
+}
+
+/**
+ * Every label of the company's things, distinct: leave type, holiday, department and level
+ * names, API key names and webhook descriptions. A scrub never searches free text for a
+ * name equal to one of them.
+ */
+export async function listCompanyLabels(ex: Executor, companyId: string): Promise<string[]> {
+  const rows = await Promise.all([
+    ex.selectDistinct({ text: leaveTypes.name }).from(leaveTypes).where(eq(leaveTypes.companyId, companyId)),
+    ex.selectDistinct({ text: holidays.name }).from(holidays).where(eq(holidays.companyId, companyId)),
+    ex.selectDistinct({ text: departments.name }).from(departments).where(eq(departments.companyId, companyId)),
+    ex.selectDistinct({ text: levels.name }).from(levels).where(eq(levels.companyId, companyId)),
+    ex.selectDistinct({ text: apiKeys.name }).from(apiKeys).where(eq(apiKeys.companyId, companyId)),
+    ex.selectDistinct({ text: webhookEndpoints.description }).from(webhookEndpoints).where(eq(webhookEndpoints.companyId, companyId)),
   ]);
-  return { events: events.map((e) => e.payload), accountSnapshots: audit.flatMap((a) => [a.before, a.after]) };
+  return [...new Set(rows.flat().map((r) => r.text))];
+}
+
+/** The company's department names, lowercased as their unique index compares them. */
+export async function listDepartmentNamesLower(ex: Executor, companyId: string): Promise<string[]> {
+  const rows = await ex.select({ name: sql<string>`lower(${departments.name})` }).from(departments).where(eq(departments.companyId, companyId));
+  return rows.map((r) => r.name);
 }
 
 /** Turns the person's row into a tombstone: new name and email, no sign-in identity, out of every team. */

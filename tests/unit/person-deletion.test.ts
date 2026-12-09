@@ -24,6 +24,7 @@ import {
   namesInOwnRecords,
   personRedactions,
   redactionNeedles,
+  lookupTranslation,
   redactJson,
   redactJsonText,
   redactText,
@@ -363,11 +364,14 @@ test("lookup needles fold the long s and Kelvin sign, so the database finds what
   assert.equal(redactText("Sue With agreed", r), `${TOMB} agreed`);
   const kelvin = redactionNeedles(personRedactions({ id: ID, name: "Zed Q", email: "z@acme.com" }, "scrubbed", ["Kit \u212airkwood"]));
   assert.ok(kelvin.includes("kirkwood") && !kelvin.some((n) => n.includes("\u212a")), kelvin.join(","));
-  // Only ASCII is looked for: Greek sigma folds three ways, which lower() may not follow.
-  const greek = redactionNeedles(personRedactions({ id: ID, name: "Σίγμα John", email: "g@acme.com" }, "scrubbed"));
-  assert.ok(greek.includes("john") && !greek.some((n) => /[^\x00-\x7f]/.test(n)), greek.join(","));
-  const allGreek = redactionNeedles(personRedactions({ id: ID, name: "Σίγμα Λάμδα", email: "g@acme.com" }, "scrubbed"));
-  assert.ok(allGreek.includes(""), "a name with no ASCII looks at every row");
+  // Greek sigma folds three ways, which a database's lower() may not follow: the text is translated first.
+  const greek = redactionNeedles(personRedactions({ id: ID, name: "Σίγμα Λάμδα", email: "g@acme.com" }, "scrubbed"));
+  assert.ok(greek.includes("σίγμα") && !greek.includes(""), greek.join(","));
+  const { from, to } = lookupTranslation(greek);
+  assert.equal([...from].length, [...to].length);
+  const translate = (text: string) => [...text].map((c) => { const i = [...from].indexOf(c); return i < 0 ? c : [...to][i]; }).join("").toLowerCase();
+  assert.ok(translate("Ask ςίγμα").includes("σίγμα") && translate("ASK ΣΊΓΜΑ").includes("σίγμα"));
+  assert.ok([...from].length < 40, "only the needles' letters");
 });
 
 test("a redacted label that would take another's name gets a number, so a unique name index never aborts the scrub", () => {

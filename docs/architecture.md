@@ -1311,13 +1311,13 @@ rules (`PersonRedaction`, `redactText`, `redactJson`):
   alternation, compiled once per scrub. A department whose redacted name would equal another's (their names are
   unique per company) gets a number, "Team Former employee #3f9a2c (2)", so the scrub never fails on the index.
 
-The lookup needles are the email and the longest ASCII stretch of a word of each of those names, not a whole common
-short word (as written and JSON-escaped), plus, on a scrub, the person's id, which finds their own records whatever
-name they hold. One word rather than the whole name, because the rewrite allows any spacing between the words, which
-no single substring covers; ASCII only, because the rewrite's Unicode case folding ("σ"/"ς", "Á"/"á") goes beyond what
-a database's `lower()` may do. Both sides fold the long s and the Kelvin sign to `s` and `k` (`LOOKUP_FOLDS`, with
-`translate()` in SQL), the only letters outside ASCII that fold into it; a name with no ASCII is looked for in every
-row. The rewrite then changes only what matches. A **pending** delivery is sent with its redacted body; one whose body cannot be redacted safely
+The lookup needles are the email and the longest word of each of those names that is not a common short word (as
+written and JSON-escaped), plus, on a scrub, the person's id, which finds their own records whatever name they hold. One
+word rather than the whole name, because the rewrite allows any spacing between the words, which no single substring
+covers. Needles are case-folded letter by letter (through upper case back to lower: "Σ", "σ" and "ς" are "σ", the long
+s is "s"), and the SQL folds the stored text the same way with `translate()` over the needles' letters
+(`lookupTranslation`) before `lower()`, so the lookup does not depend on what the database's `lower()` does outside
+ASCII. The rewrite then changes only what matches. A **pending** delivery is sent with its redacted body; one whose body cannot be redacted safely
 (not JSON, or still holding the address afterwards) is stopped for good: `failed`, `last_error = 'subject_deleted'`.
 A delivery **in flight** under a lease when the delete commits (webhook or adapter) has its attempt count moved on
 (`rewriteDelivery`, `supersedeAdapterAttempts`), so the attempt's outcome loses its compare-and-set and is dropped,

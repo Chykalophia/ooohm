@@ -409,53 +409,79 @@ export function nameInUse(person: { name: string; deletionMode: string | null })
 }
 
 /**
- * The strings to look for in stored text before redacting it, folded ({@link foldForLookup}):
- * the email, one ASCII stretch of each free-text name, each as written and as escaped
- * inside JSON, and the person's id (which finds the records that are theirs, whatever
- * name they hold). A name is looked for by part of one word because the rewrite matches
- * its words with any run of spaces between them (two spaces, a line break, or `\n` inside
- * JSON), which no single substring covers; and by ASCII only, because the rewrite's
- * Unicode case folding matches letters ("σ" and "ς", "Á" and "á") that a database's
- * lower() may not fold, while the only non-ASCII letters it folds into ASCII are the two
- * {@link LOOKUP_FOLDS} undoes on both sides. So the lookup finds every row the rewrite
- * would change, and some it then leaves alone. A name with no ASCII at all ("Σίγμα") is
- * looked for by the empty string, which every row holds.
+ * The strings to look for in stored text before redacting it, case-folded
+ * ({@link foldForLookup}): the email, the longest word of each free-text name, each as
+ * written and as escaped inside JSON, and the person's id (which finds the records that
+ * are theirs, whatever name they hold). A name is looked for by one word because the
+ * rewrite matches its words with any run of spaces between them (two spaces, a line
+ * break, or `\n` inside JSON), which no single substring covers. The database folds the
+ * text the same way first ({@link lookupTranslation}), so the lookup finds every row the
+ * rewrite would change, and some it then leaves alone.
  */
 export function redactionNeedles(r: PersonRedaction): string[] {
-  // Any one stretch finds every text the rewrite changes (all of the name must be there);
-  // the longest, not a whole common short word, finds the fewest others.
-  const rank = (run: string, word: string) => (run === word && STOP_WORDS.has(word) ? 0 : 1000) + run.length;
-  const lookupPart = (name: string) => {
-    let best = "";
-    let bestRank = -1;
-    for (const word of foldForLookup(name).split(/\s+/)) {
-      for (const run of word.match(/[\x21-\x7e]+/g) ?? []) {
-        if (rank(run, word) > bestRank) [best, bestRank] = [run, rank(run, word)];
-      }
-    }
-    return best;
-  };
-  const parts = (r.name?.freeText ?? []).map(lookupPart);
-  const values = [r.owner.email, ...parts.filter((v) => v.length > 0)].filter((v) => v.length > 0);
+  // Any one word finds every text the rewrite changes (all of them must be there); the
+  // longest that is not a common short word finds the fewest others.
+  const rank = (w: string) => (STOP_WORDS.has(w.toLowerCase()) ? 0 : 1000) + w.length;
+  const longestWord = (name: string) => name.split(/\s+/).reduce((a, b) => (rank(b) > rank(a) ? b : a));
+  const values = [r.owner.email, ...(r.name?.freeText ?? []).map(longestWord)].filter((v) => v.length > 0);
   const needles = values.flatMap((v) => [v, JSON.stringify(v).slice(1, -1)]);
-  if (parts.some((v) => v.length === 0)) needles.push("");
   if (r.name) needles.push(r.owner.id);
   return [...new Set(needles.map(foldForLookup))];
 }
 
 /**
- * The two letters the rewrite's Unicode case folding (the `iu` flags) turns into ASCII,
- * which a database's lower() may leave alone: the long s ("ſue" is "Sue") and the Kelvin
- * sign. The lookup folds both sides the same way (`translate` in SQL), so a note that
- * spells a name with either still turns up, whichever way round.
+ * One letter's stand-in for every letter the rewrite's case-insensitive matching treats as
+ * the same: through its upper case back to lower ("Σ", "σ" and "ς" are all "σ"; the long s
+ * "ſ" is "s", the Kelvin sign "k"). A letter whose case changes its length keeps itself.
  */
-export const LOOKUP_FOLDS = { from: "\u017f\u212a", to: "sk" } as const;
+function foldChar(c: string): string {
+  const upper = c.toUpperCase();
+  if ([...upper].length !== 1) return c;
+  const lower = upper.toLowerCase();
+  return [...lower].length === 1 ? lower : c;
+}
 
-/** `s` lowercased with {@link LOOKUP_FOLDS} applied, as the lookup compares it. */
+/** `s` with every letter replaced by its {@link foldChar} stand-in, as the lookup compares it. */
 function foldForLookup(s: string): string {
-  let out = s.toLowerCase();
-  for (let i = 0; i < LOOKUP_FOLDS.from.length; i++) out = out.replaceAll(LOOKUP_FOLDS.from[i], LOOKUP_FOLDS.to[i]);
-  return out;
+  return [...s].map(foldChar).join("");
+}
+
+let foldClasses: Map<string, string[]> | null = null;
+
+/** Every letter (outside ASCII, which the database's lower() folds) that folds to each stand-in. */
+function lettersFoldingTo(): Map<string, string[]> {
+  if (foldClasses) return foldClasses;
+  foldClasses = new Map();
+  for (let cp = 0x80; cp <= 0x1ffff; cp++) {
+    if (cp >= 0xd800 && cp <= 0xdfff) continue;
+    const c = String.fromCodePoint(cp);
+    const folded = foldChar(c);
+    if (folded === c) continue;
+    const list = foldClasses.get(folded);
+    if (list) list.push(c);
+    else foldClasses.set(folded, [c]);
+  }
+  return foldClasses;
+}
+
+/**
+ * The SQL `translate(text, from, to)` arguments that fold stored text the way
+ * {@link foldForLookup} folds `needles`, for every letter they hold: each other letter
+ * that folds to it (outside ASCII; `lower()` does the rest) maps onto it. So "ςίγμα",
+ * "ΣΊΓΜΑ" and "ſue" turn up for "σίγμα" and "sue" whatever the database's own `lower()`
+ * makes of letters outside ASCII. Kept to the needles' letters, so it stays short.
+ */
+export function lookupTranslation(needles: readonly string[]): { from: string; to: string } {
+  const classes = lettersFoldingTo();
+  const from: string[] = [];
+  const to: string[] = [];
+  for (const letter of new Set(needles.flatMap((n) => [...n]))) {
+    for (const other of classes.get(letter) ?? []) {
+      from.push(other);
+      to.push(letter);
+    }
+  }
+  return { from: from.join(""), to: to.join("") };
 }
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

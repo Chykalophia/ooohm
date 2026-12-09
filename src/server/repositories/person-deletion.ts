@@ -36,12 +36,16 @@ import {
   webhookEndpoints,
 } from "@/db/schema";
 import type { Executor, Transaction } from "@/db/types";
-import { LOOKUP_FOLDS, type DeletionCounts, type DeletionMode } from "@/domain/person-deletion";
+import { lookupTranslation, type DeletionCounts, type DeletionMode } from "@/domain/person-deletion";
 
-/** True when `column`'s text contains any of `needles` (already folded: lowercased, with {@link LOOKUP_FOLDS}). */
+/**
+ * True when `column`'s text contains any of `needles` (already folded, as
+ * `redactionNeedles` gives them), after folding the text the same way.
+ */
 function mentions(column: SQL, needles: readonly string[]): SQL {
   if (needles.length === 0) return sql`false`;
-  const folded = sql`lower(translate(${column}, ${LOOKUP_FOLDS.from}, ${LOOKUP_FOLDS.to}))`;
+  const { from, to } = lookupTranslation(needles);
+  const folded = from.length === 0 ? sql`lower(${column})` : sql`lower(translate(${column}, ${from}, ${to}))`;
   return or(...needles.map((n) => sql`strpos(${folded}, ${n}) > 0`))!;
 }
 

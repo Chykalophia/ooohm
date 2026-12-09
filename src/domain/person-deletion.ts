@@ -360,7 +360,8 @@ const topName = (snapshot: unknown): string | null => {
  * The names someone other than the person gave them, read from the audit rows about their
  * account (oldest first): the name each row by an admin, a sync, an import or the invite
  * set (its `after` name, where it differs from its `before` one), and the name they had
- * before their earliest row (given when they were added; people cannot add themselves).
+ * before their earliest row that names them (given when they were added; people cannot
+ * add themselves).
  * A row the person made, signed in or through their own API key or sync, gives nothing:
  * any member can rename themselves to anything ("Annual Leave", "of the", a colleague's
  * name), and a scrub must not turn that into a rewrite of everyone's text.
@@ -369,7 +370,8 @@ const topName = (snapshot: unknown): string | null => {
  */
 export function formerNamesSetByOthers(rows: readonly AccountAuditRow[], owner: { id: string }): string[] {
   const given: string[] = [];
-  const first = rows.at(0);
+  // The earliest row that names them (an export or other name-free row may come first).
+  const first = rows.find((row) => topName(row.before) !== null || topName(row.after) !== null);
   const original = first ? topName(first.before) : null;
   if (original !== null) given.push(original);
   for (const row of rows) {
@@ -420,7 +422,10 @@ export function redactionNeedles(r: PersonRedaction): string[] {
   // longest that is not a common short word finds the fewest others.
   const rank = (w: string) => (STOP_WORDS.has(w.toLowerCase()) ? 0 : 1000) + w.length;
   const longestWord = (name: string) => name.split(/\s+/).reduce((a, b) => (rank(b) > rank(a) ? b : a));
-  const values = [r.owner.email, ...(r.name?.freeText ?? []).map(longestWord)].filter((v) => v.length > 0);
+  // Also as NFKC, which folds what the rewrite's Unicode case folding matches but the
+  // database's lower() does not ("ſue" finds "Sue", a full-width "Ａna" finds "Ana").
+  const words = (r.name?.freeText ?? []).map(longestWord).flatMap((w) => [w, w.normalize("NFKC")]);
+  const values = [r.owner.email, ...words].filter((v) => v.length > 0);
   const needles = values.flatMap((v) => [v, JSON.stringify(v).slice(1, -1)]);
   if (r.name) needles.push(r.owner.id);
   return [...new Set(needles.map((s) => s.toLowerCase()))];

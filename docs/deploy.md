@@ -190,8 +190,8 @@ Details that matter:
 - **Tokens never reach the logs.** Calendar feed tokens (`/api/ics/<token>.ics`) and the one-click Approve tokens
   in approver emails (`/approve/<token>`, valid for 7 days) are in URL paths, and sign-in tokens in query strings.
   Every Caddy logger (the access log, and through the global `log default` the error log written while the app is
-  down or restarting) keeps the path without any query string, cuts everything after `/api/ics/` or `/approve/`,
-  and drops the `Referer` header and the `Location` of redirects (the HTTP-to-HTTPS redirect repeats the full
+  down or restarting) keeps the path without any query string, cuts everything after `/api/ics/` or `/approve/`
+  and everything from the first `%` (so a percent-encoded `/%61pprove/<token>` is cut too), and drops the `Referer` header and the `Location` of redirects (the HTTP-to-HTTPS redirect repeats the full
   URL); Caddy never logs cookies or `Authorization`. This was checked with the app stopped (502s) and with plain
   HTTP requests (308s): `docker logs` held no token. The app logs structured events with ids, never URLs, tokens
   or email addresses of sign-in requests.
@@ -352,6 +352,7 @@ cd /srv/ooohm
 git rev-parse HEAD > ~/ooohm-previous-version
 git fetch && git checkout <new tag or commit>
 ooohm up -d --build
+ooohm up -d --force-recreate caddy           # Caddy keeps the old deploy/Caddyfile until recreated
 ooohm ps && curl -sS https://ooohm.team/api/health
 ```
 

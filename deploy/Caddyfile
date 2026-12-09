@@ -13,7 +13,7 @@
 		format filter {
 			wrap json
 			fields {
-				request>uri regexp "^(?:([^?]*?/(?:api/ics|approve)/)[^?]*|([^?]*))(?:\?.*)?$" "${1}${2}"
+				request>uri regexp "^(?:([^?%]*?/(?:api/ics|approve)/)[^?]*|([^?%]*)[^?]*)(?:\?.*)?$" "${1}${2}"
 				request>headers>Referer delete
 				resp_headers>Location delete
 			}
@@ -55,7 +55,8 @@
 	# (/approve/<token>, bearer tokens valid for 7 days) are in the path; sign-in tokens
 	# are in query strings (/api/auth/magic-link/verify?token=...). The access log keeps
 	# the path without any query string, cuts everything after /api/ics/ or /approve/
-	# (wherever it starts, so //approve/<token> is cut too), and drops the Referer header
+	# (wherever it starts, so //approve/<token> is cut too) and everything from the first
+	# `%` (so a percent-encoded /%61pprove/<token> is cut too), and drops the Referer header
 	# and the Location of redirects (the HTTP-to-HTTPS redirect repeats the full URL).
 	# Caddy never logs Cookie or Authorization values. The global `log default` above
 	# applies the same filter to every other logger.
@@ -64,7 +65,7 @@
 		format filter {
 			wrap json
 			fields {
-				request>uri regexp "^(?:([^?]*?/(?:api/ics|approve)/)[^?]*|([^?]*))(?:\?.*)?$" "${1}${2}"
+				request>uri regexp "^(?:([^?%]*?/(?:api/ics|approve)/)[^?]*|([^?%]*)[^?]*)(?:\?.*)?$" "${1}${2}"
 				request>headers>Referer delete
 				resp_headers>Location delete
 			}

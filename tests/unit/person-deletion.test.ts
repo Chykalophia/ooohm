@@ -351,6 +351,16 @@ test("former names: only those someone else gave them (an admin, a sync, an impo
     ["Ana Lima"],
     "once each",
   );
+  // A name-free row first (an admin downloading their records) doesn't hide the name they were given.
+  const exported = { ...admin, before: null, after: null };
+  assert.deepEqual(formerNamesSetByOthers([exported, { ...self, before: { name: "Ana Lima" }, after: { name: "Eve Carter" } }], owner), ["Ana Lima"]);
+});
+
+test("lookup needles also as NFKC, so the database finds what the rewrite's Unicode case folding matches", () => {
+  const r = personRedactions({ id: ID, name: "Zed Q", email: "z@acme.com" }, "scrubbed", ["ſue With"]);
+  const needles = redactionNeedles(r);
+  assert.ok(needles.includes("ſue") && needles.includes("sue"), needles.join(","));
+  assert.equal(redactText("Sue With agreed", r), `${TOMB} agreed`);
 });
 
 test("a redacted label that would take another's name gets a number, so a unique name index never aborts the scrub", () => {

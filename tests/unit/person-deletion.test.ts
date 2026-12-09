@@ -14,6 +14,7 @@ import {
   deletionBlockersOf,
   describeDeletion,
   FORMER_NAMES_MAX,
+  currentNameIsOwnChoice,
   formerNamesSetByOthers,
   isBlocked,
   isDeletionMode,
@@ -346,6 +347,49 @@ test("a redacted label that would take another's name gets a number, so a unique
   taken.add("team former employee #3f9a2c (2)");
   assert.equal(uniqueLabel("Team Former employee #3f9a2c", taken), "Team Former employee #3f9a2c (3)");
   assert.equal(uniqueLabel("Support", taken), "Support");
+});
+
+test("a current name they chose themselves is searched for only when it looks like a name and sits inside no label or colleague's name", () => {
+  const own = { currentNameIsOwnChoice: true };
+  const labels = ["Spring Bank Holiday", "Sales Team North", "Acme Widgets Ltd"];
+  const named = (name: string, former: string[] = [], names: string[] = []) =>
+    personRedactions({ ...zeb, name }, "scrubbed", former, names, labels, own).name?.freeText;
+  assert.deepEqual(named("of the", ["Eve Mallory"]), ["Eve Mallory"], "no word of two letters that is not a stop word; the name an admin gave stays");
+  assert.deepEqual(named("a b"), []);
+  assert.deepEqual(named("Bank Holiday"), [], "inside a holiday's name, as whole words");
+  assert.deepEqual(named("sales  TEAM"), [], "inside a department's name");
+  assert.deepEqual(named("Acme Widgets"), [], "inside the company's name");
+  assert.deepEqual(named("Ana Lima", [], ["Ana Lima Costa"]), [], "inside a colleague's name");
+  assert.deepEqual(named("Eve Carter"), ["Eve Carter"], "a real name of their choosing still goes from colleagues' text");
+  assert.deepEqual(named("Bank Holidays"), ["Bank Holidays"], "containment is by whole words");
+  const r = personRedactions({ ...zeb, name: "of the" }, "scrubbed", [], [], [], own);
+  assert.equal(redactText("Half of the day off", r), "Half of the day off");
+  assert.equal((redactJson({ userId: ID, name: "of the" }, r).value as { name: string }).name, TOMB, "their own records lose it all the same");
+  // A name someone else gave them redacts as before, inside a label too.
+  assert.deepEqual(personRedactions({ ...zeb, name: "Bank Holiday" }, "scrubbed", [], [], labels).name?.freeText, ["Bank Holiday"]);
+  assert.deepEqual(personRedactions({ ...zeb, name: "Team Ana Lima" }, "scrubbed", [], [], ["Team Ana Lima North"]).name?.freeText, ["Team Ana Lima"]);
+});
+
+test("the current name is their own choice when the last change of name was theirs", () => {
+  const owner = { id: ID };
+  const self = { actorKind: "user", actorId: ID };
+  const admin = { actorKind: "user", actorId: "boss" };
+  const invited = { ...admin, before: null, after: { name: "Eve Mallory" } };
+  const renamed = { ...self, before: { name: "Eve Mallory" }, after: { name: "of the" } };
+  assert.equal(currentNameIsOwnChoice([], owner, "Eve"), false, "no history: given when they were added");
+  assert.equal(currentNameIsOwnChoice([invited], owner, "Eve Mallory"), false);
+  assert.equal(currentNameIsOwnChoice([invited, renamed], owner, "of the"), true);
+  const roleChange = { ...admin, before: { name: "of the", role: "employee" }, after: { name: "of the", role: "manager" } };
+  assert.equal(currentNameIsOwnChoice([invited, renamed, roleChange], owner, "of the"), true, "an admin who left the name alone did not give it");
+  const reset = { ...admin, before: { name: "of the" }, after: { name: "Eve Mallory" } };
+  assert.equal(currentNameIsOwnChoice([invited, renamed, reset], owner, "Eve Mallory"), false);
+  assert.equal(currentNameIsOwnChoice([{ ...self, before: { name: "Eve" }, after: { name: "Eve M" } }], owner, "Eve M"), true);
+  assert.equal(currentNameIsOwnChoice([invited], owner, "Something Else"), true, "a name no row explains is not trusted");
+});
+
+test("needles: a name is looked up by its longest word that is not a stop word", () => {
+  const r = personRedactions({ id: ID, name: "Xy the", email: "x@acme.com" }, "scrubbed");
+  assert.deepEqual(redactionNeedles(r), ["x@acme.com", "xy", ID]);
 });
 
 test("a stored body: redacted JSON, untouched when clean, refused when not JSON or still holding the email", () => {

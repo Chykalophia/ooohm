@@ -1089,6 +1089,57 @@ describe("admin: deleting people", { skip }, () => {
     assert.equal(outcome.counts.settingsRedacted, 2);
   });
 
+  test("a current name they chose that is no name ('of the') never rewrites colleagues' text; the name an admin gave them still goes", async () => {
+    const co = await seedCompany(t.db, { boss: { role: "admin" }, mia: {} });
+    const ctx = createTestContext(t.db, { now: NOW });
+    const { boss, mia } = co.people;
+    const row = await invitePerson(ctx, boss, {
+      email: `eve-${randomUUID().slice(0, 6)}@example.com`,
+      name: "Eve Mallory",
+      departmentId: null,
+      managerId: null,
+      role: "employee",
+      canSelfApprove: false,
+    });
+    const eve: Actor = { id: row.id, companyId: co.companyId, role: "employee", canSelfApprove: false, source: { kind: "user", userId: row.id } };
+    const note = "Half of the day off; ask Eve Mallory";
+    const miaLeave = await submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full", note });
+    await renameSelf(ctx, eve, "of the");
+    await deactivatePerson(ctx, boss, eve.id);
+
+    const outcome = await deletePerson(ctx, boss, eve.id, { mode: "scrubbed", confirmName: "of the" });
+    assert.equal(outcome.outcome, "deleted");
+    if (outcome.outcome !== "deleted") return;
+    const [after] = await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, miaLeave.id));
+    assert.equal(after.note, `Half of the day off; ask ${outcome.tombstoneName}`);
+    const stored = JSON.stringify([await companyAudit(t.db, co.companyId), await companyEvents(t.db, co.companyId)]);
+    assert.ok(!stored.includes("Half Former employee"), "no audit snapshot or event lost its 'of the'");
+    assert.equal((await userRow(t.db, eve.id)).name, outcome.tombstoneName);
+  });
+
+  test("a current name they chose that sits inside a label (a holiday, a department, the company) leaves the label alone", async () => {
+    const co = await seedCompany(t.db, { boss: { role: "admin" }, mia: {}, eve: {} });
+    const ctx = createTestContext(t.db, { now: NOW });
+    const { boss, mia, eve } = co.people;
+    await t.db.update(schema.companies).set({ name: "Acme Widgets Ltd" }).where(eq(schema.companies.id, co.companyId));
+    await t.db.insert(schema.holidays).values({ companyId: co.companyId, date: "2027-03-29", name: "Spring Bank Holiday" });
+    const north = await createDepartment(ctx, boss, "Sales Team North");
+    for (const [who, name] of [
+      [eve, "Bank Holiday"],
+      [mia, "Sales Team"],
+    ] as const) {
+      await renameSelf(ctx, who, name);
+      await deactivatePerson(ctx, boss, who.id);
+      const outcome = await deletePerson(ctx, boss, who.id, { mode: "scrubbed", confirmName: name });
+      assert.equal(outcome.outcome, "deleted");
+      if (outcome.outcome === "deleted") assert.equal(outcome.counts.settingsRedacted, 0, name);
+    }
+    const days = await t.db.select({ name: schema.holidays.name }).from(schema.holidays).where(eq(schema.holidays.companyId, co.companyId));
+    assert.ok(days.some((d) => d.name === "Spring Bank Holiday"), JSON.stringify(days));
+    const [dept] = await t.db.select().from(schema.departments).where(eq(schema.departments.id, north.id));
+    assert.equal(dept.name, "Sales Team North");
+  });
+
   test("the records export: requests, balances per year and audit entries, admin-only, audited, no formulas", async () => {
     const { co, ctx, boss, zeb, own } = await richCompany();
     await t.db.update(schema.leaveRequests).set({ note: '=HYPERLINK("x")' }).where(eq(schema.leaveRequests.id, own.id));

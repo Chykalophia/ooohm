@@ -203,8 +203,12 @@ export function describeDeletion(mode: DeletionMode, c: DeletionCounts): { remov
  *   word to rewrite other people's text for. Nor is a name another person of the company
  *   also has (the text cannot say which of them it means), or one that is the label of
  *   something of the company's (a leave type, holiday, department, level, API key or
- *   webhook): "Annual Leave" in a note means the leave type. Names are compared as the
- *   rewrite matches them ({@link sameName}).
+ *   webhook, the company itself): "Annual Leave" in a note means the leave type. Names
+ *   are compared as the rewrite matches them ({@link sameName}). A current name they chose
+ *   themselves ({@link currentNameIsOwnChoice}) is searched for only when it looks like a
+ *   name ({@link looksLikeAName}) and stands, as whole words, inside no label or other
+ *   person's name. A former name they chose themselves is never searched for, so it stays
+ *   in colleagues' text: the price of not letting anyone pick the company's words.
  * - The `name` field of a record that is someone else's is never rewritten by name.
  */
 export interface PersonRedaction {
@@ -233,8 +237,11 @@ export interface PersonRedaction {
  * @param namesInUse The names the company's other people go by (see {@link nameInUse}).
  *   A name one of them shares is left out of the free-text search, so a scrub never
  *   rewrites a namesake's notes, or anyone's mention of them.
- * @param labels The labels of the company's things (leave types, holidays, departments,
- *   levels, API keys, webhooks). A name equal to one is left out too.
+ * @param labels The labels of the company's things (its own name, leave types, holidays,
+ *   departments, levels, API keys, webhooks). A name equal to one is left out too.
+ * @param options.currentNameIsOwnChoice Their current name is one they chose themselves:
+ *   then it is searched for only if it looks like a name and is inside no label or other
+ *   person's name, as whole words. Their own records lose it either way.
  */
 export function personRedactions(
   person: { id: string; name: string; email: string },
@@ -242,15 +249,24 @@ export function personRedactions(
   formerNames: readonly string[] = [],
   namesInUse: readonly string[] = [],
   labels: readonly string[] = [],
+  options: { currentNameIsOwnChoice?: boolean } = {},
 ): PersonRedaction {
   const base = { owner: { id: person.id, email: person.email }, emailReplacement: tombstoneEmail(person.id) };
   if (mode !== "scrubbed") return { ...base, name: null };
-  const candidates = new Map<string, string>();
-  for (const n of [person.name, ...formerNames].map(displayName)) {
-    if (candidates.size > FORMER_NAMES_MAX) break;
-    if (n.includes(" ") && !candidates.has(fold(n))) candidates.set(fold(n), n);
-  }
   const taken = [...namesInUse, ...labels].flatMap((other) => [oneLine(other), oneLine(other.normalize("NFKC"))]);
+  const candidates = new Map<string, string>();
+  const add = (n: string) => {
+    if (!n.includes(" ") || candidates.has(fold(n))) return false;
+    candidates.set(fold(n), n);
+    return true;
+  };
+  const current = displayName(person.name);
+  if (!options.currentNameIsOwnChoice || (looksLikeAName(current) && !taken.some(containedMatcher(current)))) add(current);
+  let former = 0;
+  for (const n of formerNames) {
+    if (former >= FORMER_NAMES_MAX) break;
+    if (add(displayName(n))) former++;
+  }
   const freeText = [...candidates.values()]
     .filter((n) => {
       const same = nameMatcher(n);
@@ -280,6 +296,55 @@ function nameMatcher(name: string): (other: string) => boolean {
   const plain = whole(name);
   const normalized = whole(name.normalize("NFKC"));
   return (other) => plain.test(other) || normalized.test(other);
+}
+
+/** {@link nameMatcher}, but true when `name` stands anywhere in the other text as whole words. */
+function containedMatcher(name: string): (other: string) => boolean {
+  const within = (n: string) => new RegExp(`(?<![\\p{L}\\p{N}_])${nameBody(oneLine(n))}(?![\\p{L}\\p{N}_])`, "iu");
+  const plain = within(name);
+  const normalized = within(name.normalize("NFKC"));
+  return (other) => plain.test(other) || normalized.test(other);
+}
+
+/** Common short words that a name made only of (with one-letter words) is no name: "of the", "in a". */
+const STOP_WORDS = new Set(
+  (
+    "a an and are as at be but by de do for from has he her his i if in is it its me my no not of off on or our out " +
+    "she so that the their them they this to up us was we who will with you your"
+  ).split(" "),
+);
+
+/**
+ * Whether a name someone chose for themselves looks like a name: at least one word of two
+ * letters or more that is not a common short word. "of the" and "a b" do not.
+ */
+export function looksLikeAName(name: string): boolean {
+  return oneLine(name.normalize("NFKC"))
+    .split(" ")
+    .some((word) => {
+      const letters = (word.match(/\p{L}/gu) ?? []).join("").toLowerCase();
+      return letters.length >= 2 && !STOP_WORDS.has(letters);
+    });
+}
+
+/**
+ * Whether the person's current name is one they chose themselves: the last change of
+ * their name in the audit rows about their account (oldest first) was made by them,
+ * signed in or through their own API key or sync, or no row explains the name. With no
+ * rows at all, the name is the one they were added under.
+ */
+export function currentNameIsOwnChoice(rows: readonly AccountAuditRow[], owner: { id: string }, currentName: string): boolean {
+  const first = rows.at(0);
+  if (!first) return false;
+  let name = topName(first.before);
+  let byThemselves = false;
+  for (const row of rows) {
+    const after = topName(row.after);
+    if (after === null || after === topName(row.before)) continue;
+    name = after;
+    byThemselves = (row.actorKind === "user" || row.actorKind === "api_key") && row.actorId === owner.id;
+  }
+  return byThemselves || name === null || displayName(name) !== displayName(currentName);
 }
 
 /** One audit row about a person's account, as {@link formerNamesSetByOthers} reads it. */
@@ -356,7 +421,10 @@ export function nameInUse(person: { name: string; deletionMode: string | null })
  * the database lowercases letters as JavaScript does), and some it then leaves alone.
  */
 export function redactionNeedles(r: PersonRedaction): string[] {
-  const longestWord = (name: string) => name.split(/\s+/).reduce((a, b) => (b.length > a.length ? b : a), "");
+  // Any one word finds every text the rewrite changes (all of them must be there); the
+  // longest that is not a common short word finds the fewest others.
+  const rank = (w: string) => (STOP_WORDS.has(w.toLowerCase()) ? 0 : 1000) + w.length;
+  const longestWord = (name: string) => name.split(/\s+/).reduce((a, b) => (rank(b) > rank(a) ? b : a));
   const values = [r.owner.email, ...(r.name?.freeText ?? []).map(longestWord)].filter((v) => v.length > 0);
   const needles = values.flatMap((v) => [v, JSON.stringify(v).slice(1, -1)]);
   if (r.name) needles.push(r.owner.id);

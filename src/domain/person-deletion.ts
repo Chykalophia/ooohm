@@ -204,7 +204,7 @@ export function describeDeletion(mode: DeletionMode, c: DeletionCounts): { remov
  *   also has (the text cannot say which of them it means), or one that is the label of
  *   something of the company's (a leave type, holiday, department, level, API key or
  *   webhook, the company itself): "Annual Leave" in a note means the leave type. Names
- *   are compared as the rewrite matches them ({@link sameName}). A current name they chose
+ *   are compared as the rewrite matches them ({@link nameMatcher}). A current name they chose
  *   themselves ({@link currentNameIsOwnChoice}) is searched for only when it looks like a
  *   name ({@link looksLikeAName}) and stands, as whole words, inside no label or other
  *   person's name. A former name they chose themselves is never searched for, so it stays
@@ -280,17 +280,12 @@ export function personRedactions(
 export const FORMER_NAMES_MAX = 20;
 
 /**
- * Whether `other` is the name `name` as the free-text rewrite would match it: the same
- * words, any spacing, with the rewrite's own Unicode case folding (so "James ſmith", with
- * a long s, is "James Smith"), before or after NFKC normalization (so a full-width "Ａ"
- * is "A"). Errs towards "the same", which only ever leaves a name out of the search.
+ * Whether another name, already on one line, is `name` as the free-text rewrite would
+ * match it: the same words, any spacing, with the rewrite's own Unicode case folding (so
+ * "James ſmith", with a long s, is "James Smith"), before or after NFKC normalization
+ * (so a full-width "Ａ" is "A"). Compiled once per `name`. Errs towards "the same",
+ * which only ever leaves a name out of the search.
  */
-export function sameName(name: string, other: string): boolean {
-  const same = nameMatcher(name);
-  return same(oneLine(other)) || same(oneLine(other.normalize("NFKC")));
-}
-
-/** {@link sameName} for one `name`, compiled once, taking the other name already on one line. */
 function nameMatcher(name: string): (other: string) => boolean {
   const whole = (n: string) => new RegExp(`^${nameBody(oneLine(n))}$`, "iu");
   const plain = whole(name);

@@ -161,7 +161,8 @@ export interface LeaveAssessment {
 
 /**
  * The single computation behind both the live preview and submitting a request, so
- * what the person is shown is exactly what submit will decide.
+ * what the person is shown is exactly what submit will decide (except a preview run
+ * with `checkBalance: false`, which can't tell whether the days are there).
  *
  * In order: validates the range; requires an active leave type of the actor's
  * company; resolves the company's allowance policy; counts working days per year
@@ -176,11 +177,13 @@ export interface LeaveAssessment {
  *
  * @param options.checkBalance `false` skips only the balance check, for a preview shown
  *   to someone who may not see the balance: its answer must not tell them whether the
- *   days are there. Anything that writes keeps it on.
+ *   days are there. Anything that writes keeps it on. The returned `charges[].before`
+ *   still holds the balance, so such a caller must drop it before answering (as
+ *   `previewLeaveFor` does when the actor may not see it).
  * @throws DomainError `invalid_input`, `invalid_date_range`, `range_too_long`,
  *   `half_day_multi_day`, `leave_type_unavailable`, `no_company`,
- *   `policy_unavailable`, `zero_days`, `overlapping_request` or
- *   `insufficient_balance` (with {@link BalanceShortfallDetails}).
+ *   `policy_unavailable`, `zero_days`, `overlapping_request` or, unless
+ *   `checkBalance` is `false`, `insufficient_balance` (with {@link BalanceShortfallDetails}).
  */
 export async function assessLeaveRequest(
   ex: Executor,

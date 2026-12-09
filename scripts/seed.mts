@@ -2,7 +2,8 @@
  * Idempotent first-run seed: one company, its first admin, the default leave types,
  * and the admin's allowances for the current year. It runs only until the instance is
  * set up: once a company exists it changes nothing, on every path, so a first admin who
- * was later deleted is never re-created. The migrate service (and `pnpm start:embedded`)
+ * was later deleted is never re-created, unless an operator runs it once with
+ * `SEED_ON_DEPLOY=force` (below). The migrate service (and `pnpm start:embedded`)
  * runs it on every start, so anything it can't safely decide is logged and skipped
  * rather than thrown (a throw would block startup).
  *

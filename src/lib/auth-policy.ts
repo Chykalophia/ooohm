@@ -1,5 +1,6 @@
 import { APIError } from "better-auth/api";
-import { CLIENT_ADDRESS_HEADER } from "@/lib/client-address";
+import { toNextJsHandler } from "better-auth/next-js";
+import { CLIENT_ADDRESS_HEADER, withClientAddress } from "@/lib/client-address";
 
 /**
  * The parts of the Better Auth config that keep OOOhm invite-only and its sign-in limits
@@ -53,4 +54,14 @@ export const accountLinking = { enabled: true, trustedProviders: ["google"] };
  */
 export function authIpAddress(trustedProxyHops: number) {
   return { ipAddressHeaders: [CLIENT_ADDRESS_HEADER], disableIpTracking: trustedProxyHops < 1 };
+}
+
+/**
+ * The auth route's handlers: every request reaches Better Auth with
+ * {@link CLIENT_ADDRESS_HEADER} set from the address `trustedProxyHops` trusts
+ * (`withClientAddress`), so its sign-in limits key on that and never on a
+ * client-written `X-Forwarded-For` ({@link authIpAddress}).
+ */
+export function authRouteHandlers(handler: (request: Request) => Promise<Response>, trustedProxyHops: number) {
+  return toNextJsHandler((request: Request) => handler(withClientAddress(request, trustedProxyHops)));
 }

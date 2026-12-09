@@ -115,7 +115,7 @@ export const REFUSED_ADD_WINDOW_MINUTES = 24 * 60;
  * it. The person is emailed; they can cancel it from "Your requests" as any of their
  * own requests.
  *
- * Someone who may not see the person's balance can't use a refusal to work it out: each
+ * Someone who may not see the person's balance is throttled in probing it by refusals: each
  * add refused for want of days is audited (`leave_request.add_refused`, naming them and
  * the person, committed while the add itself writes nothing), and after
  * {@link REFUSED_ADD_LIMIT} of those in {@link REFUSED_ADD_WINDOW_MINUTES} every add of

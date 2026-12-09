@@ -22,7 +22,7 @@ export async function startBackground(): Promise<void> {
     log.warn(
       {
         trustedProxyHops: 0,
-        hint: "per-client rate limits are shared, and Better Auth's sign-in limits off; set TRUSTED_PROXY_HOPS to the number of proxies in front of the app",
+        hint: "per-client rate limits are shared, and Better Auth's sign-in limits are off; set TRUSTED_PROXY_HOPS to the number of proxies in front of the app",
       },
       "no_trusted_proxy",
     );

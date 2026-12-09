@@ -9,5 +9,5 @@ export const addForMessages: Partial<Record<DomainErrorCode, string>> = {
   overlapping_request: "They already have time off on some of those dates.",
   forbidden: "Only an admin or their manager can add time off for someone.",
   not_found: "That person isn't an active member any more.",
-  rate_limited: "That's a lot of tries for them. Try again later, or ask an admin to add it.",
+  rate_limited: "That's a lot of tries for them. Try again in a little while.",
 };

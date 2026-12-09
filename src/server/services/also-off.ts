@@ -48,13 +48,14 @@ export function alsoOffText(alsoOff: AlsoOff | undefined): string | null {
  *
  * Shows only what the reader's calendar already shows them: active people's approved
  * and pending leave, by name, never a note or a balance, for the people their calendar
- * scope reaches (`calendarScopeFor`: everyone for admins and managers, but an employee
- * who approves for a report may see only their team or themself); and, as the calendar
+ * scope reaches (`calendarScopeFor`: everyone for admins, and for managers unless
+ * department scoping narrows them to their departments and reports; an employee who
+ * approves for a report may see only their team or themself); and, as the calendar
  * does, only leave that costs a working day within the request's dates (not someone
  * whose leave there falls only on weekends or holidays, or was recounted to 0). Three
  * queries for all the requests, over the dates they span together: the leave, the
  * working days and the holidays, in parallel (and the departments' coverage limits,
- * when a requester has a department), plus the reader's scope.
+ * when a requester has a department) and the reader's scope.
  *
  * The coverage warning counts everyone in the requester's department, approved and
  * pending, whoever reads it: it gives a number, never a name ({@link coverageBreach}).
@@ -74,15 +75,15 @@ export async function alsoOffFor(
   const from = requests.reduce((min, r) => (r.startDate < min ? r.startDate : min), requests[0].startDate);
   const to = requests.reduce((max, r) => (r.endDate > max ? r.endDate : max), requests[0].endDate);
   const departmentIds = [...new Set(requests.flatMap((r) => (r.departmentId ? [r.departmentId] : [])))];
-  const [entries, settings, holidays, limits] = await Promise.all([
+  // The line names only people its reader may see on the calendar (`calendarScopeFor`).
+  const [entries, settings, holidays, limits, scope] = await Promise.all([
     listTeamEntries(ex, companyId, from, to),
     findCompanySettings(ex, companyId),
     listHolidays(ex, companyId, from, to),
     findDepartmentLimits(ex, companyId, departmentIds),
+    readerId ? loadCalendarScope(ex, companyId, readerId) : null,
   ]);
   const workingDays = settings?.workingDays ?? [];
-  // The line names only people its reader may see on the calendar (`calendarScopeFor`).
-  const scope = readerId ? await loadCalendarScope(ex, companyId, readerId) : null;
   const visible = scope ? entries.filter((e) => canSeeOnCalendar(scope, { id: e.userId, managerId: e.managerId, departmentId: e.departmentId })) : entries;
   const leave = visible.map((e) => ({ ...e, personName: teamLabel({ name: e.personName, email: e.personEmail }) }));
   for (const r of requests) {

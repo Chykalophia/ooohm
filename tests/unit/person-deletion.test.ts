@@ -309,9 +309,21 @@ test("at most FORMER_NAMES_MAX former names, the first given (most recent) kept;
   assert.ok(r.name?.freeText.includes("Zebulon Quixtrade") && r.name.freeText.includes("e a0") && !r.name.freeText.includes(`e a${FORMER_NAMES_MAX}`));
   assert.ok(redactionNeedles(r).length <= 2 + 2 * (1 + FORMER_NAMES_MAX) + 1, "the lookup's needles stay bounded");
   const text = "e a0 and e a19 and e a20 and Zebulon Quixtrade ".repeat(2000);
-  const started = performance.now();
-  const out = redactText(text, r);
-  assert.ok(performance.now() - started < 2000, "one compiled pattern, not one per name per string");
+  // Count the patterns compiled: the email's per string, the names' one per redaction.
+  const Original = globalThis.RegExp;
+  let compiled = 0;
+  globalThis.RegExp = new Proxy(Original, { construct: (target, args) => (compiled++, Reflect.construct(target, args)) });
+  let out: string;
+  let first: number;
+  try {
+    out = redactText(text, r);
+    first = compiled;
+    redactText("e a1 and Zebulon Quixtrade", r);
+  } finally {
+    globalThis.RegExp = Original;
+  }
+  assert.equal(first, 2, "the email's pattern and one for all 21 names, not one per name");
+  assert.equal(compiled - first, 1, "the names' pattern is reused for the next string");
   assert.equal(out, `${TOMB} and ${TOMB} and e a20 and ${TOMB} `.repeat(2000));
 });
 

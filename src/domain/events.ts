@@ -293,8 +293,8 @@ export const RECORDS_EXPORTED_AUDIT_ACTION = "user.records_exported";
 /**
  * Audit `action` of a manager's add of time off for someone refused for want of days,
  * while the company keeps balances from managers. Nothing changed, so an audit row and
- * no event; the rows also count towards the manager's limit of such refusals, so the
- * add can't be used to work the hidden balance out.
+ * no event; the rows also count towards the manager's limit of such refusals, which
+ * throttles probing the hidden balance through adds (and leaves a trail of it).
  */
 export const LEAVE_ADD_REFUSED_AUDIT_ACTION = "leave_request.add_refused";
 

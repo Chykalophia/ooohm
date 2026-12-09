@@ -57,7 +57,7 @@ beyond a trial.
   daily jobs. On Pro, run it every five minutes: set `"schedule": "*/5 * * * *"` in `vercel.json`.
 - **Rate limits are kept in memory** per process (the calendar feeds, the REST API and Better Auth's sign-in
   limits). They count per client only behind a proxy that `TRUSTED_PROXY_HOPS` names (see `.env.example`). With
-  the default 0 the feed and API limits on failed lookups share one bucket, Better Auth's sign-in limits are off
+  the default 0 each of the feed and API limits on failed lookups counts every client in one bucket of its own, Better Auth's sign-in limits are off
   (sign-in emails stay capped per address in the database), and the server logs `no_trusted_proxy` at start in
   production: put a proxy in front and set it for anything beyond a trial. One server counts exactly;
   on Vercel each instance counts on its own, so the limits are approximate there. Submitting leave is limited in

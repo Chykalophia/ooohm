@@ -19,10 +19,9 @@ before(async () => {
   const { betterAuth } = await import("better-auth");
   const { memoryAdapter } = await import("better-auth/adapters/memory");
   const { magicLink } = await import("better-auth/plugins");
-  const { authIpAddress } = await import("@/lib/auth-policy");
-  const { withClientAddress } = await import("@/lib/client-address");
+  const { authIpAddress, authRouteHandlers } = await import("@/lib/auth-policy");
 
-  /** The app's IP settings and magic-link limits, with the limiter at its production default, driven as the auth route drives it. */
+  /** The app's IP settings and magic-link limits, with the limiter at its production default, behind the auth route's handlers. */
   authFor = (hops) => {
     const auth = betterAuth({
       baseURL: BASE,
@@ -32,12 +31,15 @@ before(async () => {
       logger: { disabled: true },
       plugins: [magicLink({ disableSignUp: true, sendMagicLink: async () => {} })],
     });
+    // The handlers the auth route exports, built the way it builds them.
+    const route = authRouteHandlers((request) => auth.handler(request), hops);
     let n = 0;
     return (path, xff) => {
       const init: RequestInit =
         path === "/sign-in/magic-link" ? { method: "POST", body: JSON.stringify({ email: `person${n++}@example.com` }) } : { method: "GET" };
       const headers = { "content-type": "application/json", origin: BASE, "x-forwarded-for": xff };
-      return auth.handler(withClientAddress(new Request(`${BASE}/api/auth${path}`, { ...init, headers }), hops));
+      const request = new Request(`${BASE}/api/auth${path}`, { ...init, headers });
+      return init.method === "POST" ? route.POST(request) : route.GET(request);
     };
   };
 });

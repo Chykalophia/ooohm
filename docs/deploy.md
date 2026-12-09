@@ -159,9 +159,9 @@ company, so do **not** invite people or add leave types yet either. Check the se
 step 11. If you are not importing, set the company's time zone and working days under **Admin** now.
 
 Running the stack again (`ooohm up -d`) never re-creates or changes the admin: once a company exists the seed changes
-nothing, so deleting the first admin (Admin → People) is final even though `SEED_ADMIN_EMAIL` stays in `.env`. Only
+nothing, so deleting the first admin (Admin → People) is final even though `SEED_ADMIN_EMAIL` stays in `.env.production`. Only
 `SEED_ON_DEPLOY=force` for a single run seeds a set-up instance (creating `SEED_ADMIN_EMAIL` as an admin if no one
-has that address): `ooohm run --rm -e SEED_ON_DEPLOY=force migrate`. Don't put it in `.env`.
+has that address): `ooohm run --rm -e SEED_ON_DEPLOY=force migrate`. Don't put it in `.env.production`.
 
 ## 9. What runs where
 

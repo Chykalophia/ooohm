@@ -13,6 +13,8 @@ import {
   deletionBlockers,
   deletionBlockersOf,
   describeDeletion,
+  FORMER_NAMES_MAX,
+  formerNamesSetByOthers,
   isBlocked,
   isDeletionMode,
   isTombstoneEmail,
@@ -28,6 +30,7 @@ import {
   shortStableId,
   tombstoneEmail,
   tombstoneName,
+  uniqueLabel,
 } from "@/domain/person-deletion";
 import { displayName } from "@/domain/person";
 import { isCrossSiteRequest } from "@/lib/fetch-site";
@@ -273,6 +276,76 @@ test("JSON: a name they had before a rename goes too, from their own records and
   assert.deepEqual(r.name?.freeText, ["Zebulon Quixtrade", "Zebby Quix", "Zeb Q"], "full names only, once each, longest first");
   assert.deepEqual(redactJson(created, r).value, { ...created, email: TOMB_EMAIL, name: TOMB });
   assert.equal(redactText("Cover for Zeb Q, then Zebby Quix", r), `Cover for ${TOMB}, then ${TOMB}`);
+});
+
+test("a name equal to a company label (a leave type, holiday, department, level, key or webhook) is never searched for in free text", () => {
+  const labels = ["Annual Leave", "Bank Holiday", "Sales  team", "Senior Engineer"];
+  const r = personRedactions({ ...zeb, name: "annual leave" }, "scrubbed", ["Bank Holiday", "SALES TEAM", "Zeb Q"], [], labels);
+  assert.deepEqual(r.name?.freeText, ["Zeb Q"], "only the name that is no label stays");
+  const note = "Half of the Annual Leave falls on the Bank Holiday; ask the Sales Team. Zeb Q agreed.";
+  assert.equal(redactText(note, r), `Half of the Annual Leave falls on the Bank Holiday; ask the Sales Team. ${TOMB} agreed.`);
+  assert.deepEqual(redactJson({ leaveTypeId: "t1", name: "Annual Leave" }, r), { value: { leaveTypeId: "t1", name: "Annual Leave" }, changed: false });
+});
+
+test("names are compared as the rewrite matches them (Unicode case folding, NFKC), so a look-alike cannot pass for another name", () => {
+  // 'ſ' (long s) folds to 's' under the rewrite's `iu` flags, though toLocaleLowerCase keeps it apart.
+  const longS = personRedactions({ id: ID, name: "James ſmith", email: "j@acme.com" }, "scrubbed", [], ["James Smith"]);
+  assert.deepEqual(longS.name?.freeText, [], "the colleague's name is shared, however it is spelled");
+  assert.equal(redactText("Covering for James Smith", longS), "Covering for James Smith");
+  const kelvin = personRedactions({ id: ID, name: "Kim Lee", email: "k@acme.com" }, "scrubbed", [], ["kim lee"]);
+  assert.deepEqual(kelvin.name?.freeText, [], "the Kelvin sign folds to k");
+  const wide = personRedactions({ id: ID, name: "Ａna Lima", email: "a@acme.com" }, "scrubbed", [], [], ["Ana Lima"]);
+  assert.deepEqual(wide.name?.freeText, [], "a full-width letter is the label's after NFKC");
+  const label = personRedactions({ id: ID, name: "Zeb Q", email: "z@acme.com" }, "scrubbed", ["ſales Team"], [], ["Sales Team"]);
+  assert.deepEqual(label.name?.freeText, ["Zeb Q"]);
+});
+
+test("at most FORMER_NAMES_MAX former names, the first given (most recent) kept; one pass over the text whatever their number", () => {
+  const former = Array.from({ length: 5000 }, (_, i) => `e a${i}`);
+  const r = personRedactions(zeb, "scrubbed", former);
+  assert.equal(FORMER_NAMES_MAX, 20);
+  assert.equal(r.name?.freeText.length, 1 + FORMER_NAMES_MAX);
+  assert.ok(r.name?.freeText.includes("Zebulon Quixtrade") && r.name.freeText.includes("e a0") && !r.name.freeText.includes(`e a${FORMER_NAMES_MAX}`));
+  assert.ok(redactionNeedles(r).length <= 2 + 2 * (1 + FORMER_NAMES_MAX) + 1, "the lookup's needles stay bounded");
+  const text = "e a0 and e a19 and e a20 and Zebulon Quixtrade ".repeat(2000);
+  const started = performance.now();
+  const out = redactText(text, r);
+  assert.ok(performance.now() - started < 2000, "one compiled pattern, not one per name per string");
+  assert.equal(out, `${TOMB} and ${TOMB} and e a20 and ${TOMB} `.repeat(2000));
+});
+
+test("former names: only those someone else gave them (an admin, a sync, an import, the invite), most recent first; never one they chose", () => {
+  const owner = { id: ID, email: zeb.email };
+  const self = { actorKind: "user", actorId: ID };
+  const admin = { actorKind: "user", actorId: "boss" };
+  const rows = [
+    // Their history starts with a rename of their own: the name before it was given at creation.
+    { ...self, before: { email: zeb.email, name: "Seeded Name" }, after: { email: zeb.email, name: "Zeb Q" } },
+    { ...admin, before: { name: "Zeb Q" }, after: { email: zeb.email, name: "Zebediah Marchetti" } },
+    { ...self, before: { name: "Zebediah Marchetti" }, after: { name: "Annual Leave" } },
+    // An admin changes their role: the name they chose is in both snapshots, but nobody else set it.
+    { ...admin, before: { name: "Annual Leave", role: "employee" }, after: { name: "Annual Leave", role: "manager" } },
+    { actorKind: "system", actorId: null, before: { name: "Annual Leave" }, after: { name: "Zeb Synced" } },
+    // Their own API key, or their own sync, is still them.
+    { actorKind: "api_key", actorId: ID, before: { name: "Zeb Synced" }, after: { name: "of the" } },
+    { ...self, before: { name: "of the" }, after: { name: "Bank Holiday" } },
+    { actorKind: "api_key", actorId: "boss", before: { name: "Bank Holiday" }, after: { name: "Zebulon Quixtrade" } },
+  ];
+  assert.deepEqual(formerNamesSetByOthers(rows, owner), ["Zebulon Quixtrade", "Zeb Synced", "Zebediah Marchetti", "Seeded Name"]);
+  assert.deepEqual(formerNamesSetByOthers([], owner), []);
+  assert.deepEqual(
+    formerNamesSetByOthers([{ ...admin, before: null, after: { name: "Ana Lima" } }, { ...admin, before: { name: "Ana Lima" }, after: { name: "Ana Lima" } }], owner),
+    ["Ana Lima"],
+    "once each",
+  );
+});
+
+test("a redacted label that would take another's name gets a number, so a unique name index never aborts the scrub", () => {
+  const taken = new Set(["team former employee #3f9a2c", "sales"]);
+  assert.equal(uniqueLabel("Team Former employee #3f9a2c", taken), "Team Former employee #3f9a2c (2)");
+  taken.add("team former employee #3f9a2c (2)");
+  assert.equal(uniqueLabel("Team Former employee #3f9a2c", taken), "Team Former employee #3f9a2c (3)");
+  assert.equal(uniqueLabel("Support", taken), "Support");
 });
 
 test("a stored body: redacted JSON, untouched when clean, refused when not JSON or still holding the email", () => {

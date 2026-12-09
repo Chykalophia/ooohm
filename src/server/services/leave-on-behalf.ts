@@ -1,6 +1,7 @@
 import type { Actor } from "@/domain/actor";
 import { remainingAfter, resolveAllowancePolicy, type RequestCost } from "@/domain/allowance-policy";
 import { DomainError, isDomainError } from "@/domain/errors";
+import { LEAVE_ADD_REFUSED_AUDIT_ACTION } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
 import { personLabel } from "@/domain/person";
 import { canAddLeaveFor, canCorrectLeaveFor, canSeeLeaveDetails, type PersonOwnership } from "@/domain/leave-permissions";
@@ -10,6 +11,8 @@ import { todayInTimeZone } from "@/lib/dates";
 import type { Executor } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
 import { insertRequestDays } from "@/server/repositories/balances";
+import { countRecentActions } from "@/server/repositories/audit-log";
+import { recordAuditOnly } from "@/server/repositories/change-log";
 import { findCompany, shareLockCompany } from "@/server/repositories/companies";
 import { findDepartment } from "@/server/repositories/departments";
 import { countRecentRequests, findLeaveRequest, insertLeaveRequest, lockLeaveRequest, type LeaveRequestRow, updateStatusIfCurrent } from "@/server/repositories/leave-requests";
@@ -90,6 +93,15 @@ export async function previewLeaveFor(
 }
 
 /**
+ * How many adds for one person, refused for want of days, someone who may not see their
+ * balance gets in {@link REFUSED_ADD_WINDOW_MINUTES} before {@link addLeaveFor} stops
+ * taking theirs for that person: enough to retry a mistyped date, too few to narrow a
+ * balance down by halves.
+ */
+export const REFUSED_ADD_LIMIT = 3;
+export const REFUSED_ADD_WINDOW_MINUTES = 24 * 60;
+
+/**
  * Adds time off for someone else, approved on the spot: an admin for anyone in their
  * company, or a manager for the people who report to them directly or whose department
  * they manage. For when the person
@@ -103,10 +115,18 @@ export async function previewLeaveFor(
  * it. The person is emailed; they can cancel it from "Your requests" as any of their
  * own requests.
  *
+ * Someone who may not see the person's balance can't use a refusal to work it out: each
+ * add refused for want of days is audited (`leave_request.add_refused`, naming them and
+ * the person, committed while the add itself writes nothing), and after
+ * {@link REFUSED_ADD_LIMIT} of those in {@link REFUSED_ADD_WINDOW_MINUTES} every add of
+ * theirs for that person is `rate_limited` until the window passes, before the balance
+ * is looked at.
+ *
  * @returns The stored request, `approved`, with `personName`: how a confirmation names them.
  * @throws DomainError as {@link assessLeaveRequest}, plus `not_found` (nobody active
  *   by that id in the company), `forbidden` (not an admin, their manager or their
- *   department's manager, or the actor themself) and `rate_limited` (as for the person's own submits).
+ *   department's manager, or the actor themself) and `rate_limited` (as for the person's
+ *   own submits, or past the refusals above).
  */
 export async function addLeaveFor(
   ctx: ServiceContext,
@@ -114,12 +134,13 @@ export async function addLeaveFor(
   userId: string,
   input: SubmitLeaveInput,
 ): Promise<LeaveRequestRow & { personName: string }> {
-  assertValidRange(draftRange(input));
+  const range = draftRange(input);
+  assertValidRange(range);
   const note = normalizeNote(input.note);
   if (!isUuid(userId)) throw new DomainError("not_found");
   if (!isUuid(input.leaveTypeId)) throw new DomainError("leave_type_unavailable");
 
-  return commitThenNotify(ctx, actor.companyId, async (tx) => {
+  const added = await commitThenNotify(ctx, actor.companyId, async (tx) => {
     // The order submit locks in: company (shared), then the member the leave is for.
     await shareLockCompany(tx, actor.companyId);
     const person = await lockPerson(tx, actor.companyId, userId);
@@ -128,8 +149,32 @@ export async function addLeaveFor(
     if ((await countRecentRequests(tx, subject.id, SUBMIT_WINDOW_MINUTES)) >= SUBMIT_LIMIT) {
       throw new DomainError("rate_limited");
     }
+    // Counted under the person's lock, so concurrent adds can't slip past the limit.
+    const refusals = { companyId: actor.companyId, actorId: actor.id, subjectUserId: subject.id, actions: [LEAVE_ADD_REFUSED_AUDIT_ACTION] };
+    if (!seesBalance && (await countRecentActions(tx, refusals, REFUSED_ADD_WINDOW_MINUTES)) >= REFUSED_ADD_LIMIT) {
+      throw new DomainError("rate_limited");
+    }
 
-    const assessment = await assessFor(tx, actor, subject, input, seesBalance);
+    let assessment;
+    try {
+      assessment = await assessFor(tx, actor, subject, input, seesBalance);
+    } catch (err) {
+      if (seesBalance || !isDomainError(err, "insufficient_balance")) throw err;
+      // Committed (nothing else was written), then refused below.
+      await recordAuditOnly(tx, {
+        source: actor.source,
+        audit: {
+          companyId: actor.companyId,
+          action: LEAVE_ADD_REFUSED_AUDIT_ACTION,
+          entityType: "user",
+          entityId: subject.id,
+          subjectUserId: subject.id,
+          before: null,
+          after: { leaveTypeId: input.leaveTypeId, ...range },
+        },
+      });
+      return { result: null, notify: [] };
+    }
     const created = await insertLeaveRequest(tx, {
       companyId: actor.companyId,
       userId: subject.id,
@@ -171,6 +216,8 @@ export async function addLeaveFor(
     }
     return { result: { ...approved, personName: personLabel(subject) }, notify: mail };
   });
+  if (!added) throw new DomainError("insufficient_balance");
+  return added;
 }
 
 /**

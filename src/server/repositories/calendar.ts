@@ -152,8 +152,9 @@ export async function listPersonalEntries(ex: Executor, companyId: string, userI
  * @param filter.departmentId Only people in this department; already checked to belong
  *   to the company.
  * @param filter.scope Only the people the viewer may see (`calendarScopeFor`). Every
- *   caller showing leave to a member passes it; only approvers' "also off" lines leave
- *   it out.
+ *   caller showing leave to a member passes it. The "also off" line (`alsoOffFor`) reads
+ *   everyone, because its coverage warning counts the whole department (a number, never
+ *   a name), and filters the names it shows by its reader's scope itself.
  */
 export async function listTeamEntries(
   ex: Executor,

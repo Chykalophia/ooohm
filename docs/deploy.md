@@ -173,7 +173,8 @@ Running the stack again (`ooohm up -d`) never re-creates or changes the admin: t
 Details that matter:
 
 - **Client addresses.** Caddy replaces any `X-Forwarded-For` a client sends with the real address, and the compose
-  file sets `TRUSTED_PROXY_HOPS=1`, so per-client rate limits (calendar feeds, the API) count each client. Do not
+  file sets `TRUSTED_PROXY_HOPS=1`, so per-client rate limits (calendar feeds, the API, Better Auth's sign-in
+  limits) count each client. Do not
   put another proxy or CDN in front without raising it to match (see
   [architecture.md](architecture.md#feed-tokens)).
 - **Server actions.** Next.js checks that a form post's `Origin` matches the host. Caddy forwards the public host

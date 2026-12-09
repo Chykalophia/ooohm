@@ -927,9 +927,17 @@ last_used_at, revoked_at)`, migration `0005` (`token_hint`: `0021`).
   would otherwise read `X-Forwarded-For` itself, which a client can write. The auth route
   (`src/app/api/auth/[...all]/route.ts`) passes Better Auth a copy of the request with `x-ooohm-client-address` set
   to `clientAddress(...)` (`withClientAddress`), or removed when that is the shared key, and Better Auth reads only
-  that header (`advanced.ipAddress.ipAddressHeaders`, `authIpAddress`). With no trusted address Better Auth finds no
-  IP and counts every caller in one bucket per path (logging once that it did): coarse, like the feeds' shared key,
-  but nobody can dodge it or spend someone else's budget. Sessions record the same trusted address, or none.
+  that header (`advanced.ipAddress.ipAddressHeaders`, `authIpAddress`). Sessions record the same trusted address, or
+  none. **With `TRUSTED_PROXY_HOPS=0` its limiter is off** (`disableIpTracking`: Better Auth then applies no
+  per-IP rule). Its only alternative there is one bucket per path for every caller, and unlike the feeds' and the
+  API's shared keys, which only ever count failed lookups, that bucket counts real sign-ins: a stranger hitting
+  `/magic-link/verify` every 12 seconds, or six colleagues signing in within a minute, would lock everyone out. What
+  still holds at 0: sign-in emails are capped per address in the database (`sign-in-throttle.ts`) and sent only to
+  active people, links are single use and unguessable, and passkeys and Google sign-in cannot be brute-forced. The server logs
+  `no_trusted_proxy` at start in production (`src/instrumentation-node.ts`). Behind a trusted proxy, a request
+  whose forwarded entry is not an address (which a correctly counted proxy never writes) falls into Better Auth's
+  one shared bucket for that path. `tests/unit/auth-rate-limit.test.ts` runs the limiter in production mode at 0
+  and 1.
 - It answers `Cache-Control: private, max-age=300` and `Referrer-Policy: no-referrer`, and logs failures with the
   first 8 hex characters of the hash, never the token. The handler body is `handleFeedFetch`
   (`src/app/api/ics/[file]/feed-fetch.ts`), with the context, client and limits injected;

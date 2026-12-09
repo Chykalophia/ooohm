@@ -17,4 +17,14 @@ export async function startBackground(): Promise<void> {
   if (env.background === "inline") setBackgroundWake(requestTick);
   if (databaseKind === "embedded") startIntervalRunner();
   log.info({ database: databaseKind, background: env.background }, "server_started");
+  if (process.env.NODE_ENV === "production" && env.TRUSTED_PROXY_HOPS === 0) {
+    // Not an error (a trial or a private network), but per-client limits need a proxy.
+    log.warn(
+      {
+        trustedProxyHops: 0,
+        hint: "per-client rate limits are shared, and Better Auth's sign-in limits off; set TRUSTED_PROXY_HOPS to the number of proxies in front of the app",
+      },
+      "no_trusted_proxy",
+    );
+  }
 }

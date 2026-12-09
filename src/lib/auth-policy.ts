@@ -37,10 +37,20 @@ export const refuseNewUsers = {
 export const accountLinking = { enabled: true, trustedProviders: ["google"] };
 
 /**
- * `advanced.ipAddress`: Better Auth reads the client's address (its rate-limit key, and a
- * session's recorded address) only from the header the auth route sets from
- * `TRUSTED_PROXY_HOPS` (`withClientAddress`), never from `X-Forwarded-For`, which the
- * client can write. When there is no trusted address the header is absent, and Better
- * Auth's limiter counts every caller in one shared bucket per path.
+ * `advanced.ipAddress` for `TRUSTED_PROXY_HOPS`. Better Auth reads the client's address
+ * (its rate-limit key, and a session's recorded address) only from the header the auth
+ * route sets (`withClientAddress`), never from `X-Forwarded-For`, which the client can write.
+ *
+ * With no trusted proxy (0) there is no address to key on, and Better Auth would count
+ * every caller in one bucket per path: its 5-a-minute magic-link rule would then let one
+ * stranger (or six colleagues) lock the whole company out of signing in. The app's own
+ * shared buckets only ever count failures (feed and API misses), never a real sign-in, and
+ * Better Auth's limiter cannot tell them apart; so at 0 IP tracking is off, which turns its
+ * per-IP limiter off (`rate-limiter/index.mjs`: no IP and `disableIpTracking` means no rule).
+ * What still holds: sign-in emails are capped per recipient in the database
+ * (`sign-in-throttle.ts`), only active people are ever emailed, links are single use and
+ * unguessable, and passkeys and Google cannot be brute-forced.
  */
-export const authIpAddress = { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] };
+export function authIpAddress(trustedProxyHops: number) {
+  return { ipAddressHeaders: [CLIENT_ADDRESS_HEADER], disableIpTracking: trustedProxyHops < 1 };
+}

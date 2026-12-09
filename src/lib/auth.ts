@@ -59,8 +59,9 @@ export const auth = betterAuth({
   // Admins own people's names: a self-chosen name would reach approvers' inboxes and
   // emails, where it could impersonate a coworker or pose as instructions.
   disabledPaths: ["/update-user"],
-  // Sign-in limits key on the address TRUSTED_PROXY_HOPS trusts (set by the auth route).
-  advanced: { ipAddress: authIpAddress },
+  // Sign-in limits key on the address TRUSTED_PROXY_HOPS trusts (set by the auth route);
+  // with no trusted proxy they are off rather than one company-wide bucket.
+  advanced: { ipAddress: authIpAddress(env.TRUSTED_PROXY_HOPS) },
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: {

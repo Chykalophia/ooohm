@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { betterAuth } from "better-auth";
-import { memoryAdapter } from "better-auth/adapters/memory";
-import { authIpAddress } from "@/lib/auth-policy";
 import { CLIENT_ADDRESS_HEADER, withClientAddress } from "@/lib/client-address";
 
 const BASE = "http://localhost:3000";
@@ -47,39 +44,4 @@ test("the rewritten request keeps its method, URL, other headers and body", asyn
   assert.equal(rewritten.headers.get("cookie"), "a=b");
   assert.equal(rewritten.headers.get("x-forwarded-for"), "203.0.113.9", "left as is; Better Auth no longer reads it");
   assert.equal(await rewritten.text(), '{"provider":"google"}');
-});
-
-/**
- * A Better Auth instance with the app's IP settings and its limiter on (it is on only in
- * production by default), driven the way the route handler drives it.
- */
-function limitedAuth() {
-  const auth = betterAuth({
-    baseURL: BASE,
-    secret: "test-secret-that-is-long-enough-for-better-auth",
-    database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
-    advanced: { ipAddress: authIpAddress },
-    rateLimit: { enabled: true, storage: "memory" },
-    logger: { disabled: true },
-  });
-  return (xff: string, hops: number) =>
-    auth.handler(withClientAddress(new Request(`${BASE}/api/auth/sign-in/email`, { method: "POST", headers: { "x-forwarded-for": xff } }), hops));
-}
-
-test("a client cannot dodge Better Auth's sign-in limit by rotating X-Forwarded-For behind a trusted proxy", async () => {
-  const send = limitedAuth();
-  // Better Auth allows 3 sign-in attempts per 10 seconds per client.
-  const statuses = [];
-  for (let i = 1; i <= 4; i++) statuses.push((await send(`10.9.9.${i}, 198.51.100.7`, 1)).status);
-  assert.notEqual(statuses[2], 429);
-  assert.equal(statuses[3], 429, `the fourth attempt from one client is refused: ${statuses.join(",")}`);
-  // Another real client keeps its own budget, whatever the first one wrote into its header.
-  assert.notEqual((await send("198.51.100.7, 203.0.113.9", 1)).status, 429);
-});
-
-test("with no trusted proxy, rotating X-Forwarded-For lands every caller in one bucket", async () => {
-  const send = limitedAuth();
-  const statuses = [];
-  for (let i = 1; i <= 4; i++) statuses.push((await send(`198.51.100.${i}`, 0)).status);
-  assert.equal(statuses[3], 429, `self-chosen addresses do not each get a fresh budget: ${statuses.join(",")}`);
 });

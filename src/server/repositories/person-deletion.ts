@@ -19,6 +19,7 @@ import {
   apiKeys,
   auditLog,
   calendarFeedTokens,
+  companies,
   departments,
   eventsOutbox,
   holidays,
@@ -198,12 +199,14 @@ export async function listAccountAudit(ex: Executor, companyId: string, userId: 
 }
 
 /**
- * Every label of the company's things, distinct: leave type, holiday, department and level
- * names, API key names and webhook descriptions. A scrub never searches free text for a
- * name equal to one of them.
+ * Every label of the company's things, distinct: the company's own name, leave type,
+ * holiday, department and level names, API key names and webhook descriptions. A scrub
+ * never searches free text for a name equal to one of them (or, for a name the person
+ * chose themselves, inside one).
  */
 export async function listCompanyLabels(ex: Executor, companyId: string): Promise<string[]> {
   const rows = await Promise.all([
+    ex.select({ text: companies.name }).from(companies).where(eq(companies.id, companyId)),
     ex.selectDistinct({ text: leaveTypes.name }).from(leaveTypes).where(eq(leaveTypes.companyId, companyId)),
     ex.selectDistinct({ text: holidays.name }).from(holidays).where(eq(holidays.companyId, companyId)),
     ex.selectDistinct({ text: departments.name }).from(departments).where(eq(departments.companyId, companyId)),

@@ -1283,13 +1283,23 @@ rules (`PersonRedaction`, `redactText`, `redactJson`):
   stays when a "May" is deleted. Nor is a name **another person of the company also goes by** (anyone not deleted, or
   deleted with their records kept, by the name before " (deleted)"; `listOtherNames`, `nameInUse`): the text cannot
   say which of them it means, so the other Sam Lee's notes, and everyone's mentions of "Sam Lee", stay as written. Nor
-  is a name equal to a **label of the company's** (a leave type, holiday, department, level, API key or webhook;
-  `listCompanyLabels`): "Annual Leave" in a note means the leave type. Names are compared as the rewrite matches them
+  is a name equal to a **label of the company's** (the company's own name, a leave type, holiday, department, level,
+  API key or webhook; `listCompanyLabels`): "Annual Leave" in a note means the leave type. The **current name is
+  checked for provenance too** (`currentNameIsOwnChoice`: the last change of name in those audit rows was theirs,
+  or no row explains it). A current name of their own choosing is searched for only when it looks like a name
+  (`looksLikeAName`: a word of two letters or more that is not a common short word, so not "of the") and stands,
+  as whole words, inside no label and no other person's name (so "Bank Holiday" leaves "Spring Bank Holiday"
+  alone); otherwise only the names others gave them are searched for. A name someone else gave them is still
+  searched for inside labels ("Team Ana Lima" loses an admin-given "Ana Lima"). **The trade-off, accepted:** a
+  real name a person gave themselves and later changed (a married name typed on the Account page, say) is not
+  removed from colleagues' notes, reasons or labels, only from their own records; nor is a current one that fails
+  those checks. An admin who needs it gone renames them to it first (then it is admin-given) or edits the text.
+  Names are compared as the rewrite matches them
   (`sameName`: Unicode case folding, so "James ſmith" with a long s is "James Smith", and NFKC). All the names are one
   alternation, compiled once per scrub. A department whose redacted name would equal another's (their names are
   unique per company) gets a number, "Team Former employee #3f9a2c (2)", so the scrub never fails on the index.
 
-The lookup needles are the email and the longest word of each of those names (as written and JSON-escaped), plus, on
+The lookup needles are the email and the longest word of each of those names that is not a common short word (as written and JSON-escaped), plus, on
 a scrub, the person's id, which finds their own records whatever name they hold. One word rather than the whole name,
 because the rewrite allows any spacing between the words, which no single substring covers; the rewrite then changes
 only what matches. A **pending** delivery is sent with its redacted body; one whose body cannot be redacted safely

@@ -42,6 +42,7 @@ import {
   isBlocked,
   isDeletionMode,
   nameInUse,
+  currentNameIsOwnChoice,
   formerNamesSetByOthers,
   type PersonRedaction,
   personRedactions,
@@ -302,13 +303,15 @@ async function redactStoredMentions(tx: Transaction, companyId: string, redactio
 }
 
 /**
- * The names someone else gave the person before their current one (an admin, a sync, an
- * import, the invite), most recent first, from the audit rows about their account. Never
- * one they chose themselves: see `formerNamesSetByOthers`. Read inside `tx` before a
- * scrub removes those audit rows.
+ * How far the person's names can be trusted for free text, from the audit rows about their
+ * account: the names someone else gave them before their current one (an admin, a sync,
+ * an import, the invite), most recent first, never one they chose themselves (see
+ * `formerNamesSetByOthers`); and whether their current name is their own choice (see
+ * `currentNameIsOwnChoice`). Read inside `tx` before a scrub removes those audit rows.
  */
-async function formerNamesOf(tx: Transaction, companyId: string, person: PersonRow): Promise<string[]> {
-  return formerNamesSetByOthers(await listAccountAudit(tx, companyId, person.id), person);
+async function nameHistoryOf(tx: Transaction, companyId: string, person: PersonRow) {
+  const rows = await listAccountAudit(tx, companyId, person.id);
+  return { formerNames: formerNamesSetByOthers(rows, person), currentNameIsOwnChoice: currentNameIsOwnChoice(rows, person, person.name) };
 }
 
 /**
@@ -354,10 +357,11 @@ async function executeDeletion(
   let auditEntriesDeleted = 0;
   let pendingRequestsWithdrawn = 0;
   let formerNames: string[] = [];
+  let ownChoice = false;
   let namesInUse: string[] = [];
   let labels: string[] = [];
   if (mode === "scrubbed") {
-    formerNames = await formerNamesOf(tx, companyId, person);
+    ({ formerNames, currentNameIsOwnChoice: ownChoice } = await nameHistoryOf(tx, companyId, person));
     namesInUse = (await listOtherNames(tx, companyId, person.id)).map(nameInUse).filter((n): n is string => n !== null);
     labels = await listCompanyLabels(tx, companyId);
     leaveRequestsDeleted = await deleteLeaveRequestsOf(tx, companyId, person.id);
@@ -368,7 +372,12 @@ async function executeDeletion(
     // who is gone, and hold up deleting its approver. The one `user.deleted` row counts it.
     pendingRequestsWithdrawn = await withdrawPendingRequestsOf(tx, companyId, person.id, now);
   }
-  const redacted = await redactStoredMentions(tx, companyId, personRedactions(person, mode, formerNames, namesInUse, labels), now);
+  const redacted = await redactStoredMentions(
+    tx,
+    companyId,
+    personRedactions(person, mode, formerNames, namesInUse, labels, { currentNameIsOwnChoice: ownChoice }),
+    now,
+  );
 
   const name = tombstoneName(person, mode);
   await writeTombstone(tx, companyId, person.id, { name, email: tombstoneEmail(person.id), mode, at: now });

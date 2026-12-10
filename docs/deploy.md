@@ -158,7 +158,10 @@ working days from TimeOff (and audits the change), overwriting anything set here
 company, so do **not** invite people or add leave types yet either. Check the settings under **Admin** after
 step 11. If you are not importing, set the company's time zone and working days under **Admin** now.
 
-Running the stack again (`ooohm up -d`) never re-creates or changes the admin: the seed only fills gaps.
+Running the stack again (`ooohm up -d`) never re-creates or changes the admin: once a company exists the seed changes
+nothing, so deleting the first admin (Admin → People) is final even though `SEED_ADMIN_EMAIL` stays in `.env.production`. Only
+`SEED_ON_DEPLOY=force` for a single run seeds a set-up instance (creating `SEED_ADMIN_EMAIL` as an admin if no one
+has that address): `ooohm run --rm -e SEED_ON_DEPLOY=force migrate`. Don't put it in `.env.production`.
 
 ## 9. What runs where
 
@@ -173,7 +176,8 @@ Running the stack again (`ooohm up -d`) never re-creates or changes the admin: t
 Details that matter:
 
 - **Client addresses.** Caddy replaces any `X-Forwarded-For` a client sends with the real address, and the compose
-  file sets `TRUSTED_PROXY_HOPS=1`, so per-client rate limits (calendar feeds, the API) count each client. Do not
+  file sets `TRUSTED_PROXY_HOPS=1`, so per-client rate limits (calendar feeds, the API, Better Auth's sign-in
+  limits) count each client. Do not
   put another proxy or CDN in front without raising it to match (see
   [architecture.md](architecture.md#feed-tokens)).
 - **Server actions.** Next.js checks that a form post's `Origin` matches the host. Caddy forwards the public host
@@ -183,10 +187,11 @@ Details that matter:
   `Content-Security-Policy` limited to framing, `<base>` and plugins, and removes `Server` and `Via`. Next.js sets
   none of these; its `X-Powered-By` is off. A CSP that also restricts scripts needs per-request nonces from
   Next.js; that is future work.
-- **Tokens never reach the logs.** Calendar feed tokens are in URL paths (`/api/ics/<token>.ics`) and sign-in
-  tokens in query strings. Every Caddy logger (the access log, and through the global `log default` the error log
-  written while the app is down or restarting) keeps the path without any query string, cuts the feed token off,
-  and drops the `Referer` header and the `Location` of redirects (the HTTP-to-HTTPS redirect repeats the full
+- **Tokens never reach the logs.** Calendar feed tokens (`/api/ics/<token>.ics`) and the one-click Approve tokens
+  in approver emails (`/approve/<token>`, valid for 7 days) are in URL paths, and sign-in tokens in query strings.
+  Every Caddy logger (the access log, and through the global `log default` the error log written while the app is
+  down or restarting) keeps the path without any query string, cuts everything after `/api/ics/` or `/approve/`
+  and everything from the first `%` (so a percent-encoded `/%61pprove/<token>` is cut too), and drops the `Referer` header and the `Location` of redirects (the HTTP-to-HTTPS redirect repeats the full
   URL); Caddy never logs cookies or `Authorization`. This was checked with the app stopped (502s) and with plain
   HTTP requests (308s): `docker logs` held no token. The app logs structured events with ids, never URLs, tokens
   or email addresses of sign-in requests.
@@ -347,6 +352,7 @@ cd /srv/ooohm
 git rev-parse HEAD > ~/ooohm-previous-version
 git fetch && git checkout <new tag or commit>
 ooohm up -d --build
+ooohm up -d --force-recreate caddy           # Caddy keeps the old deploy/Caddyfile until recreated
 ooohm ps && curl -sS https://ooohm.team/api/health
 ```
 
@@ -376,7 +382,7 @@ If the new version misbehaves:
 ooohm ps                                   # health of every service
 ooohm logs -f --tail=100 app worker        # JSON lines: time, level, event, ids
 ooohm logs --since=1h app | grep '"level":"error"'
-ooohm logs -f caddy                        # access log (no query strings or feed tokens)
+ooohm logs -f caddy                        # access log (no query strings, feed or Approve tokens)
 ooohm exec db psql -U ooohm -d ooohm       # a SQL shell
 ooohm run --rm migrate pnpm job:rollover   # the year rollover by hand (the worker runs it daily)
 ```

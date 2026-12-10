@@ -30,4 +30,8 @@ Their manager and admins see more:
 | **Remove** on approved time off | The person's manager and admins, to correct the record (for example, booked twice by mistake). It needs a reason, which the person gets by [email](emails.md#removed-for-someone), and the days go back into their balance. |
 
 Adding time off for someone uses the request form, with the same preview of what it takes and leaves:
-*This request takes 1 day. Afterwards Lena Park would have 7 days left for 2026.*
+*This request takes 1 day. Afterwards Lena Park would have 7 days left for 2026.* When managers
+can't see balances, a manager's preview says only what it takes, whether or not the days are there;
+if they aren't, **Add time off** says so without saying how many are left. Each such refusal goes on the
+[audit log](admin-audit-integrations.md#audit-log), and after three in a day for the same person the
+manager has to wait, or ask an admin to add it.

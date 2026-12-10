@@ -42,7 +42,8 @@ import {
   isBlocked,
   isDeletionMode,
   nameInUse,
-  namesInOwnRecords,
+  currentNameIsOwnChoice,
+  formerNamesSetByOthers,
   type PersonRedaction,
   personRedactions,
   redactionNeedles,
@@ -53,6 +54,7 @@ import {
   shortStableId,
   tombstoneEmail,
   tombstoneName,
+  uniqueLabel,
 } from "@/domain/person-deletion";
 import { personLabel } from "@/domain/person";
 import { log } from "@/lib/log";
@@ -79,7 +81,9 @@ import {
   listImportRunsMentioning,
   listNotesMentioning,
   listOtherNames,
-  listOwnNameRecords,
+  listAccountAudit,
+  listCompanyLabels,
+  listDepartmentNamesLower,
   listRecordYears,
   listReportsOf,
   listRequestsForExport,
@@ -279,9 +283,19 @@ async function redactStoredMentions(tx: Transaction, companyId: string, redactio
     done.notesRedacted++;
   }
 
+  // Department names are unique per company (ignoring case): two that differ only by the
+  // names replaced ("Team Ana Lima", "Team Ana Silva") get one label, numbered, rather
+  // than a conflict that would fail the scrub every time.
+  let departmentNames: Set<string> | null = null;
   for (const label of await listSettingLabelsMentioning(tx, companyId, needles)) {
-    const text = redactText(label.text, redactions);
+    let text = redactText(label.text, redactions);
     if (text === label.text) continue;
+    if (label.kind === "department") {
+      departmentNames ??= new Set(await listDepartmentNamesLower(tx, companyId));
+      departmentNames.delete(label.text.toLowerCase());
+      text = uniqueLabel(text, departmentNames);
+      departmentNames.add(text.toLowerCase());
+    }
     await setSettingLabel(tx, label, text);
     done.settingsRedacted++;
   }
@@ -289,17 +303,15 @@ async function redactStoredMentions(tx: Transaction, companyId: string, redactio
 }
 
 /**
- * Every name the person is known by: their current one and any they had before a rename,
- * from their own events and the audit snapshots of their account. Read inside `tx`
- * before a scrub removes those audit rows.
+ * How far the person's names can be trusted for free text, from the audit rows about their
+ * account: the names someone else gave them before their current one (an admin, a sync,
+ * an import, the invite), most recent first, never one they chose themselves (see
+ * `formerNamesSetByOthers`); and whether their current name is their own choice (see
+ * `currentNameIsOwnChoice`). Read inside `tx` before a scrub removes those audit rows.
  */
-async function namesOf(tx: Transaction, companyId: string, person: PersonRow): Promise<string[]> {
-  const owner = { id: person.id, email: person.email };
-  const { events, accountSnapshots } = await listOwnNameRecords(tx, companyId, person.id);
-  return [
-    ...events.flatMap((payload) => namesInOwnRecords(payload, owner)),
-    ...accountSnapshots.flatMap((snapshot) => namesInOwnRecords(snapshot, owner, true)),
-  ];
+async function nameHistoryOf(tx: Transaction, companyId: string, person: PersonRow) {
+  const rows = await listAccountAudit(tx, companyId, person.id);
+  return { formerNames: formerNamesSetByOthers(rows, person), currentNameIsOwnChoice: currentNameIsOwnChoice(rows, person, person.name) };
 }
 
 /**
@@ -345,10 +357,13 @@ async function executeDeletion(
   let auditEntriesDeleted = 0;
   let pendingRequestsWithdrawn = 0;
   let formerNames: string[] = [];
+  let ownChoice = false;
   let namesInUse: string[] = [];
+  let labels: string[] = [];
   if (mode === "scrubbed") {
-    formerNames = await namesOf(tx, companyId, person);
+    ({ formerNames, currentNameIsOwnChoice: ownChoice } = await nameHistoryOf(tx, companyId, person));
     namesInUse = (await listOtherNames(tx, companyId, person.id)).map(nameInUse).filter((n): n is string => n !== null);
+    labels = await listCompanyLabels(tx, companyId);
     leaveRequestsDeleted = await deleteLeaveRequestsOf(tx, companyId, person.id);
     allowancesDeleted = await deleteAllowancesOf(tx, person.id);
     auditEntriesDeleted = await deleteAuditAbout(tx, companyId, person.id);
@@ -357,7 +372,12 @@ async function executeDeletion(
     // who is gone, and hold up deleting its approver. The one `user.deleted` row counts it.
     pendingRequestsWithdrawn = await withdrawPendingRequestsOf(tx, companyId, person.id, now);
   }
-  const redacted = await redactStoredMentions(tx, companyId, personRedactions(person, mode, formerNames, namesInUse), now);
+  const redacted = await redactStoredMentions(
+    tx,
+    companyId,
+    personRedactions(person, mode, formerNames, namesInUse, labels, { currentNameIsOwnChoice: ownChoice }),
+    now,
+  );
 
   const name = tombstoneName(person, mode);
   await writeTombstone(tx, companyId, person.id, { name, email: tombstoneEmail(person.id), mode, at: now });

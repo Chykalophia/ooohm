@@ -12,6 +12,7 @@ import { after } from "next/server";
 import { db, schema } from "@/db";
 import { type Actor, toActor } from "@/domain/actor";
 import { DEFAULT_COLOR_MODE } from "@/domain/color-mode";
+import { accountLinking, authIpAddress, googleSignIn, refuseNewUsers } from "@/lib/auth-policy";
 import { env, googleEnabled } from "@/lib/env";
 import { createLinkCapture, inviteLinkRequest } from "@/lib/link-capture";
 import { log } from "@/lib/log";
@@ -49,7 +50,8 @@ async function signInAccent(companyId: string | null): Promise<EmailAccent> {
 
 /**
  * OOOhm is invite-only: people sign in with an account an admin created for them.
- * Neither magic links nor Google sign-in will create new users.
+ * Neither magic links nor Google sign-in will create new users (`disableSignUp` on
+ * both, and `refuseNewUsers` refuses any user Better Auth itself would create).
  */
 export const auth = betterAuth({
   baseURL: env.BETTER_AUTH_URL,
@@ -57,6 +59,9 @@ export const auth = betterAuth({
   // Admins own people's names: a self-chosen name would reach approvers' inboxes and
   // emails, where it could impersonate a coworker or pose as instructions.
   disabledPaths: ["/update-user"],
+  // Sign-in limits key on the address TRUSTED_PROXY_HOPS trusts (set by the auth route);
+  // with no trusted proxy they are off rather than one company-wide bucket.
+  advanced: { ipAddress: authIpAddress(env.TRUSTED_PROXY_HOPS) },
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: {
@@ -81,6 +86,7 @@ export const auth = betterAuth({
     },
   },
   databaseHooks: {
+    user: refuseNewUsers,
     session: {
       create: {
         // Deactivated people get no new session from any sign-in method, including a
@@ -97,17 +103,10 @@ export const auth = betterAuth({
   },
   socialProviders: googleEnabled
     ? {
-        google: {
-          clientId: env.GOOGLE_CLIENT_ID!,
-          clientSecret: env.GOOGLE_CLIENT_SECRET!,
-          disableImplicitSignUp: true,
-        },
+        google: googleSignIn(env.GOOGLE_CLIENT_ID!, env.GOOGLE_CLIENT_SECRET!),
       }
     : undefined,
-  account: {
-    // Lets an invited user who first used a magic link later sign in with Google (same email).
-    accountLinking: { enabled: true, trustedProviders: ["google"] },
-  },
+  account: { accountLinking },
   plugins: [
     magicLink({
       disableSignUp: true,

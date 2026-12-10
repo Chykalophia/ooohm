@@ -7,19 +7,35 @@ import { DomainError } from "./errors";
 export type CsvCell = string | number | boolean | null | undefined;
 
 /**
- * Characters that make a spreadsheet read a cell as a formula. A cell starting with one
- * gets a leading `'`, so text a person typed (a leave note) can never run as a formula
- * when an admin opens the file (CSV injection).
+ * Characters that make a spreadsheet read a cell as a formula. A cell starting with one,
+ * after any spaces or quotes, gets a leading `'`, so text a person typed (a leave note) can
+ * never run as a formula when an admin opens the file (CSV injection).
  */
-const FORMULA_START = /^[=+\-@\t\r]/;
+const FORMULA_START = /^[ "]*[=+\-@\t\r]/;
 
-/** One cell: quoted when it holds a comma, quote or line break; formula-looking text neutralized. */
+/**
+ * A formula character right after something a spreadsheet may split a cell on: a comma,
+ * semicolon or tab (the list separator differs by locale) or a line break, with any spaces or
+ * quotes between (a reader that splits mid-row can read `""=1` as `=1`). Quoting alone does
+ * not cover this: a spreadsheet whose separator is `;` reads our `,`-separated row as one field per `;`, so the quote opening a cell mid-row is just
+ * a character there, and `Ann,"x;=1+1;",3` still yields the field `=1+1`. So the formula
+ * character gets a `'` too, and no split, in any locale, starts a field with a formula.
+ */
+const FORMULA_AFTER_SEPARATOR = /([,;\t\r\n][ "]*)([=+\-@])/g;
+
+/** Characters that make a cell quoted: a quote, any locale's list separator, or a line break. */
+const NEEDS_QUOTES = /[",;\t\r\n]/;
+
+/**
+ * One cell: quoted when it holds a quote, comma, semicolon, tab or line break; formula-looking
+ * text neutralized at its start and after each separator or line break.
+ */
 export function csvCell(value: CsvCell): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
   if (typeof value === "boolean") return value ? "yes" : "no";
-  const text = FORMULA_START.test(value) ? `'${value}` : value;
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  const text = (FORMULA_START.test(value) ? `'${value}` : value).replace(FORMULA_AFTER_SEPARATOR, "$1'$2");
+  return NEEDS_QUOTES.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 /** A whole CSV document: a header row, then each row, lines ending in CRLF. */

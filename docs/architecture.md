@@ -122,7 +122,11 @@ builds its own with `scriptContext` (`scripts/script-context.mts`). Tests build 
 
 ### Signing in
 
-Invite-only: an admin (or the first install) creates every account, and no sign-in method creates one. People sign in
+Invite-only: an admin (or the first install) creates every account, and no sign-in method creates one. Better Auth
+is told so twice (`src/lib/auth-policy.ts`): Google and magic links run with `disableSignUp` (Google's
+`disableImplicitSignUp` alone would still create a user for a caller who sends `requestSignUp: true`), and a
+`databaseHooks.user.create.before` hook (`refuseNewUsers`) refuses any user Better Auth itself would write, whatever
+the path; `tests/integration/google-sign-in.test.ts` drives both Google flows with `requestSignUp`. People sign in
 with an emailed magic link, Google when it is configured, or a **passkey** (Better Auth's passkey plugin,
 `@better-auth/passkey`; credentials in the `passkey` table). A passkey is added on the account page, so only by
 someone already signed in (`registration.requireSession`), and removed there too; Home suggests one until the person
@@ -429,7 +433,14 @@ there). It runs the same checks as the person's own submit, under the person's m
 theirs with the one adding it as approver, approved on the spot: `leave.requested` then `leave.approved`, both
 with that admin or manager as actor, so the audit log names them. Nobody adds for themself. The person gets an
 "added for you" email and can cancel it like any request of their own. A manager who may not see the person's
-balance (`managers_see_details` off) gets the cost but never what is left, in the preview or a shortfall.
+balance (`managers_see_details` off) gets the cost but never what is left, in the preview or a shortfall. For them
+the preview skips the balance check (`assessLeaveRequest`'s `checkBalance: false`), so it answers the same whether the
+days are there or not and can't be used to work the balance out. Adding still refuses leave that doesn't fit, with no
+number, and probing through it is throttled and on record: each such refusal is audited as `leave_request.add_refused` (an audit row
+and no event, naming the manager and the person, with the leave type and dates they tried; it commits while the add
+writes nothing else), and after `REFUSED_ADD_LIMIT` (3) of them in 24 hours every add of that manager's for that
+person is `rate_limited` before the balance is read, counted from those rows under the person's member lock. An add
+that goes through is booked, audited and emailed to the person as usual.
 
 ### Approval rule
 
@@ -510,10 +521,12 @@ credential) otherwise. Adding a provider is one file implementing `MailTransport
 "Who else is off then" (`alsoOffFor`, `src/server/services/also-off.ts`, sentences from `src/domain/overlap.ts`)
 is one line about other active people in the requester's department (everyone, when they have none) whose approved
 or pending leave costs a working day within the request's dates: "Nobody else in Design is off then.", "Aisha Khan
-is off then too." or "Also off then: A, B (not approved yet), C and 2 more." Each person is counted once. It shows
-the same names and dates the team calendar shows every member, never a note or a balance. The Approvals page shows
-it under each request (three queries for the whole page, four when a requester has a department) and the review
-email carries it. It is information only and never blocks a request.
+is off then too." or "Also off then: A, B (not approved yet), C and 2 more." Each person is counted once. It names
+only people its reader may see on their own calendar (`calendarScopeFor`; admins and managers see everyone, but an
+employee who approves for a report gets their colleague visibility, `team` or `self`), with the same dates the
+calendar shows them, never a note or a balance. The Approvals page shows it under each request (four queries for the
+whole page, five when a requester has a department, one more under department scoping) and the review and heads-up
+emails carry it. It is information only and never blocks a request.
 
 Coverage limits (`src/domain/coverage.ts`): a department may set the most of its people off at once
 (`departments.max_off`, Admin → Departments, audited as `department.limit_changed`). Past it, the request form's
@@ -810,9 +823,9 @@ off by default) narrows that for everyone but admins: managers, and employees wh
 department and the departments they manage (`departments.manager_id`; one more query, only when the setting is on).
 Someone in no department sees themself and their reports. `team` and `self` stay as they are. Under it the
 calendar's Everyone pill reads "My department(s)", My team keeps only the people inside those departments, and
-Who's out offers only those departments. Approvers' "also off" lines (the approvals inbox and request emails)
-are filtered by their reader's scope only while it is on; otherwise they name anyone in the requester's
-department, or anyone at all, as before. Reports are unaffected: managers already see only their direct reports
+Who's out offers only those departments. Approvers' "also off" lines (the approvals inbox, request and heads-up
+emails) are always filtered by their reader's scope, so under it they too stay inside the reader's departments.
+Reports are unaffected: managers already see only their direct reports
 there. A new kind of scope is a new `CalendarScope` case handled in
 `canSeeOnCalendar` and `scopeCondition`.
 
@@ -913,6 +926,22 @@ last_used_at, revoked_at)`, migration `0005` (`token_hint`: `0021`).
   of appending proxies would let a client choose its key again (rotate it to dodge the cap, or name someone
   else's address). `X-Real-IP` is not read. **M7 must deploy behind an appending or overwriting proxy and set
   `TRUSTED_PROXY_HOPS` to match**; that is a requirement for per-client limits, not a refinement.
+- **Better Auth's sign-in limits use the same key.** Its built-in limiter (per path: 3 sign-in attempts per 10
+  seconds, 5 magic-link requests or verifications a minute, 100 per 10 seconds for the rest, in production only)
+  would otherwise read `X-Forwarded-For` itself, which a client can write. The auth route
+  (`src/app/api/auth/[...all]/route.ts`) passes Better Auth a copy of the request with `x-ooohm-client-address` set
+  to `clientAddress(...)` (`withClientAddress`), or removed when that is the shared key, and Better Auth reads only
+  that header (`advanced.ipAddress.ipAddressHeaders`, `authIpAddress`). Sessions record the same trusted address, or
+  none. **With `TRUSTED_PROXY_HOPS=0` its limiter is off** (`disableIpTracking`: Better Auth then applies no
+  per-IP rule). Its only alternative there is one bucket per path for every caller, and unlike the feeds' and the
+  API's shared keys, which only ever count failed lookups, that bucket counts real sign-ins: a stranger hitting
+  `/magic-link/verify` every 12 seconds, or six colleagues signing in within a minute, would lock everyone out. What
+  still holds at 0: sign-in emails are capped per address in the database (`sign-in-throttle.ts`) and sent only to
+  active people, links are single use and unguessable, and passkeys and Google sign-in cannot be brute-forced. The server logs
+  `no_trusted_proxy` at start in production (`src/instrumentation-node.ts`). Behind a trusted proxy, a request
+  whose forwarded entry is not an address (which a correctly counted proxy never writes) falls into Better Auth's
+  one shared bucket for that path. `tests/unit/auth-rate-limit.test.ts` runs the limiter in production mode at 0
+  and 1.
 - It answers `Cache-Control: private, max-age=300` and `Referrer-Policy: no-referrer`, and logs failures with the
   first 8 hex characters of the hash, never the token. The handler body is `handleFeedFetch`
   (`src/app/api/ics/[file]/feed-fetch.ts`), with the context, client and limits injected;
@@ -1254,19 +1283,41 @@ rules (`PersonRedaction`, `redactText`, `redactJson`):
   name from before a rename goes too. The `name` field of anyone else's record is kept bar the email (deleting one
   "Sam Lee" never renames the other Sam Lee).
 - **On a full scrub, free text** (every other string: notes, an admin's reason on a colleague's allowance row, import
-  messages, the name of a thing such as an API key or holiday) loses each **full name** they are known to have had,
-  as whole words, ignoring case and spacing (two spaces or a line break between the words too): the current name plus
-  earlier ones read from their `user.*` events and the audit snapshots of their account before those go
-  (`listOwnNameRecords`, `namesInOwnRecords`). Only names of two or more words are searched for: a one-word name
-  ("May", "Will") is too often an ordinary word to rewrite other people's text for, so "May Day" stays when a "May"
-  is deleted. Nor is a name **another person of the company also goes by** (anyone not deleted, or deleted with their
-  records kept, by the name before " (deleted)"; `listOtherNames`, `nameInUse`): the text cannot say which of them it
-  means, so the other Sam Lee's notes, and everyone's mentions of "Sam Lee", stay as written.
+  messages, the name of a thing such as an API key or holiday) loses each **full name** they are known by, as whole
+  words, ignoring case and spacing (two spaces or a line break between the words too): the current name plus the
+  **former names someone else gave them** (the invite, an admin, a sync or an import; at most the 20 most recent,
+  `FORMER_NAMES_MAX`), read from the audit rows about their account before those go (`listAccountAudit`,
+  `formerNamesSetByOthers`). A name they chose for themselves (Account page, their own API key or sync) is never
+  searched for once they have moved on from it: any member can call themselves anything ("Annual Leave", "of the",
+  a colleague's name), and a scrub must not turn that into a rewrite of everyone's text. Their own records still lose
+  it, by ownership (above), and the audit rows about their account go. Only names of two or more words are searched
+  for: a one-word name ("May", "Will") is too often an ordinary word to rewrite other people's text for, so "May Day"
+  stays when a "May" is deleted. Nor is a name **another person of the company also goes by** (anyone not deleted, or
+  deleted with their records kept, by the name before " (deleted)"; `listOtherNames`, `nameInUse`): the text cannot
+  say which of them it means, so the other Sam Lee's notes, and everyone's mentions of "Sam Lee", stay as written. Nor
+  is a name equal to a **label of the company's** (the company's own name, a leave type, holiday, department, level,
+  API key or webhook; `listCompanyLabels`): "Annual Leave" in a note means the leave type. The **current name is
+  checked for provenance too** (`currentNameIsOwnChoice`: the last change of name in those audit rows was theirs,
+  or no row explains it). A current name of their own choosing is searched for only when it looks like a name
+  (`looksLikeAName`: a word of two letters or more that is not a common short word, so not "of the") and stands,
+  as whole words, inside no label and no other person's name (so "Bank Holiday" leaves "Spring Bank Holiday"
+  alone); otherwise only the names others gave them are searched for. A name someone else gave them is still
+  searched for inside labels ("Team Ana Lima" loses an admin-given "Ana Lima"). **The trade-off, accepted:** a
+  real name a person gave themselves and later changed (a married name typed on the Account page, say) is not
+  removed from colleagues' notes, reasons or labels, only from their own records; nor is a current one that fails
+  those checks. An admin who needs it gone renames them to it first (then it is admin-given) or edits the text.
+  Names are compared as the rewrite matches them
+  (`nameMatcher`: Unicode case folding, so "James ſmith" with a long s is "James Smith", and NFKC). All the names are one
+  alternation, compiled once per scrub. A department whose redacted name would equal another's (their names are
+  unique per company) gets a number, "Team Former employee #3f9a2c (2)", so the scrub never fails on the index.
 
-The lookup needles are the email and the longest word of each of those names (as written and JSON-escaped), plus, on
-a scrub, the person's id, which finds their own records whatever name they hold. One word rather than the whole name,
-because the rewrite allows any spacing between the words, which no single substring covers; the rewrite then changes
-only what matches. A **pending** delivery is sent with its redacted body; one whose body cannot be redacted safely
+The lookup needles are the email and the longest word of each of those names that is not a common short word (as
+written and JSON-escaped), plus, on a scrub, the person's id, which finds their own records whatever name they hold. One
+word rather than the whole name, because the rewrite allows any spacing between the words, which no single substring
+covers. Needles are case-folded letter by letter (through upper case back to lower: "Σ", "σ" and "ς" are "σ", the long
+s is "s"), and the SQL folds the stored text the same way with `translate()` over the needles' letters
+(`lookupTranslation`) before `lower()`, so the lookup does not depend on what the database's `lower()` does outside
+ASCII. The rewrite then changes only what matches. A **pending** delivery is sent with its redacted body; one whose body cannot be redacted safely
 (not JSON, or still holding the address afterwards) is stopped for good: `failed`, `last_error = 'subject_deleted'`.
 A delivery **in flight** under a lease when the delete commits (webhook or adapter) has its attempt count moved on
 (`rewriteDelivery`, `supersedeAdapterAttempts`), so the attempt's outcome loses its compare-and-set and is dropped,
@@ -1311,7 +1362,8 @@ for every year they have an allowance row or booked days (computed by the dashbo
 entries about them as the viewer words them (`listAuditEntriesAbout`: the names load once, then a thousand rows per
 query, at most the newest 10,000). Admins of the person's company only (anyone else, another company's id or a
 tombstone: a bare 404), `Cache-Control: no-store`, a file name by short id (never the name), cells that look like a
-formula prefixed with `'` (`src/domain/csv.ts`). Each download is audited as `user.records_exported` (an audit row
+formula prefixed with `'`, at the start and after any comma, semicolon, tab or line break, and quoted when they
+hold one, so no locale's list separator splits a formula out (`src/domain/csv.ts`). Each download is audited as `user.records_exported` (an audit row
 and no event: nothing changed). Being a GET that writes and hands out personal data, it refuses a request another
 site started (`Sec-Fetch-Site` other than `same-origin` or `none`; `isCrossSiteRequest`) with a 404, so a link
 elsewhere cannot make a signed-in admin's browser download it. A full scrub deletes the export's audit row with the
@@ -1718,7 +1770,9 @@ instance counts separately, so they are approximate. The submit limit is counted
 script runs `scripts/migrate.mts --if-production && scripts/seed.mts --if-production && next build`: migrations run
 only when `VERCEL_ENV` is `production`, over `DATABASE_URL_UNPOOLED`, and a failure fails the build, so new code never
 goes live on an old schema. The seed then runs only on a production build with `SEED_ADMIN_EMAIL` set and no company
-yet, so it creates the first admin once and later builds skip it (`SEED_ON_DEPLOY=force` overrides for one deploy). Preview builds never migrate or seed; keeping previews off the production database is a deployment setting
+yet, so it creates the first admin once and later builds skip it (`SEED_ON_DEPLOY=force` overrides for one deploy).
+Every other run of the seed (compose's `migrate`, `pnpm start:embedded`, `pnpm db:seed`) has the same guard: once a
+company exists it changes nothing, so a deleted first admin is never re-created. Preview builds never migrate or seed; keeping previews off the production database is a deployment setting
 ([deploy-vercel.md](deploy-vercel.md#2-keep-previews-away-from-the-production-database)).
 
 Every environment value is trimmed when read (`nonEmptyEnv`), so a secret stored with a trailing newline (the

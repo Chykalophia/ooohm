@@ -196,11 +196,19 @@ export function describeDeletion(mode: DeletionMode, c: DeletionCounts): { remov
  * - On a full scrub, their **name** goes too, in two ways. The `name` field of a record
  *   that is theirs (see {@link redactJson}) becomes the tombstone name, whatever name it
  *   holds, so a name they had before a rename goes as well. In free text (notes, reasons,
- *   messages, and the name of a thing such as an API key or a holiday) every full name
- *   they are known to have had is replaced, as whole words and ignoring case, but only a
+ *   messages, and the name of a thing such as an API key or a holiday) their current name
+ *   and the former names someone else gave them ({@link formerNamesSetByOthers}, at most
+ *   {@link FORMER_NAMES_MAX}) are replaced, as whole words and ignoring case, but only a
  *   name of two or more words: a one-word name ("May", "Will") is too often an ordinary
  *   word to rewrite other people's text for. Nor is a name another person of the company
- *   also has: the text cannot say which of them it means.
+ *   also has (the text cannot say which of them it means), or one that is the label of
+ *   something of the company's (a leave type, holiday, department, level, API key or
+ *   webhook, the company itself): "Annual Leave" in a note means the leave type. Names
+ *   are compared as the rewrite matches them ({@link nameMatcher}). A current name they chose
+ *   themselves ({@link currentNameIsOwnChoice}) is searched for only when it looks like a
+ *   name ({@link looksLikeAName}) and stands, as whole words, inside no label or other
+ *   person's name. A former name they chose themselves is never searched for, so it stays
+ *   in colleagues' text: the price of not letting anyone pick the company's words.
  * - The `name` field of a record that is someone else's is never rewritten by name.
  */
 export interface PersonRedaction {
@@ -222,27 +230,170 @@ export interface PersonRedaction {
  * records replaces only the email (their name stays on the history kept under the
  * tombstone).
  *
- * @param formerNames Names they had before their current one (from their own `user.*`
- *   events and audit snapshots), searched for in free text too.
+ * @param formerNames Names they had before their current one, most recent first, searched
+ *   for in free text too. Only names someone else gave them ({@link formerNamesSetByOthers}):
+ *   a name a person picks for themselves on the Account page must never become a pattern
+ *   that rewrites the company's text. At most {@link FORMER_NAMES_MAX} are used.
  * @param namesInUse The names the company's other people go by (see {@link nameInUse}).
  *   A name one of them shares is left out of the free-text search, so a scrub never
  *   rewrites a namesake's notes, or anyone's mention of them.
+ * @param labels The labels of the company's things (its own name, leave types, holidays,
+ *   departments, levels, API keys, webhooks). A name equal to one is left out too.
+ * @param options.currentNameIsOwnChoice Their current name is one they chose themselves:
+ *   then it is searched for only if it looks like a name and is inside no label or other
+ *   person's name, as whole words. Their own records lose it either way.
  */
 export function personRedactions(
   person: { id: string; name: string; email: string },
   mode: DeletionMode,
   formerNames: readonly string[] = [],
   namesInUse: readonly string[] = [],
+  labels: readonly string[] = [],
+  options: { currentNameIsOwnChoice?: boolean } = {},
 ): PersonRedaction {
   const base = { owner: { id: person.id, email: person.email }, emailReplacement: tombstoneEmail(person.id) };
   if (mode !== "scrubbed") return { ...base, name: null };
-  const shared = new Set(namesInUse.map(fold));
-  const byFolded = new Map<string, string>();
-  for (const n of [person.name, ...formerNames].map(displayName)) {
-    if (n.includes(" ") && !byFolded.has(fold(n)) && !shared.has(fold(n))) byFolded.set(fold(n), n);
+  const taken = [...namesInUse, ...labels].flatMap((other) => [oneLine(other), oneLine(other.normalize("NFKC"))]);
+  const candidates = new Map<string, string>();
+  const add = (n: string) => {
+    if (!n.includes(" ") || candidates.has(fold(n))) return false;
+    candidates.set(fold(n), n);
+    return true;
+  };
+  const current = displayName(person.name);
+  if (!options.currentNameIsOwnChoice || (looksLikeAName(current) && !taken.some(containedMatcher(current)))) add(current);
+  let former = 0;
+  for (const n of formerNames) {
+    if (former >= FORMER_NAMES_MAX) break;
+    if (add(displayName(n))) former++;
   }
-  const freeText = [...byFolded.values()].sort((a, b) => b.length - a.length);
+  const freeText = [...candidates.values()]
+    .filter((n) => {
+      const same = nameMatcher(n);
+      return !taken.some(same);
+    })
+    .sort((a, b) => b.length - a.length);
   return { ...base, name: { replacement: tombstoneName(person, "scrubbed"), freeText } };
+}
+
+/** Most former names a scrub searches free text for, besides the current one. */
+export const FORMER_NAMES_MAX = 20;
+
+/**
+ * Whether another name, already on one line, is `name` as the free-text rewrite would
+ * match it: the same words, any spacing, with the rewrite's own Unicode case folding (so
+ * "James ſmith", with a long s, is "James Smith"), before or after NFKC normalization
+ * (so a full-width "Ａ" is "A"). Compiled once per `name`. Errs towards "the same",
+ * which only ever leaves a name out of the search.
+ */
+function nameMatcher(name: string): (other: string) => boolean {
+  const whole = (n: string) => new RegExp(`^${nameBody(oneLine(n))}$`, "iu");
+  const plain = whole(name);
+  const normalized = whole(name.normalize("NFKC"));
+  return (other) => plain.test(other) || normalized.test(other);
+}
+
+/** {@link nameMatcher}, but true when `name` stands anywhere in the other text as whole words. */
+function containedMatcher(name: string): (other: string) => boolean {
+  const within = (n: string) => new RegExp(`(?<![\\p{L}\\p{N}_])${nameBody(oneLine(n))}(?![\\p{L}\\p{N}_])`, "iu");
+  const plain = within(name);
+  const normalized = within(name.normalize("NFKC"));
+  return (other) => plain.test(other) || normalized.test(other);
+}
+
+/** Common short words that a name made only of (with one-letter words) is no name: "of the", "in a". */
+const STOP_WORDS = new Set(
+  (
+    "a an and are as at be but by de do for from has he her his i if in is it its me my no not of off on or our out " +
+    "she so that the their them they this to up us was we who will with you your"
+  ).split(" "),
+);
+
+/**
+ * Whether a name someone chose for themselves looks like a name: at least one word of two
+ * letters or more that is not a common short word. "of the" and "a b" do not.
+ */
+export function looksLikeAName(name: string): boolean {
+  return oneLine(name.normalize("NFKC"))
+    .split(" ")
+    .some((word) => {
+      const letters = (word.match(/\p{L}/gu) ?? []).join("").toLowerCase();
+      return letters.length >= 2 && !STOP_WORDS.has(letters);
+    });
+}
+
+/**
+ * Whether the person's current name is one they chose themselves: the last change of
+ * their name in the audit rows about their account (oldest first) was made by them,
+ * signed in or through their own API key or sync, or no row explains the name. With no
+ * rows at all, the name is the one they were added under.
+ */
+export function currentNameIsOwnChoice(rows: readonly AccountAuditRow[], owner: { id: string }, currentName: string): boolean {
+  const first = rows.at(0);
+  if (!first) return false;
+  let name = topName(first.before);
+  let byThemselves = false;
+  for (const row of rows) {
+    const after = topName(row.after);
+    if (after === null || after === topName(row.before)) continue;
+    name = after;
+    byThemselves = (row.actorKind === "user" || row.actorKind === "api_key") && row.actorId === owner.id;
+  }
+  return byThemselves || name === null || displayName(name) !== displayName(currentName);
+}
+
+/** One audit row about a person's account, as {@link formerNamesSetByOthers} reads it. */
+export interface AccountAuditRow {
+  actorKind: string;
+  actorId: string | null;
+  before: unknown;
+  after: unknown;
+}
+
+const topName = (snapshot: unknown): string | null => {
+  if (snapshot === null || typeof snapshot !== "object" || Array.isArray(snapshot)) return null;
+  const name = (snapshot as Record<string, unknown>).name;
+  return typeof name === "string" ? name : null;
+};
+
+/**
+ * The names someone other than the person gave them, read from the audit rows about their
+ * account (oldest first): the name each row by an admin, a sync, an import or the invite
+ * set (its `after` name, where it differs from its `before` one), and the name they had
+ * before their earliest row that names them (given when they were added; people cannot
+ * add themselves).
+ * A row the person made, signed in or through their own API key or sync, gives nothing:
+ * any member can rename themselves to anything ("Annual Leave", "of the", a colleague's
+ * name), and a scrub must not turn that into a rewrite of everyone's text.
+ *
+ * @returns Distinct names, most recently given first.
+ */
+export function formerNamesSetByOthers(rows: readonly AccountAuditRow[], owner: { id: string }): string[] {
+  const given: string[] = [];
+  // The earliest row that names them (an export or other name-free row may come first).
+  const first = rows.find((row) => topName(row.before) !== null || topName(row.after) !== null);
+  const original = first ? topName(first.before) : null;
+  if (original !== null) given.push(original);
+  for (const row of rows) {
+    const byThemselves = (row.actorKind === "user" || row.actorKind === "api_key") && row.actorId === owner.id;
+    const after = topName(row.after);
+    if (byThemselves || after === null || after === topName(row.before)) continue;
+    given.push(after);
+  }
+  return [...new Set(given.reverse())];
+}
+
+/**
+ * `text`, or, when another label of its kind already has that name (ignoring case, as a
+ * unique name index does), `text` with the first free number: "Team X (2)". `taken` holds
+ * the kind's names, lowercased.
+ */
+export function uniqueLabel(text: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(text.toLowerCase())) return text;
+  for (let n = 2; ; n++) {
+    const candidate = `${text} (${n})`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
 }
 
 /**
@@ -258,20 +409,79 @@ export function nameInUse(person: { name: string; deletionMode: string | null })
 }
 
 /**
- * The strings to look for in stored text before redacting it, lowercased: the email, the
- * longest word of each free-text name, each as written and as escaped inside JSON, and
- * the person's id (which finds the records that are theirs, whatever name they hold).
- * A name is looked for by one word because the rewrite matches its words with any run of
- * spaces between them (two spaces, a line break, or `\n` inside JSON), which no single
- * substring covers. So the lookup finds every row the rewrite would change (as far as
- * the database lowercases letters as JavaScript does), and some it then leaves alone.
+ * The strings to look for in stored text before redacting it, case-folded
+ * ({@link foldForLookup}): the email, the longest word of each free-text name, each as
+ * written and as escaped inside JSON, and the person's id (which finds the records that
+ * are theirs, whatever name they hold). A name is looked for by one word because the
+ * rewrite matches its words with any run of spaces between them (two spaces, a line
+ * break, or `\n` inside JSON), which no single substring covers. The database folds the
+ * text the same way first ({@link lookupTranslation}), so the lookup finds every row the
+ * rewrite would change, and some it then leaves alone.
  */
 export function redactionNeedles(r: PersonRedaction): string[] {
-  const longestWord = (name: string) => name.split(/\s+/).reduce((a, b) => (b.length > a.length ? b : a), "");
+  // Any one word finds every text the rewrite changes (all of them must be there); the
+  // longest that is not a common short word finds the fewest others.
+  const rank = (w: string) => (STOP_WORDS.has(w.toLowerCase()) ? 0 : 1000) + w.length;
+  const longestWord = (name: string) => name.split(/\s+/).reduce((a, b) => (rank(b) > rank(a) ? b : a));
   const values = [r.owner.email, ...(r.name?.freeText ?? []).map(longestWord)].filter((v) => v.length > 0);
   const needles = values.flatMap((v) => [v, JSON.stringify(v).slice(1, -1)]);
   if (r.name) needles.push(r.owner.id);
-  return [...new Set(needles.map((s) => s.toLowerCase()))];
+  return [...new Set(needles.map(foldForLookup))];
+}
+
+/**
+ * One letter's stand-in for every letter the rewrite's case-insensitive matching treats as
+ * the same: through its upper case back to lower ("Σ", "σ" and "ς" are all "σ"; the long s
+ * "ſ" is "s", the Kelvin sign "k"). A letter whose case changes its length keeps itself.
+ */
+function foldChar(c: string): string {
+  const upper = c.toUpperCase();
+  if ([...upper].length !== 1) return c;
+  const lower = upper.toLowerCase();
+  return [...lower].length === 1 ? lower : c;
+}
+
+/** `s` with every letter replaced by its {@link foldChar} stand-in, as the lookup compares it. */
+function foldForLookup(s: string): string {
+  return [...s].map(foldChar).join("");
+}
+
+let foldClasses: Map<string, string[]> | null = null;
+
+/** Every letter (outside ASCII, which the database's lower() folds) that folds to each stand-in. */
+function lettersFoldingTo(): Map<string, string[]> {
+  if (foldClasses) return foldClasses;
+  foldClasses = new Map();
+  for (let cp = 0x80; cp <= 0x1ffff; cp++) {
+    if (cp >= 0xd800 && cp <= 0xdfff) continue;
+    const c = String.fromCodePoint(cp);
+    const folded = foldChar(c);
+    if (folded === c) continue;
+    const list = foldClasses.get(folded);
+    if (list) list.push(c);
+    else foldClasses.set(folded, [c]);
+  }
+  return foldClasses;
+}
+
+/**
+ * The SQL `translate(text, from, to)` arguments that fold stored text the way
+ * {@link foldForLookup} folds `needles`, for every letter they hold: each other letter
+ * that folds to it (outside ASCII; `lower()` does the rest) maps onto it. So "ςίγμα",
+ * "ΣΊΓΜΑ" and "ſue" turn up for "σίγμα" and "sue" whatever the database's own `lower()`
+ * makes of letters outside ASCII. Kept to the needles' letters, so it stays short.
+ */
+export function lookupTranslation(needles: readonly string[]): { from: string; to: string } {
+  const classes = lettersFoldingTo();
+  const from: string[] = [];
+  const to: string[] = [];
+  for (const letter of new Set(needles.flatMap((n) => [...n]))) {
+    for (const other of classes.get(letter) ?? []) {
+      from.push(other);
+      to.push(letter);
+    }
+  }
+  return { from: from.join(""), to: to.join("") };
 }
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -288,10 +498,26 @@ function emailPattern(email: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}._%+-])${escapeRegExp(email)}(?![\\p{L}\\p{N}-]|\\.[\\p{L}\\p{N}])`, "giu");
 }
 
-/** `name` as whole words, ignoring case, any run of spaces between its words. */
-function namePattern(name: string): RegExp {
-  const body = name.split(" ").map(escapeRegExp).join("\\s+");
-  return new RegExp(`(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])`, "giu");
+/** `name`'s words, escaped, with any run of spaces between them. */
+function nameBody(name: string): string {
+  return name.split(" ").map(escapeRegExp).join("\\s+");
+}
+
+const freeTextPatterns = new WeakMap<PersonRedaction, RegExp | null>();
+
+/**
+ * Every free-text name of `r` as whole words, ignoring case, any run of spaces between
+ * their words: one alternation (longest name first), compiled once per redaction and
+ * reused for every string a scrub reads. `null` when there is no name to look for.
+ */
+function freeTextPattern(r: PersonRedaction): RegExp | null {
+  const cached = freeTextPatterns.get(r);
+  if (cached !== undefined) return cached;
+  const names = r.name?.freeText ?? [];
+  const pattern =
+    names.length === 0 ? null : new RegExp(`(?<![\\p{L}\\p{N}_])(?:${names.map(nameBody).join("|")})(?![\\p{L}\\p{N}_])`, "giu");
+  freeTextPatterns.set(r, pattern);
+  return pattern;
 }
 
 function redactEmail(text: string, r: PersonRedaction): string {
@@ -306,9 +532,10 @@ export function mentionsEmail(text: string, r: PersonRedaction): boolean {
 /** Free `text` (a note, a reason, a message) with the person's email and, on a scrub, their full names replaced. */
 export function redactText(text: string, r: PersonRedaction): string {
   const out = redactEmail(text, r);
-  if (!r.name) return out;
+  const pattern = freeTextPattern(r);
+  if (!r.name || !pattern) return out;
   const replacement = r.name.replacement;
-  return r.name.freeText.reduce((acc, name) => acc.replace(namePattern(name), () => replacement), out);
+  return out.replace(pattern, () => replacement);
 }
 
 /**

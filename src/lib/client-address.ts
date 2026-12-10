@@ -24,3 +24,22 @@ export function clientAddress(headers: Headers, trustedProxyHops: number): strin
   const entry = entries.length >= trustedProxyHops ? entries[entries.length - trustedProxyHops] : "";
   return entry && isIP(entry) ? entry : SHARED_CLIENT;
 }
+
+/**
+ * The header that carries {@link clientAddress} to Better Auth (its `ipAddressHeaders`).
+ * Only the auth route writes it; a value a client sends is replaced or removed.
+ */
+export const CLIENT_ADDRESS_HEADER = "x-ooohm-client-address";
+
+/**
+ * `request` with {@link CLIENT_ADDRESS_HEADER} set to the trusted client address, or
+ * removed when there is none ({@link SHARED_CLIENT}), so Better Auth keys its sign-in
+ * limits the way the app's own limiters do instead of on a client-written header.
+ */
+export function withClientAddress(request: Request, trustedProxyHops: number): Request {
+  const headers = new Headers(request.headers);
+  const address = clientAddress(request.headers, trustedProxyHops);
+  if (address === SHARED_CLIENT) headers.delete(CLIENT_ADDRESS_HEADER);
+  else headers.set(CLIENT_ADDRESS_HEADER, address);
+  return new Request(request, { headers });
+}

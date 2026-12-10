@@ -9,6 +9,7 @@ import {
   CALENDAR_FEED_EVENT_TYPES,
   IMPORT_AUDIT_ACTIONS,
   INTEGRATION_EVENT_TYPES,
+  LEAVE_ADD_REFUSED_AUDIT_ACTION,
   RECORDS_EXPORTED_AUDIT_ACTION,
 } from "./events";
 
@@ -20,6 +21,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   "leave_request.cancelled": "Leave cancelled",
   "leave_request.reassigned": "Leave reassigned",
   "leave_request.recounted": "Leave recounted",
+  [LEAVE_ADD_REFUSED_AUDIT_ACTION]: "Leave not added: not enough days",
   [ALLOWANCE_AUDIT_ACTIONS.allowance_created]: "Allowance created",
   [ALLOWANCE_AUDIT_ACTIONS.carryover]: "Days carried over",
   [ALLOWANCE_AUDIT_ACTIONS.admin_edit]: "Allowance edited",

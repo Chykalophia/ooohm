@@ -1,18 +1,22 @@
 /**
  * Idempotent first-run seed: one company, its first admin, the default leave types,
- * and the admin's allowances for the current year. Safe to re-run; it only fills gaps.
- * The migrate service runs it on every `docker compose up`, so anything it can't
- * safely decide is logged and skipped rather than thrown (a throw would block startup).
+ * and the admin's allowances for the current year. It runs only until the instance is
+ * set up: once a company exists it changes nothing, on every path, so a first admin who
+ * was later deleted is never re-created, unless an operator runs it once with
+ * `SEED_ON_DEPLOY=force` (below). The migrate service (and `pnpm start:embedded`)
+ * runs it on every start, so anything it can't safely decide is logged and skipped
+ * rather than thrown (a throw would block startup).
  *
  *   SEED_COMPANY_NAME   default "My Company"
  *   SEED_ADMIN_EMAIL    required
  *   SEED_ADMIN_NAME     default: the part of the email before "@"
+ *   SEED_ON_DEPLOY      "force" seeds an instance that is already set up (a company
+ *                       exists) anyway, creating SEED_ADMIN_EMAIL as an admin if no user
+ *                       has that address. Set it for one run, then remove it.
  *
  *   tsx scripts/seed.mts --if-production
- *                       the Vercel build step: seeds only when VERCEL_ENV is "production",
- *                       SEED_ADMIN_EMAIL is set and no company exists yet (a company means
- *                       the instance is set up). SEED_ON_DEPLOY=force seeds an existing
- *                       instance anyway; set it for one deploy, then remove it.
+ *                       the Vercel build step: seeds only when VERCEL_ENV is "production"
+ *                       and SEED_ADMIN_EMAIL is set (and, as always, no company exists yet).
  */
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -54,9 +58,11 @@ const companyName = process.env.SEED_COMPANY_NAME?.trim() || "My Company";
 const handle = await openDatabase(config, { purpose: "pnpm db:seed", max: 1 });
 const { db } = handle;
 
-// The build-time seed (--if-production) runs only until the instance is set up: once a
-// company exists it skips, unless SEED_ON_DEPLOY=force. Checked under the lock below.
-const onlyIfNotSetUp = args.includes("--if-production") && process.env.SEED_ON_DEPLOY?.trim() !== "force";
+// Every seed runs only until the instance is set up: once a company exists it skips,
+// unless SEED_ON_DEPLOY=force. Otherwise a first admin who was deleted (their email
+// tombstoned) would be created again, as an admin, on the next start. Checked under the
+// lock below.
+const force = process.env.SEED_ON_DEPLOY?.trim() === "force";
 let alreadySetUp = false;
 
 if (!adminEmail) {
@@ -78,13 +84,13 @@ await db.transaction(async (tx) => {
   // the two cannot both see no company and each create one.
   await tx.execute(sql`LOCK TABLE ${schema.companies} IN SHARE ROW EXCLUSIVE MODE`);
   const companies = await tx.select().from(schema.companies).limit(2);
-  if (companies.length > 0 && onlyIfNotSetUp) {
+  if (companies.length > 0 && !force) {
     alreadySetUp = true;
-    console.log("Skipping seed: this instance is already set up (a company exists). Set SEED_ON_DEPLOY=force for one deploy to seed anyway.");
+    console.log("Skipping seed: this instance is already set up (a company exists). Set SEED_ON_DEPLOY=force for one run to seed anyway.");
     return;
   }
-  if (companies.length > 0 && args.includes("--if-production")) {
-    console.log("SEED_ON_DEPLOY=force: seeding an instance that is already set up. Remove the variable after this deploy.");
+  if (companies.length > 0) {
+    console.log("SEED_ON_DEPLOY=force: seeding an instance that is already set up. Remove the variable after this run.");
   }
   if (companies.length > 1) {
     console.log("More than one company exists; the first-run seed doesn't apply. Skipping.");

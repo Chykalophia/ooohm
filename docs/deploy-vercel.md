@@ -55,7 +55,7 @@ printf '%s' "1"                          | vercel env add TRUSTED_PROXY_HOPS pro
 ```
 
 `TRUSTED_PROXY_HOPS=1`: Vercel's edge sets `X-Forwarded-For` to the client's address, so per-client rate limits
-count each client (they are per instance on Vercel, so approximate; see [hosting.md](hosting.md#limits)).
+(sign-in included) count each client (they are per instance on Vercel, so approximate; see [hosting.md](hosting.md#limits)).
 `CRON_SECRET` is what Vercel Cron sends as `Authorization: Bearer <secret>` (step 7). Keep a copy of
 `WEBHOOK_ENCRYPTION_KEY` in the password manager: losing it makes every webhook secret unreadable.
 
@@ -169,9 +169,11 @@ In the browser, once email works (step 9: the first admin signs in with an email
 - **Let the deploy run it:** add `SEED_ADMIN_EMAIL` (and optionally `SEED_COMPANY_NAME`, `SEED_ADMIN_NAME`) to
   Production and redeploy. `vercel-build` runs `scripts/seed.mts --if-production` after migrating; it seeds only on a
   production build with `SEED_ADMIN_EMAIL` set and while no company exists, so later builds skip it. (`SEED_ON_DEPLOY=force`
-  for one deploy seeds an existing instance anyway; it only fills gaps.)
+  for one deploy seeds an existing instance anyway, creating `SEED_ADMIN_EMAIL` as an admin if no one has that address;
+  remove it afterwards.)
 - **Or run it yourself:** with the production variables loaded (below),
   `DATABASE_URL="$DATABASE_URL_UNPOOLED" SEED_ADMIN_EMAIL=<your email> SEED_COMPANY_NAME=<company> pnpm db:seed`.
+  Like the build step, it does nothing once a company exists.
 
 For step 10 you need the production variables locally anyway:
 

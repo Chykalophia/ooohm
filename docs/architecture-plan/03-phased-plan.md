@@ -54,7 +54,9 @@ Nine phases, **A0 to A8**, each shipped as one or more PRs that keep the app's b
 4. Add `.github/workflows/ci.yml`: install → `typecheck` → `lint` → `arch` (cycles enforced here, through the
    dependency-cruiser baseline; `madge` joins CI in A1, once it can report 0) → `test` → `test:integration:embedded` →
    `test:integration` against a Postgres 16 service → `build` (dummy secrets, as in the repo memory notes). Required
-   on `main`.
+   on `main`. The unit-test job also reports test coverage (Node's built-in `--experimental-test-coverage`, printed in
+   the job log). It is a report only: no threshold, nothing fails on it.
+4a. Add `docs/configuration.md`: the three env readers, where to add a variable and the three files to update.
 5. Add `ARCHITECTURE.md`, the AGENTS.md "Architecture standard" section and ADRs 0001–0012 (this PR).
 6. Record the DORA baseline in `docs/architecture-plan/dora-baseline.md`, from GitHub and Vercel history for the
    90 days before A0 merges: deployments to production per week (Vercel `ooohm` production deployments), median
@@ -68,6 +70,7 @@ Nine phases, **A0 to A8**, each shipped as one or more PRs that keep the app's b
 - `pnpm arch` passes with the baseline and fails on a planted violation (the fitness test proves it).
 - ADR-0001 … 0012 accepted or amended by the owner.
 - `dora-baseline.md` committed with the four numbers and the queries that produced them.
+- CI prints a test-coverage report on every PR (no numeric threshold), and `docs/configuration.md` exists.
 
 **Fitness functions added:** dependency-cruiser (all rules, baseline), `no-circular: error`, server-only check,
 guarded-actions and guarded-routes checks, size-limit warnings.
@@ -147,11 +150,14 @@ Pilots: **reports** (a pure query module: read model, DTOs, no writes) and **org
    (372 lines) into `ui/report-presenter.ts`. The page drops under 150 lines.
 2. Same for levels in `src/modules/organisation/`.
 3. Document the template in `src/modules/README.md` and ADR-0009.
+4. Write `docs/module-onboarding.md`: how to add a module from the template, step by step (tier, folders, public
+   `index.ts`, tests first, fitness rules). It links ADR-0009.
 
 **Exit criteria**
 
 - `src/app/reports/page.tsx` ≤ 150 lines; it imports only `@/modules/reports` and `@/shared/*`.
 - Both pilot modules have a README stating their public API; nothing imports their internals.
+- `docs/module-onboarding.md` exists and matches what the pilots actually look like.
 - `no-deep-import-*` and `module-layers` are errors with an empty baseline for `src/modules/**`.
 
 ---
@@ -281,6 +287,8 @@ module has a README; service-to-service edges (101 today) are 0; cross-module ed
 3. The leave preview's `fetch` moves into a `useLeavePreview` hook in `modules/leave/ui` (the only client data
    fetch; no TanStack Query, ADR-0008).
 4. Per-person rate limit on server actions in the pipeline (cross-cutting), reusing `src/lib/rate-limit.ts`.
+5. Keep the "API change policy" in `docs/api.md` true as DTOs move: a DTO change that alters `/api/v1` output follows
+   that policy (additive only within v1; anything else needs `/api/v2`), and `openapi.ts` and `docs/api.md` change together.
 
 **Exit:** no action/route file over 100 lines, no function over 50 outside `.tsx`; every module's `index.ts`
 exports only use cases, queries, DTO types and policies (ADR-0009), never a row type or anything from

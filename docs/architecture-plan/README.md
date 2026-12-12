@@ -9,7 +9,17 @@ This is the plan for bringing OOOhm into line with Chykalophia's *SaaS Layered A
 | [02-target-modules-and-tiers.md](02-target-modules-and-tiers.md) | The target tree, the tier for each module, and where every existing file goes |
 | [03-phased-plan.md](03-phased-plan.md) | Phases A0–A8. For each one: the tests written first, the steps, the exit criteria and the fitness functions it adds |
 | [04-fitness-functions.md](04-fitness-functions.md) | The CI checks, the draft dependency-cruiser config, the measured baseline and how to measure it again |
-| [../adr/](../adr/) | ADR seeds 0001–0012 (all Proposed). These include the equivalents on this stack for the reference's Supabase-specific rules |
+| [../adr/](../adr/) | ADR seeds 0001–0014 (all Proposed; 0013 is caching, 0014 is an infrastructure-as-code investigation). These include the equivalents on this stack for the reference's Supabase-specific rules |
+
+## Handoff decisions (2026-12-12)
+
+An outside handoff listed ten areas as missing. Most already exist, and the owner decided as follows:
+
+- A0–A8 stays the roadmap. Small items are folded into it: coverage reporting and `docs/configuration.md` (A0),
+  `docs/module-onboarding.md` (A2), and an API change policy in `docs/api.md` (A7).
+- **No** metrics or tracing. **No** feature flags or A/B testing. **No** load testing.
+- Caching: only if simple and general; see [ADR-0013](../adr/0013-caching-simple-and-general-only.md).
+- Infrastructure as code: investigate only, no commitment; see [ADR-0014](../adr/0014-infrastructure-as-code-investigation.md).
 
 ## The audit in one paragraph
 

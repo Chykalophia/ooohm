@@ -47,7 +47,8 @@ pnpm db:seed        # idempotent; uses SEED_ADMIN_EMAIL
 pnpm job:rollover   # idempotent year rollover (carryover + new-year allowances)
 pnpm worker         # outbox worker: webhooks, adapter deliveries, daily rollover + retention
 pnpm import:timeoff -- --file <x.sqlite> --company <id> --actor <admin email> [--apply]   # one-time TimeOff import (dry run by default)
-pnpm test           # unit tests (no database)
+pnpm test           # unit and architecture fitness tests (no database)
+pnpm test:coverage  # the same, with Node's coverage report (no threshold)
 pnpm test:integration  # service tests; set TEST_DATABASE_URL (see docs/architecture.md#testing)
 pnpm test:integration:embedded  # the same on embedded PGlite (no server); keep both green
 pnpm start:embedded # after pnpm build: migrate, seed and serve on embedded PGlite (docs/hosting.md)
@@ -80,7 +81,7 @@ Layered; dependencies point downward only. Full rules in `docs/architecture.md`.
 - `site/`: the marketing landing page, a static site deployed apart from the app (no build step). `site/demo/` records its videos from the real app with demo data. See `site/README.md`.
 - `docs/guide/`: the product guide, screen by screen, with every setting and email; `site/docs/` is built from it (`node site/demo/build-docs.mjs`) and its screenshots come from `site/demo/docs-screens.mjs`. Update the page (and its shot) with any change to a screen, a setting or an email. See `site/README.md`.
 - `docs/api.md`: the public integration reference (auth, endpoints, events and payloads, webhooks, signatures). Update it with any event or API change.
-- `tests/unit/**` (`pnpm test`) and `tests/integration/**` (`pnpm test:integration`, needs `TEST_DATABASE_URL`; fresh database per file). Both run under `--conditions=react-server` so `server-only` modules load.
+- `tests/unit/**` and `tests/architecture/**` (`pnpm test`) and `tests/integration/**` (`pnpm test:integration`, needs `TEST_DATABASE_URL`; fresh database per file). `pnpm test:coverage` reports coverage for the unit and architecture suites without a threshold. All run under `--conditions=react-server` so `server-only` modules load.
 
 ## License
 

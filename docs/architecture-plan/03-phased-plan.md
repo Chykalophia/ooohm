@@ -13,9 +13,9 @@ Nine phases, **A0 to A8**, each shipped as one or more PRs that keep the app's b
    green, then the refactor. The "Tests first" lists below are written before any production code in that phase.
 3. **Moves are renames.** A file move PR contains moves, import rewrites and a temporary re-export at the old path,
    nothing else. Behaviour changes are never mixed into a move.
-4. **Baseline, then burn down.** Each new fitness rule ships with a recorded baseline of today's violations
-   (`.dependency-cruiser-known-violations.json`, `eslint` suppressions file). CI fails only on **new** violations;
-   each phase's exit criteria shrink the baseline.
+4. **Baseline, then burn down.** Dependency rules ship with a recorded baseline of today's violations
+   (`.dependency-cruiser-known-violations.json`); code-size rules start as non-blocking ESLint warnings and become
+   errors only at A7. CI fails only on new dependency violations; each phase's exit criteria shrink the baseline.
 5. **Docs move with code.** `ARCHITECTURE.md`, `AGENTS.md`, the module's `README.md` and `docs/architecture.md` are
    updated in the PR that changes the structure they describe.
 
@@ -44,11 +44,11 @@ Nine phases, **A0 to A8**, each shipped as one or more PRs that keep the app's b
 
 0. Change `pnpm test` to `tsx … --test "tests/unit/**/*.test.ts" "tests/architecture/**/*.test.ts"` so the new
    architecture tests run with the unit suite (and in CI) without dropping any unit test.
-1. Add devDependencies `dependency-cruiser` and `madge`; commit `.dependency-cruiser.cjs`
+1. Add devDependency `dependency-cruiser`; commit `.dependency-cruiser.cjs`
    ([draft](04-fitness-functions.md#draft-dependency-cruiser-config)) with `no-circular: error` and a recorded baseline
-   of the 5 cycles and the one accepted Better Auth mount-route edge.
+   of current cycles. Add `madge` in A1, when it can report 0 cycles.
 2. Add `pnpm arch` (`depcruise src --config --ignore-known`) and `pnpm arch:baseline`.
-3. Add ESLint size rules as **warnings** with today's offenders suppressed: `max-lines` 100 for `actions.ts` /
+3. Add ESLint size rules as **warnings** (existing offenders remain visible and non-blocking in A0): `max-lines` 100 for `actions.ts` /
    `route.ts`, `max-lines-per-function` 50 for `src/server/**`, `src/domain/**`, actions and routes, `max-lines` 500
    for use-case files. `.tsx` components get `max-lines-per-function` 150 (markup is long by nature; logic is not).
 4. Add `.github/workflows/ci.yml`: install → `typecheck` → `lint` → `arch` (cycles enforced here, through the

@@ -127,7 +127,7 @@ module.exports = {
 };
 ```
 
-## 4.4 Baseline measured on 2026-11-15
+## 4.4 Initial draft baseline measured on 2026-11-15
 
 Measured with **exactly** the draft config above (dependency-cruiser 16, 395 modules, 2,111 dependencies, 8 reported
 violations: 6 cycle edges and the one accepted auth-route edge, which two rules report).
@@ -147,7 +147,14 @@ violations: 6 cycle edges and the one accepted auth-route edge, which two rules 
 | Service functions > 50 lines | 25 |
 | Action/route files > 100 lines | 2 |
 
-### How the baseline was measured
+### A0 baseline rechecked on 2026-12-12
+
+With dependency-cruiser 16.10.4 and the committed `.dependency-cruiser.cjs`, the current tree scans **398 modules**
+and **2,127 dependencies**. It reports **6 edges across 5 cycles**; the import boundary rules report no violations.
+`.dependency-cruiser-known-violations.json` records those six cycle edges. The auth mount route now calls the app's
+`authRouteHandlers` wrapper, so the earlier draft's direct vendor edge is no longer present.
+
+### How the initial baseline was measured
 
 ```bash
 pnpm install --frozen-lockfile

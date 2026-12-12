@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: postgres://ooohm:ooohm@127.0.0.1:5432/ooohm
+      BETTER_AUTH_URL: http://localhost:3000
+      BETTER_AUTH_SECRET: ci-auth-secret-placeholder-only-00000000000000000000000000000000
+      WEBHOOK_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ooohm
+          POSTGRES_PASSWORD: ooohm
+          POSTGRES_DB: ooohm
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ooohm -d ooohm"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Enable pnpm
+        run: corepack enable pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      - name: Check architecture boundaries
+        run: pnpm arch
+      - name: Unit and architecture tests with coverage report
+        run: pnpm test:coverage
+      - name: Embedded integration tests
+        run: pnpm test:integration:embedded
+      - name: PostgreSQL integration tests
+        run: pnpm test:integration
+        env:
+          TEST_DATABASE_URL: postgres://ooohm:ooohm@127.0.0.1:5432/ooohm
+      - name: Build
+        run: pnpm build
+        env:
+          BETTER_AUTH_SECRET: ci-auth-secret-placeholder-only-00000000000000000000000000000000
+          WEBHOOK_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          CRON_SECRET: ci-cron-secret-placeholder-only-00000000000000000000000000000000
+      - name: Check client bundle for build sentinels
+        shell: bash
+        run: |
+          if grep -R -F -q "$BETTER_AUTH_SECRET" .next/static || \
+             grep -R -F -q "$WEBHOOK_ENCRYPTION_KEY" .next/static || \
+             grep -R -F -q "$CRON_SECRET" .next/static; then
+            echo "A build sentinel was found in the client bundle."
+            exit 1
+          fi
+        env:
+          BETTER_AUTH_SECRET: ci-auth-secret-placeholder-only-00000000000000000000000000000000
+          WEBHOOK_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          CRON_SECRET: ci-cron-secret-placeholder-only-00000000000000000000000000000000

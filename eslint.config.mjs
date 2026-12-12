@@ -179,11 +179,36 @@ const themeTokens = {
   },
 };
 
+const sizeWarnings = [
+  {
+    files: ["src/app/**/*actions.ts", "src/app/**/route.ts"],
+    rules: {
+      "max-lines": ["warn", { max: 100, skipBlankLines: true, skipComments: true }],
+      "max-lines-per-function": ["warn", { max: 50, skipBlankLines: true, skipComments: true }],
+    },
+  },
+  {
+    files: ["src/server/**/*.ts", "src/domain/**/*.ts"],
+    rules: {
+      "max-lines-per-function": ["warn", { max: 50, skipBlankLines: true, skipComments: true }],
+    },
+  },
+  {
+    files: ["src/server/services/**/*.ts"],
+    rules: { "max-lines": ["warn", { max: 500, skipBlankLines: true, skipComments: true }] },
+  },
+  {
+    files: ["src/**/*.tsx"],
+    rules: { "max-lines-per-function": ["warn", { max: 150, skipBlankLines: true, skipComments: true }] },
+  },
+];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   ...layers,
   themeTokens,
+  ...sizeWarnings,
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

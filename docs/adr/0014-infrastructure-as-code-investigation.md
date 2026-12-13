@@ -11,13 +11,13 @@ OOOhm runs on Docker Compose, Vercel or one machine (`docs/hosting.md`, `docs/de
 
 ## Decision
 
-We will investigate, and we commit to **no implementation** here. Options to compare when someone picks this up:
+We will only investigate, and we commit to **no implementation** here. Options to compare when someone picks this up:
 
 - keep what exists (compose file, Caddyfile, systemd timer, Vercel project settings) and document it better;
 - Terraform / OpenTofu for the hosts and DNS;
 - Pulumi for the same, in TypeScript.
 
-Recommendation: keep the current files for now, since the product must run on any host and the deploy surface is small.
+**Recommendation (not a commitment):** keep the current files for now, since the product must run on any host and the deploy surface is small.
 Revisit only if we run several hosted environments. Choosing a tool or vendor needs the owner's approval.
 
 ## Consequences

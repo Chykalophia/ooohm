@@ -396,14 +396,14 @@ worker's daily retention job. The audit log is never pruned.
 
 ## API change policy
 
-This applies to the REST API (`/api/v1`) and to event payloads. Both are versioned as **version 1** today.
+This applies to the REST API (`/api/v1`) and to event payloads. The paths are `/api/v1`, and event envelopes carry `version: 1`.
 
 **Additive (allowed within v1):**
 
 - a new endpoint, optional query parameter or response field;
 - a new event type, or a new field on an existing payload (clients must ignore fields they don't know);
-- a new value in an open-ended field that is documented as open (such as a new `actor` kind, which the docs name as
-  added within version 1).
+- a new value in an open-ended field that is documented as open (such as a new `actor.via` or `actor.process` identifier;
+  the actor `type` is closed).
 
 **Breaking (not allowed within v1):**
 
@@ -412,9 +412,8 @@ This applies to the REST API (`/api/v1`) and to event payloads. Both are version
 - making an optional parameter required, or tightening validation so a request that worked now fails;
 - changing authentication, the signature scheme or the error shape.
 
-**When `/api/v2` is required:** any breaking change. It ships beside `/api/v1`, which keeps working until it is
-announced as retired; event payloads get `version: 2` the same way. Breaking changes to the API are a decision for the
+**When `/api/v2` is required:** any breaking change. It ships beside `/api/v1`, which keeps working until the owner announces its retirement; event envelopes get `version: 2` the same way. Breaking changes to the API are a decision for the
 owner, not something a refactor does on the way past.
 
 **Docs and OpenAPI move together:** a change to an endpoint or payload updates `src/app/api/v1/_lib/openapi.ts` and
-this file in the same PR (a test checks the OpenAPI document against the routes).
+this file in the same PR (an integration test, `tests/integration/api.test.ts`, checks the OpenAPI document against the routes; `pnpm test` does not run it).

@@ -13,10 +13,10 @@ This is the plan for bringing OOOhm into line with Chykalophia's *SaaS Layered A
 
 ## Handoff decisions (2026-12-12)
 
-An outside handoff listed ten areas as missing. Most already exist, and the owner decided as follows:
+An outside handoff listed ten areas as missing. Most already exist, and the owner's decisions are:
 
 - A0–A8 stays the roadmap. Small items are folded into it: coverage reporting and `docs/configuration.md` (A0),
-  `docs/module-onboarding.md` (A2), and an API change policy in `docs/api.md` (A7).
+  `docs/module-onboarding.md` (A2), and an API change policy (written in `docs/api.md`, kept true in A7).
 - **No** metrics or tracing. **No** feature flags or A/B testing. **No** load testing.
 - Caching: only if simple and general; see [ADR-0013](../adr/0013-caching-simple-and-general-only.md).
 - Infrastructure as code: investigate only, no commitment; see [ADR-0014](../adr/0014-infrastructure-as-code-investigation.md).

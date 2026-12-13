@@ -11,7 +11,7 @@ empty at A8.
 | F1 | Domain imports nothing outside its domain (no `next/*`, `drizzle-orm`, `better-auth`, `node:*`) | dependency-cruiser + existing ESLint zone | A0 | A0 (0 today) |
 | F2 | `src/app` never imports repositories, anything in `src/db` but its types, a database or auth SDK, or a module's `infrastructure/` | dependency-cruiser | A0 | A0 (1 accepted edge: the Better Auth mount route, ADR-0005) |
 | F3 | Vendor SDKs only in infrastructure (`src/db`, `lib/auth`, `lib/auth-client`, `lib/mail/smtp`, repositories / `modules/*/infrastructure`, `server/identity`, `server/admin`, runtime; no blanket `src/lib` exemption) | dependency-cruiser | A0 | A0 (1 accepted edge, ADR-0005) |
-| F4 | `no-circular: error` | dependency-cruiser (A0, baselined); `madge --circular` joins in A1, once it reports 0 | A0 | A1 (5 today) |
+| F4 | `no-circular: error` | dependency-cruiser (A0, baselined); `pnpm madge` also runs in CI and reports 0 | A0 | A1 (5 today) |
 | F5 | `import "server-only"` in every server file | `tests/architecture/server-only.test.ts` | A0 | A1 (~120 files today) |
 | F6 | Every exported server action goes through the authenticated pipeline | `tests/architecture/actions-are-guarded.test.ts` | A0 | A0 (2 allow-listed token actions) |
 | F7 | Every route handler authenticates or is on the public list | `tests/architecture/routes-are-guarded.test.ts` | A0 | A0 |
@@ -34,7 +34,7 @@ empty at A8.
 1. `pnpm install --frozen-lockfile`
 2. `pnpm typecheck`
 3. `pnpm lint` (includes the size warnings; errors from A7)
-4. `pnpm arch` (dependency-cruiser with `--ignore-known`) (cycles are enforced here through the baseline); from A1 also `pnpm madge`, which has no baseline and runs once the cycles are gone
+4. `pnpm arch` (dependency-cruiser with `--ignore-known`) (cycles are enforced here through the baseline); also `pnpm madge`, which has no baseline and must report 0
 5. `pnpm test` (unit + `tests/architecture`)
 6. `pnpm test:integration:embedded` (PGlite)
 7. `pnpm test:integration` against a `postgres:16` service container

@@ -46,18 +46,20 @@ Nine phases, **A0 to A8**, each shipped as one or more PRs that keep the app's b
    architecture tests run with the unit suite (and in CI) without dropping any unit test.
 1. Add devDependency `dependency-cruiser`; commit `.dependency-cruiser.cjs`
    ([draft](04-fitness-functions.md#draft-dependency-cruiser-config)) with `no-circular: error` and a recorded baseline
-   of current cycles. Add `madge` in A1, when it can report 0 cycles.
+   of current cycles. `pnpm madge` (no baseline) already reports 0 cycles and runs in CI from A0;
+   dependency-cruiser finds cycle edges that `madge` does not report, so its baseline is not empty.
 2. Add `pnpm arch` (`depcruise src --config --ignore-known`) and `pnpm arch:baseline`.
 3. Add ESLint size rules as **warnings** (existing offenders remain visible and non-blocking in A0): `max-lines` 100 for `actions.ts` /
    `route.ts`, `max-lines-per-function` 50 for `src/server/**`, `src/domain/**`, actions and routes, `max-lines` 500
    for use-case files. `.tsx` components get `max-lines-per-function` 150 (markup is long by nature; logic is not).
 4. Add `.github/workflows/ci.yml`: install → `typecheck` → `lint` → `arch` (cycles enforced here, through the
-   dependency-cruiser baseline; `madge` joins CI in A1, once it can report 0) → `test` → `test:integration:embedded` →
+   dependency-cruiser baseline; `pnpm madge` must report 0) → `test:coverage` → `test:integration:embedded` →
    `test:integration` against a Postgres 16 service → `build` (dummy secrets, as in the repo memory notes). Required
-   on `main`. The unit-test job also reports test coverage (Node's built-in `--experimental-test-coverage`, printed in
-   the job log). It is a report only: no threshold, nothing fails on it.
-4a. Add `docs/configuration.md`: the three env readers, where to add a variable and the three files to update.
-5. Add `ARCHITECTURE.md`, the AGENTS.md "Architecture standard" section and ADRs 0001–0012 (this PR).
+   on `main`. The unit and architecture test step also reports coverage (Node's built-in `--experimental-test-coverage`, printed in
+   the job log by `pnpm test:coverage`). It is a report only: no threshold, nothing fails on it.
+   Also add `docs/configuration.md`: the three env readers, where to add a variable and the files to update (the
+   reader's schema, `.env.example` / `.env.production.example` and the compose files).
+5. Add `ARCHITECTURE.md`, the AGENTS.md "Architecture standard" section and ADRs 0001–0014 (this PR; 0013 caching and 0014 infrastructure as code came from the handoff and are not A0 exit criteria).
 6. Record the DORA baseline in `docs/architecture-plan/dora-baseline.md`, from GitHub and Vercel history for the
    90 days before A0 merges: deployments to production per week (Vercel `ooohm` production deployments), median
    lead time from a PR's first commit to its merge (merged PRs on `main`), change-failure rate (production
@@ -68,7 +70,7 @@ Nine phases, **A0 to A8**, each shipped as one or more PRs that keep the app's b
 
 - CI runs on every PR and is required for merge; all jobs green on `main`.
 - `pnpm arch` passes with the baseline and fails on a planted violation (the fitness test proves it).
-- ADR-0001 … 0012 accepted or amended by the owner.
+- ADR-0001 … 0012 accepted or amended by the owner (0013 and 0014 stay Proposed).
 - `dora-baseline.md` committed with the four numbers and the queries that produced them.
 - CI prints a test-coverage report on every PR (no numeric threshold), and `docs/configuration.md` exists.
 
@@ -109,7 +111,7 @@ guarded-actions and guarded-routes checks, size-limit warnings.
 6. Add `--conditions=react-server` to every script invocation that lacks it (`db:migrate`, `db:seed`, and both
    commands in `vercel-build`), and prove it with a test that runs `scripts/seed.mts --if-production` against PGlite.
    Only then add `import "server-only"` to every server file (mechanical; shrink the A0 allow-list to zero).
-7. Add `pnpm madge` (`madge --circular --extensions ts,tsx src`) to CI now that it reports 0.
+7. Keep `pnpm madge` (added to CI in A0) at 0 as modules move.
 
 **Exit criteria**
 
@@ -287,7 +289,7 @@ module has a README; service-to-service edges (101 today) are 0; cross-module ed
 3. The leave preview's `fetch` moves into a `useLeavePreview` hook in `modules/leave/ui` (the only client data
    fetch; no TanStack Query, ADR-0008).
 4. Per-person rate limit on server actions in the pipeline (cross-cutting), reusing `src/lib/rate-limit.ts`.
-5. Keep the "API change policy" in `docs/api.md` true as DTOs move: a DTO change that alters `/api/v1` output follows
+5. Keep the "API change policy" in `docs/api.md` (written in A0) true as DTOs move: a DTO change that alters `/api/v1` output follows
    that policy (additive only within v1; anything else needs `/api/v2`), and `openapi.ts` and `docs/api.md` change together.
 
 **Exit:** no action/route file over 100 lines, no function over 50 outside `.tsx`; every module's `index.ts`

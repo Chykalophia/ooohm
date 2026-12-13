@@ -11,8 +11,8 @@ empty at A8.
 | F1 | Domain imports nothing outside its domain (no `next/*`, `drizzle-orm`, `better-auth`, `node:*`) | dependency-cruiser + existing ESLint zone | A0 | A0 (0 today) |
 | F2 | `src/app` never imports repositories, anything in `src/db` but its types, a database or auth SDK, or a module's `infrastructure/` | dependency-cruiser | A0 | A0 (1 accepted edge: the Better Auth mount route, ADR-0005) |
 | F3 | Vendor SDKs only in infrastructure (`src/db`, `lib/auth`, `lib/auth-client`, `lib/mail/smtp`, repositories / `modules/*/infrastructure`, `server/identity`, `server/admin`, runtime; no blanket `src/lib` exemption) | dependency-cruiser | A0 | A0 (1 accepted edge, ADR-0005) |
-| F4 | `no-circular: error` | dependency-cruiser (A0, baselined); `pnpm madge` also runs in CI and reports 0 | A0 | A1 (5 today) |
-| F5 | `import "server-only"` in every server file | `tests/architecture/server-only.test.ts` | A0 | A1 (~120 files today) |
+| F4 | `no-circular: error` | dependency-cruiser; `pnpm madge` | A0 | A1 (empty baseline) |
+| F5 | `import "server-only"` in every server file | `tests/architecture/server-only.test.ts` | A0 | A1 (empty baseline) |
 | F6 | Every exported server action goes through the authenticated pipeline | `tests/architecture/actions-are-guarded.test.ts` | A0 | A0 (2 allow-listed token actions) |
 | F7 | Every route handler authenticates or is on the public list | `tests/architecture/routes-are-guarded.test.ts` | A0 | A0 |
 | F8 | Size limits: action/route file ≤ 100 lines; function ≤ 50 (server, domain, actions, routes); use-case file ≤ 500; `.tsx` function ≤ 150 | ESLint `max-lines`, `max-lines-per-function` | A0 (warn) | A7 (error) |
@@ -153,6 +153,11 @@ With dependency-cruiser 16.10.4 and the committed `.dependency-cruiser.cjs`, the
 and **2,127 dependencies**. It reports **6 edges across 5 cycles**; the import boundary rules report no violations.
 `.dependency-cruiser-known-violations.json` records those six cycle edges. The auth mount route now calls the app's
 `authRouteHandlers` wrapper, so the earlier draft's direct vendor edge is no longer present.
+
+### A1 baseline rechecked on 2026-12-13
+
+`pnpm arch` reports no dependency violations (404 modules, 2,271 dependencies); the cycle baseline is empty.
+`pnpm madge` reports no circular dependencies. The server-only fitness test passes with an empty allow-list.
 
 ### How the initial baseline was measured
 

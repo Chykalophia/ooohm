@@ -21,6 +21,7 @@ import { toActor } from "../../src/domain/actor";
 import { createSecretBox } from "../../src/lib/integration-crypto";
 import type { ServiceContext } from "../../src/server/context";
 import { createAdapterRegistry } from "../../src/server/integrations/adapter";
+import { createUuidIdGenerator } from "../../src/shared/kernel/id-generator";
 import { createApiKey } from "../../src/server/services/api-keys";
 import { submitLeaveRequest } from "../../src/server/services/leave-requests";
 import { createWebhookEndpoint } from "../../src/server/services/webhooks";
@@ -30,6 +31,7 @@ const handle = await openDatabase(resolveDatabaseConfig(process.env), { purpose:
 const { db } = handle;
 const ctx: ServiceContext = {
   db,
+  ids: createUuidIdGenerator(),
   mailer: async () => {},
   defer: (task) => void task(),
   appUrl: "http://localhost",

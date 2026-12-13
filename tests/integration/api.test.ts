@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 import { and, count, eq, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Actor } from "@/domain/actor";
+import { DomainError } from "@/domain/errors";
 import type { ApiClient } from "@/domain/integrations";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { createApiKey, revokeApiKey } from "@/server/services/api-keys";
@@ -22,6 +23,7 @@ import { type ApiLimits, handleApiRequest, parseQuery, REQUESTS_PER_KEY_PER_MINU
 import { openApiDocument } from "@/app/api/v1/_lib/openapi";
 import { balancesQuery, eventsQuery, holidaysQuery, leaveRequestsQuery, usersQuery } from "@/app/api/v1/_lib/query";
 import type { ServiceContext } from "@/server/context";
+import { err, ok } from "@/shared/lib/result";
 import { companyEvents, eventsFor, setAllowance, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, needsServer, skip, type TestDatabase } from "./harness";
 
@@ -356,6 +358,23 @@ describe("REST API v1", { skip }, () => {
     assert.deepEqual([...documented].sort(), [...implemented].sort());
     assert.equal(openApiDocument.openapi, "3.1.0");
     assert.deepEqual(Object.keys(ROUTES).sort(), files.map((f) => f.route).filter((r) => !r.endsWith("openapi.json")).sort(), "this test calls every route");
+  });
+
+  test("returned service Results have the same API behavior as their thrown-error equivalents", async () => {
+    const { ctx, key } = await companyWithKey();
+    const headers = new Headers({ Authorization: `Bearer ${key}` });
+    const call = (work: () => Promise<unknown>) => handleApiRequest(
+      { ctx, headers, client: "198.51.100.8", limits: freshLimits(), route: "/api/v1/users" },
+      async () => work(),
+    );
+
+    const success = await call(async () => ok([{ id: "user-1" }]));
+    assert.deepEqual(await success.json(), [{ id: "user-1" }]);
+
+    const returnedError = await call(async () => err({ code: "forbidden", message: "private detail" }));
+    const thrownError = await call(async () => { throw new DomainError("forbidden", "private detail"); });
+    assert.equal(returnedError.status, 403);
+    assert.deepEqual(await returnedError.json(), await thrownError.json());
   });
 
   test("the OpenAPI document declares every status and error code the handler actually answers with", async () => {

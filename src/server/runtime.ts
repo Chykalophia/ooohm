@@ -7,7 +7,8 @@ import { env } from "@/lib/env";
 import { createSecretBox } from "@/lib/integration-crypto";
 import { sendMail } from "@/lib/mail";
 import type { ServiceContext } from "./context";
-import { adapterRegistry } from "./integrations/adapter";
+import { adapterRegistry } from "./integrations/registry";
+import { createUuidIdGenerator } from "@/shared/kernel/id-generator";
 
 const secrets = createSecretBox(env.WEBHOOK_ENCRYPTION_KEY);
 const webhookTargets = { allowInsecure: env.WEBHOOK_ALLOW_INSECURE, allowPrivate: env.WEBHOOK_ALLOW_PRIVATE };
@@ -31,6 +32,7 @@ export function setBackgroundWake(wake: (() => Promise<void>) | undefined): void
 export function serviceContext(): ServiceContext {
   return {
     db,
+    ids: createUuidIdGenerator(),
     mailer: sendMail,
     defer: (task) => after(task),
     appUrl: env.BETTER_AUTH_URL.replace(/\/+$/, ""),

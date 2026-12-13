@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { isDomainError } from "@/domain/errors";
+import { DomainError, isDomainError } from "@/domain/errors";
 import type { ApiClient } from "@/domain/integrations";
 import { apiKeyFromAuthorization } from "@/lib/integration-crypto";
 import { log } from "@/lib/log";
 import type { RateLimiter } from "@/lib/rate-limit";
 import type { ServiceContext } from "@/server/context";
 import { authenticateApiKey } from "@/server/services/api-keys";
+import { isServiceResult } from "@/shared/lib/result";
 
 /**
  * The shared body of every `/api/v1` route handler, with its dependencies injected so
@@ -96,7 +97,10 @@ export async function handleApiRequest(
   if (!limits.perKey.take(client.keyId)) return TOO_MANY();
 
   try {
-    return apiJson(await work(client));
+    const result = await work(client);
+    if (!isServiceResult(result)) return apiJson(result);
+    if (result.ok) return apiJson(result.value);
+    throw new DomainError(result.error.code, result.error.message, result.error.details);
   } catch (err) {
     if (err instanceof InvalidQueryError) return apiError(400, "invalid_request", err.message);
     if (isDomainError(err, "invalid_input")) {

@@ -23,6 +23,7 @@ import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
 import { STRICT_TARGET_POLICY, type TargetPolicy } from "@/domain/webhook-target";
 import { createSecretBox } from "@/lib/integration-crypto";
+import { createUuidIdGenerator, type IdGenerator } from "@/shared/kernel/id-generator";
 import type { MailMessage, ServiceContext } from "@/server/context";
 import { type AdapterRegistry, createAdapterRegistry } from "@/server/integrations/adapter";
 
@@ -148,6 +149,7 @@ export function createTestContext(
     issueSignInLink?: (email: string) => Promise<string>;
     adapters?: AdapterRegistry;
     webhookTargets?: TargetPolicy;
+    ids?: IdGenerator;
   } = {},
 ): TestContext {
   const sent: MailMessage[] = [];
@@ -156,6 +158,7 @@ export function createTestContext(
   let scheduled = 0;
   return {
     db,
+    ids: options.ids ?? createUuidIdGenerator(),
     appUrl: "https://ooohm.test",
     linkKey: TEST_LINK_KEY,
     now: () => options.now ?? new Date("2026-11-01T15:00:00Z"),

@@ -1,4 +1,5 @@
 import { byUser, type PersonChangeSource } from "./change-source";
+import { parseCompanyId, parseUserId } from "@/shared/kernel/ids";
 
 export const ROLES = ["employee", "manager", "admin"] as const;
 export type Role = (typeof ROLES)[number];
@@ -37,9 +38,11 @@ export interface ActorSource {
  *   in but cannot act. An unrecognised role degrades to `employee` (least privilege).
  */
 export function toActor(user: ActorSource): Actor | null {
-  if (!user.companyId) return null;
+  const id = parseUserId(user.id);
+  const companyId = parseCompanyId(user.companyId);
+  if (!id || !companyId) return null;
   const role = (ROLES as readonly string[]).includes(user.role ?? "") ? (user.role as Role) : "employee";
-  return { id: user.id, companyId: user.companyId, role, canSelfApprove: user.canSelfApprove === true, source: byUser(user.id) };
+  return { id, companyId, role, canSelfApprove: user.canSelfApprove === true, source: byUser(id) };
 }
 
 export function isAdmin(actor: Pick<Actor, "role">): boolean {

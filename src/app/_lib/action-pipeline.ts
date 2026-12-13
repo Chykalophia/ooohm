@@ -5,6 +5,7 @@ import { canAdminister } from "@/domain/admin-permissions";
 import type { DomainErrorCode } from "@/domain/errors";
 import type { ServiceContext } from "@/server/context";
 import type { FormState } from "@/components/forms/form-state";
+import { isServiceResult, type ServiceResult } from "@/shared/lib/result";
 import { type ActionError, messageFor, runActionWith } from "./run-action";
 
 /**
@@ -27,7 +28,7 @@ import { type ActionError, messageFor, runActionWith } from "./run-action";
 export type ActionInput = FormData | Record<string, unknown>;
 
 /** One service call made by an action, with the parsed input. */
-export type ActionWork<S extends z.ZodType, R> = (ctx: ServiceContext, actor: Actor, input: z.infer<S>) => Promise<R>;
+export type ActionWork<S extends z.ZodType, R> = (ctx: ServiceContext, actor: Actor, input: z.infer<S>) => Promise<R | ServiceResult<R>>;
 
 export type ActionOptions = {
   /** Who may run it: any member of the company (the default), or admins only. */
@@ -82,7 +83,7 @@ export function createActionPipeline(deps: PipelineDeps) {
   ): Promise<R | ActionError> {
     const auth = await authorize(input, schema, options);
     if ("status" in auth) return auth;
-    const state = await runActionWith(event, () => work(deps.context(), auth.actor, auth.data), options.messages);
+    const state = await runActionWith<R>(event, () => work(deps.context(), auth.actor, auth.data), options.messages);
     if (state.status !== "error" && options.refresh !== false) deps.refresh();
     return state;
   }
@@ -95,11 +96,19 @@ export function createActionPipeline(deps: PipelineDeps) {
     work: ActionWork<S, string>,
     options: ActionOptions = {},
   ): Promise<FormState> {
-    return runStateAction(
+    return runStateAction<S, { status: "success"; message: string; id: string }>(
       event,
       input,
       schema,
-      async (ctx, actor, data) => ({ status: "success", message: await work(ctx, actor, data), id: randomUUID() }) as const,
+      async (ctx, actor, data) => {
+        const result = await work(ctx, actor, data);
+        if (isServiceResult(result)) {
+          return result.ok
+            ? ({ status: "success", message: result.value, id: randomUUID() } as const)
+            : result;
+        }
+        return { status: "success", message: result, id: randomUUID() } as const;
+      },
       options,
     );
   }
@@ -116,11 +125,15 @@ export function createActionPipeline(deps: PipelineDeps) {
     work: ActionWork<S, string>,
     options: ActionOptions = {},
   ): Promise<FormState> {
-    const outcome = await runStateAction(
+    const outcome = await runStateAction<S, { status: "go"; path: string }>(
       event,
       input,
       schema,
-      async (ctx, actor, data) => ({ status: "go", path: await work(ctx, actor, data) }) as const,
+      async (ctx, actor, data) => {
+        const result = await work(ctx, actor, data);
+        if (isServiceResult(result)) return result.ok ? ({ status: "go", path: result.value } as const) : result;
+        return { status: "go", path: result } as const;
+      },
       { ...options, refresh: false },
     );
     // Outside the try in runActionWith: redirect() throws to do its work.

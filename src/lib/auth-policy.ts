@@ -1,3 +1,4 @@
+import "server-only";
 import { APIError } from "better-auth/api";
 import { toNextJsHandler } from "better-auth/next-js";
 import { CLIENT_ADDRESS_HEADER, withClientAddress } from "@/lib/client-address";

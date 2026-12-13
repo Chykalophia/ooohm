@@ -89,7 +89,8 @@ guarded-actions and guarded-routes checks, size-limit warnings.
   `err({ code, message, details })`; anything else rethrows).
 - `tests/unit/action-pipeline.test.ts` (extend): a `work` that **returns** `err({ code: "insufficient_balance", … })`
   produces exactly the same `FormState` as one that **throws** the same `DomainError` today. Same for
-  `runStateAction` and `runActionThenGo`, and for the API handler's status mapping (`not_found` → 404, …).
+  `runStateAction` and `runActionThenGo`, and for the API handler: returned errors preserve the existing thrown-error
+  status and response mapping.
 - `tests/unit/ids.test.ts`: branded `CompanyId`, `UserId`, `LeaveRequestId` parse from strings (`parseUserId`) and
   reject non-UUIDs; a type-level test (`// @ts-expect-error`) that a `UserId` is not assignable to a `CompanyId`.
 - `tests/unit/id-generator.test.ts`: `ctx.ids.next()` is used by the fake context; a sequence generator for tests.
@@ -103,8 +104,8 @@ guarded-actions and guarded-routes checks, size-limit warnings.
    `DomainError` (both map through the existing `messageForError`). This is what lets modules migrate one by one.
 3. Break the cycles: move `DeletionBlockers` (and every error-detail type) into `domain/error-details.ts` with no
    imports; split `integrations/adapter.ts` into `adapter.ts` (the port) and `registry.ts` (imports `installed.ts`);
-   merge `email-approval` into the approvals module boundary (cycle 5 disappears when `approvals` and
-   `approval-routing` both live in `modules/approvals`).
+   move `approveLinkFor` to a dependency-light `approve-link.ts` and keep the email-approval re-export until A4
+   moves approvals into its module.
 4. Add `ids: IdGenerator` to `ServiceContext`; replace the 7 `randomUUID()` call sites in services.
 5. Branded IDs in `src/shared/kernel/ids.ts`, adopted at the edges first (`toActor`, route params, zod schemas with
    `.brand()`), then inward module by module.

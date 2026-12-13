@@ -3,6 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { getAccount, renameSelf, setColorMode } from "@/server/services/account";
+import { err, ok } from "@/shared/lib/result";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
@@ -40,9 +41,9 @@ describe("your account", { skip }, () => {
     const ctx = createTestContext(t.db);
     const { ana } = co.people;
 
-    assert.equal(await renameSelf(ctx, ana, "  Ana   Test "), "Ana Test");
+    assert.deepEqual(await renameSelf(ctx, ana, "  Ana   Test "), ok("Ana Test"));
     assert.equal((await getAccount(ctx, ana)).name, "Ana Test");
-    assert.equal(await renameSelf(ctx, ana, "Ana Test"), "Ana Test", "the same name again");
+    assert.deepEqual(await renameSelf(ctx, ana, "Ana Test"), ok("Ana Test"), "the same name again");
 
     const audit = await companyAudit(t.db, co.companyId, "user.updated");
     assert.equal(audit.length, 1, "saving the same name records nothing");
@@ -66,9 +67,9 @@ describe("your account", { skip }, () => {
   test("a blank or too long name is refused, and so is a deactivated account", async () => {
     const co = await seedCompany(t.db, { ana: {}, gone: { isActive: false } });
     const ctx = createTestContext(t.db);
-    await rejectsWith(renameSelf(ctx, co.people.ana, "   "), "invalid_input");
-    await rejectsWith(renameSelf(ctx, co.people.ana, "x".repeat(101)), "invalid_input");
-    await rejectsWith(renameSelf(ctx, co.people.gone, "Back"), "forbidden");
+    assert.deepEqual(await renameSelf(ctx, co.people.ana, "   "), err({ code: "invalid_input", message: "Names are 1 to 100 characters.", details: { field: "name" } }));
+    assert.deepEqual(await renameSelf(ctx, co.people.ana, "x".repeat(101)), err({ code: "invalid_input", message: "Names are 1 to 100 characters.", details: { field: "name" } }));
+    assert.deepEqual(await renameSelf(ctx, co.people.gone, "Back"), err({ code: "forbidden", message: "forbidden" }));
     assert.deepEqual(await companyAudit(t.db, co.companyId), []);
   });
 

@@ -66,21 +66,24 @@ test("only the requester may cancel", () => {
 });
 
 test("an actor needs a company; unknown roles degrade to employee; a session actor acts as themself", () => {
-  assert.equal(toActor({ id: "u", companyId: null, role: "admin" }), null);
-  assert.deepEqual(toActor({ id: "u", companyId: "c1", role: "admin", canSelfApprove: true }), {
-    id: "u",
-    companyId: "c1",
+  const userId = "6a83a874-8f02-4ab7-b817-c8ab7d883e24";
+  const companyId = "e02798c8-5069-48b4-b441-3cd8de44ef10";
+  assert.equal(toActor({ id: userId, companyId: null, role: "admin" }), null);
+  assert.deepEqual(toActor({ id: userId, companyId, role: "admin", canSelfApprove: true }), {
+    id: userId,
+    companyId,
     role: "admin",
     canSelfApprove: true,
-    source: { kind: "user", userId: "u" },
+    source: { kind: "user", userId },
   });
-  assert.deepEqual(toActor({ id: "u", companyId: "c1", role: "owner" }), {
-    id: "u",
-    companyId: "c1",
+  assert.deepEqual(toActor({ id: userId, companyId, role: "owner" }), {
+    id: userId,
+    companyId,
     role: "employee",
     canSelfApprove: false,
-    source: { kind: "user", userId: "u" },
+    source: { kind: "user", userId },
   });
+  assert.equal(toActor({ id: "bad-id", companyId, role: "admin" }), null);
 });
 
 test("time off can be added for someone by an admin of their company or their direct manager, never for oneself", () => {

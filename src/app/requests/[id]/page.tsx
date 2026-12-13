@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { parseLeaveRequestId } from "@/shared/kernel/ids";
 import { formatDays, formatInstantDateTime, formatLeaveDates } from "@/lib/format";
 import { getMyRequest } from "@/server/services/leave-requests";
 import { AppPage } from "@/components/layout/app-page";
@@ -32,7 +34,9 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   if (!page.actor) return <NoCompany nav={page.nav} current="requests" />;
 
   const { id } = await params;
-  const { request: r, timezone } = await orNotFound(getMyRequest(page.ctx, page.actor, id));
+  const requestId = parseLeaveRequestId(id);
+  if (!requestId) notFound();
+  const { request: r, timezone } = await orNotFound(getMyRequest(page.ctx, page.actor, requestId));
   const me = page.actor.id;
   const dates = formatLeaveDates(r.startDate, r.endDate, r.dayPortion);
   const approver = r.approverId === me ? "You (you approve your own requests)" : (r.approverName ?? "Nobody yet");

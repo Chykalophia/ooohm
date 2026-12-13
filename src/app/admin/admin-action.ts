@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { isServiceResult } from "@/shared/lib/result";
 import type { z } from "zod";
 import type { DomainErrorCode } from "@/domain/errors";
 import type { FormState } from "@/components/forms/form-state";
@@ -46,11 +47,17 @@ export function adminRevealAction<S extends z.ZodType>(
   work: ActionWork<S, { value: string; message: string; href?: string }>,
   messages: Partial<Record<DomainErrorCode, string>> = {},
 ): Promise<RevealState> {
-  return runStateAction(
+  return runStateAction<S, RevealState>(
     event,
     input,
     schema,
-    async (ctx, actor, data): Promise<RevealState> => ({ status: "revealed", id: randomUUID(), ...(await work(ctx, actor, data)) }),
+    async (ctx, actor, data) => {
+      const result = await work(ctx, actor, data);
+      if (isServiceResult(result)) return result.ok
+        ? { status: "revealed", id: randomUUID(), ...result.value }
+        : result;
+      return { status: "revealed", id: randomUUID(), ...result };
+    },
     { who: "admin", messages },
   );
 }

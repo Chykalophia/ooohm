@@ -46,6 +46,8 @@ jobs:
         run: pnpm lint
       - name: Check architecture boundaries
         run: pnpm arch
+      - name: Check dependency cycles
+        run: pnpm madge
       - name: Unit and architecture tests with coverage report
         run: pnpm test:coverage
       - name: Embedded integration tests

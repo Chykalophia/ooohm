@@ -1,3 +1,4 @@
+import "server-only";
 /**
  * The signed-in person's own account: what they see on their settings page, and what
  * they may change themselves: their display name, their colour mode and their passkeys
@@ -18,6 +19,7 @@ import { findPerson, lockMember, updateColorMode, updatePerson } from "@/server/
 import { recordAdminChange } from "./admin-access";
 import { personPayload, personSnapshot } from "./admin-people";
 import { inTransaction } from "./notify";
+import { fromDomainError, ok, type ServiceResult } from "@/shared/lib/result";
 
 export interface Account {
   name: string;
@@ -68,30 +70,34 @@ export async function hasPasskey(ctx: ServiceContext, actor: Actor): Promise<boo
  * Changes the actor's own display name, recorded as `user.updated` with the person as
  * the actor (the same audit row and event an admin's edit writes).
  *
- * @returns The name as saved (unchanged, with nothing recorded, when it is the same).
- * @throws DomainError `invalid_input` for a blank or too long name, or `forbidden` for a
- *   deactivated account.
+ * @returns The name as saved (unchanged, with nothing recorded, when it is the same), or
+ *   an expected refusal as a Result. Unexpected failures still throw.
  */
-export async function renameSelf(ctx: ServiceContext, actor: Actor, rawName: string): Promise<string> {
-  const name = normalizePersonName(rawName);
-  return inTransaction(ctx, async (tx) => {
-    const member = await lockMember(tx, actor.companyId, actor.id);
-    if (!member?.isActive) throw new DomainError("forbidden");
-    const before = await findPerson(tx, actor.companyId, actor.id);
-    if (!before) throw new DomainError("forbidden");
-    if (before.name === name) return name;
-    const after = await updatePerson(tx, actor.companyId, actor.id, { name });
-    await recordAdminChange(tx, actor, {
-      type: ADMIN_EVENT_TYPES.userUpdated,
-      entityType: "user",
-      entityId: after.id,
-      subjectUserId: after.id,
-      before: personSnapshot(before),
-      after: personSnapshot(after),
-      payload: personPayload(after),
+export async function renameSelf(ctx: ServiceContext, actor: Actor, rawName: string): Promise<ServiceResult<string>> {
+  try {
+    const name = normalizePersonName(rawName);
+    const saved = await inTransaction(ctx, async (tx) => {
+      const member = await lockMember(tx, actor.companyId, actor.id);
+      if (!member?.isActive) throw new DomainError("forbidden");
+      const before = await findPerson(tx, actor.companyId, actor.id);
+      if (!before) throw new DomainError("forbidden");
+      if (before.name === name) return name;
+      const after = await updatePerson(tx, actor.companyId, actor.id, { name });
+      await recordAdminChange(tx, actor, {
+        type: ADMIN_EVENT_TYPES.userUpdated,
+        entityType: "user",
+        entityId: after.id,
+        subjectUserId: after.id,
+        before: personSnapshot(before),
+        after: personSnapshot(after),
+        payload: personPayload(after),
+      });
+      return after.name;
     });
-    return after.name;
-  });
+    return ok(saved);
+  } catch (error) {
+    return fromDomainError(error);
+  }
 }
 
 /**

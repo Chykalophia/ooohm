@@ -8,6 +8,7 @@ import { STRICT_TARGET_POLICY, type TargetPolicy } from "../src/domain/webhook-t
 import { type SecretBox, unavailableSecretBox } from "../src/lib/integration-crypto";
 import type { ServiceContext } from "../src/server/context";
 import { type AdapterRegistry, createAdapterRegistry } from "../src/server/integrations/adapter";
+import { createUuidIdGenerator } from "../src/shared/kernel/id-generator";
 
 /**
  * @param name The process as it reads in an error, e.g. "rollover job" gives "The rollover
@@ -26,6 +27,7 @@ export function scriptContext(
   };
   return {
     db,
+    ids: createUuidIdGenerator(),
     mailer: refuse("send email"),
     defer: (task) => void task(),
     appUrl: "",

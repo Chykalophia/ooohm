@@ -22,6 +22,7 @@ import { STRICT_TARGET_POLICY } from "../../src/domain/webhook-target";
 import { unavailableSecretBox } from "../../src/lib/integration-crypto";
 import type { ServiceContext } from "../../src/server/context";
 import { createAdapterRegistry } from "../../src/server/integrations/adapter";
+import { createUuidIdGenerator } from "../../src/shared/kernel/id-generator";
 import { getPersonDetail, listPeople } from "../../src/server/services/admin-people";
 import { listBalancesForApi, listEventsForApi, listLeaveRequestsForApi, listUsersForApi } from "../../src/server/services/api-v1";
 import { getApprovalNav, getApprovalTriage } from "../../src/server/services/approvals";
@@ -45,6 +46,7 @@ const client = postgres(url, {
 const db = drizzle(client, { schema, casing: "snake_case" });
 const ctx: ServiceContext = {
   db,
+  ids: createUuidIdGenerator(),
   mailer: async () => {},
   defer: () => {},
   appUrl: "https://ooohm.test",

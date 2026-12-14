@@ -48,7 +48,7 @@ import {
   type TimeOffWorkCalendar,
   timeOffYearBalance,
   type TimeOffYearBalance,
-} from "@/domain/timeoff/balance";
+} from "@/modules/import/domain/timeoff-balance";
 import {
   TIMEOFF_DAY_PART,
   TIMEOFF_STATUS,
@@ -57,7 +57,7 @@ import {
   type TimeOffLeaveType,
   type TimeOffSnapshot,
   type TimeOffUser,
-} from "@/domain/timeoff/source";
+} from "@/modules/import/domain/timeoff-source";
 
 /** How the import was asked to run. */
 export interface ImportPlanOptions {

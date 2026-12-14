@@ -7,7 +7,7 @@ import { defaultLeaveTypes, type InstallInput, normalizeInstall } from "@/domain
 import { setupTokenMatches } from "@/lib/setup-token";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
-import { insertCompany, lockCompaniesTable } from "@/server/repositories/imports";
+import { insertCompany, lockCompaniesTable } from "@/modules/import/read-model";
 import { isInstalled, markInstalled } from "@/server/repositories/installation";
 import { insertLeaveType } from "@/modules/organisation/read-model";
 import { insertPerson } from "@/modules/people/read-model";

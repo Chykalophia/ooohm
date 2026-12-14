@@ -27,7 +27,7 @@ import type {
   TimeOffSchedule,
   TimeOffSnapshot,
   TimeOffUser,
-} from "@/domain/timeoff/source";
+} from "@/modules/import/domain/timeoff-source";
 
 type Row = Record<string, unknown>;
 

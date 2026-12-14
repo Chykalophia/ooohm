@@ -52,7 +52,7 @@ import { IMPORT_AUDIT_ACTIONS, IMPORT_EVENT_TYPES, type ImportCompletedPayload, 
 import { isUuid } from "@/domain/ids";
 import { normalizeEmail } from "@/modules/people/domain";
 import { oneLine } from "@/domain/text";
-import type { TimeOffYearBalance } from "@/domain/timeoff/balance";
+import type { TimeOffYearBalance } from "@/modules/import/domain/timeoff-balance";
 import {
   buildImportPlan,
   type ImportIssue,
@@ -60,8 +60,8 @@ import {
   leaveTypeCodeFor,
   selectTimeOffCompany,
   timeOffTimeZone,
-} from "@/domain/timeoff/mapping";
-import type { TimeOffSnapshot } from "@/domain/timeoff/source";
+} from "@/modules/import/domain/timeoff-mapping";
+import type { TimeOffSnapshot } from "@/modules/import/domain/timeoff-source";
 import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import { type AuditEntry, recordChange } from "@/modules/audit/read-model";
@@ -88,7 +88,7 @@ import {
   type NewImportedRequest,
   updateImportedAccount,
   upsertAllowances,
-} from "@/server/repositories/imports";
+} from "@/modules/import/infrastructure/drizzle-imports.repository";
 import { insertLeaveType, type LeaveTypeRow, listAllLeaveTypes, updateLeaveType } from "@/modules/organisation/read-model";
 import { findMembers, lockMember } from "@/modules/people/read-model";
 import { loadApprovalContexts } from "@/modules/approvals";

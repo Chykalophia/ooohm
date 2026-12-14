@@ -17,6 +17,13 @@ module.exports = {
       to: { pathNot: ["^src/modules/$1/domain/", "^src/domain/", "^src/modules/[^/]+/domain/index\\.ts$", "^src/shared/kernel/", "^src/shared/lib/result\\.ts$"] },
     },
     {
+      name: "modules-not-to-app",
+      comment: "A module never imports presentation (src/app).",
+      severity: "error",
+      from: { path: "^src/modules/" },
+      to: { path: "^src/app/" },
+    },
+    {
       name: "no-deep-import-from-outside",
       comment: "Outside a module, import only its index.ts (@/modules/<m>), never its internals.",
       severity: "error",

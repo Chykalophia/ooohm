@@ -52,3 +52,12 @@ export function previewRows(plan: PeopleImportPlan): ImportPreviewRow[] {
     return { line: row.line, email: row.email, name: personLabel(p), status: "add", details };
   });
 }
+
+/** What the page says after an import: who was added, and whether invites went out. */
+export function importedMessage(result: { added: number; departmentsCreated: number }, sendInvites: boolean): string {
+  if (result.added === 0) return "Nobody was added: everyone in the file already has an account.";
+  const people = `${result.added} ${result.added === 1 ? "person" : "people"}`;
+  const departments = result.departmentsCreated > 0 ? ` and ${result.departmentsCreated} ${result.departmentsCreated === 1 ? "department" : "departments"}` : "";
+  const invites = sendInvites ? " Each will get an email with a sign-in link." : " No invites were sent; they can sign in from the sign-in page.";
+  return `Added ${people}${departments}.${invites}`;
+}

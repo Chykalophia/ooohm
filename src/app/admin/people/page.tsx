@@ -9,7 +9,7 @@ import { AdminShell } from "@/app/admin/admin-shell";
 import { requireAdminPage } from "@/app/_lib/page-context";
 import { Item, ItemList } from "@/components/ui/card";
 import { InlineAction } from "@/components/forms/inline-action";
-import { cancelDeletionAction } from "@/app/admin/people/actions";
+import { cancelDeletionAction } from "@/app/admin/people/deletion-actions";
 import { cx, linkedRow, nativeCheck, primaryButton, quietLink, textLink } from "@/components/ui/styles";
 import { SelectField, TextField } from "@/components/ui/fields";
 import { FilterBar } from "@/components/ui/filter-bar";

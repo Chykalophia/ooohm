@@ -6,8 +6,8 @@ import { LEAVE_ADD_REFUSED_AUDIT_ACTION } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
 import { personLabel } from "@/domain/person";
 import { canAddLeaveFor, canCorrectLeaveFor, canSeeLeaveDetails, type PersonOwnership } from "@/domain/leave-permissions";
-import { assertValidRange, normalizeNote } from "@/domain/leave-request";
-import { assertRemovableOn, assertTransition } from "@/domain/request-status";
+import { assertValidRange, normalizeNote } from "@/modules/leave/domain";
+import { assertRemovableOn, assertTransition } from "@/modules/leave/domain";
 import { todayInTimeZone } from "@/lib/dates";
 import type { Executor } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
@@ -16,14 +16,14 @@ import { countRecentActions } from "@/server/repositories/audit-log";
 import { recordAuditOnly } from "@/server/repositories/change-log";
 import { findCompany, shareLockCompany } from "@/server/repositories/companies";
 import { findDepartment } from "@/server/repositories/departments";
-import { countRecentRequests, findLeaveRequest, insertLeaveRequest, lockLeaveRequest, type LeaveRequestRow, updateStatusIfCurrent } from "@/server/repositories/leave-requests";
+import { countRecentRequests, findLeaveRequest, insertLeaveRequest, lockLeaveRequest, type LeaveRequestRow, updateStatusIfCurrent } from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
 import { findLeaveTypeForAdmin } from "@/server/repositories/leave-types";
 import { findPerson, lockPerson, type PersonRow } from "@/server/repositories/users";
-import { assessLeaveRequest, draftRange, type LeaveDraft } from "./balances";
-import { activeContacts, recordLeaveChange, summarize } from "./leave-changes";
-import { SUBMIT_LIMIT, SUBMIT_WINDOW_MINUTES, type SubmitLeaveInput } from "./leave-requests";
-import { commitThenNotify, type Notification } from "./notify";
-import { recarryMemberLeaveType } from "./rollover";
+import { assessLeaveRequest, draftRange, type LeaveDraft } from "@/server/services/balances";
+import { activeContacts, recordLeaveChange, summarize } from "@/server/services/leave-changes";
+import { SUBMIT_LIMIT, SUBMIT_WINDOW_MINUTES, type SubmitLeaveInput } from "@/modules/leave/application/leave-requests";
+import { commitThenNotify, type Notification } from "@/server/services/notify";
+import { recarryMemberLeaveType } from "@/server/services/rollover";
 
 /**
  * The facts about `person` that decide who manages them ({@link PersonOwnership}):

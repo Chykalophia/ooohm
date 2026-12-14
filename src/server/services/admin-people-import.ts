@@ -27,7 +27,7 @@ import type { ServiceContext } from "@/server/context";
 import { countRecentActions } from "@/server/repositories/audit-log";
 import { insertDepartment, listDepartments } from "@/server/repositories/departments";
 import { isUniqueViolation } from "@/server/repositories/errors";
-import { listPendingSelfRouted } from "@/server/repositories/leave-requests";
+import { listPendingSelfRouted } from "@/modules/leave/read-model";
 import { emailsInUse, insertPerson, listPeopleNames, type PersonRow } from "@/server/repositories/users";
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
 import { beginAdminChange, inviteEmail, inviterName, personPayload, personSnapshot } from "./admin-people";

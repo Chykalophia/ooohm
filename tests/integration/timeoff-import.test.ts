@@ -14,7 +14,7 @@ import { byUser, CHANGE_PROCESSES } from "@/domain/change-source";
 import { readTimeOffSqlite } from "@/server/importers/timeoff/sqlite-reader";
 import { decideLeaveRequest } from "@/server/services/approvals";
 import { getBalanceSummary } from "@/server/services/balances";
-import { cancelLeaveRequest, getDashboard } from "@/server/services/leave-requests";
+import { cancelLeaveRequest, getDashboard } from "@/modules/leave";
 import { runYearRollover } from "@/server/services/rollover";
 import { importTimeOff, type TimeOffImportInput } from "@/server/services/timeoff-import";
 import { DatabaseSync } from "node:sqlite";

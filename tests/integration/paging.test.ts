@@ -12,7 +12,7 @@ import {
   getMyRequest,
   listMyRequests,
   REQUESTS_PAGE_SIZE,
-} from "@/server/services/leave-requests";
+} from "@/modules/leave";
 import { createWebhookEndpoint, DELIVERIES_PAGE_SIZE, getWebhookEndpoint } from "@/server/services/webhooks";
 import { rejectsWith } from "./assertions";
 import { seedCompany } from "./fixtures";

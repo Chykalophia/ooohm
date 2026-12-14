@@ -10,7 +10,7 @@ import { getCompanySettings, updateCompanySettings } from "@/server/services/adm
 import { getApprovalTriage } from "@/server/services/approvals";
 import { getMonthCalendar, getTeamCalendar } from "@/server/services/calendar";
 import { issueCalendarFeed, renderCalendarFeed } from "@/server/services/calendar-feeds";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
+import { submitLeaveRequest } from "@/modules/leave";
 import { getTeamMember } from "@/server/services/team-member";
 import { companyAudit, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";

@@ -8,7 +8,7 @@ import type { Actor } from "@/domain/actor";
 import { type ApprovalContext, type ApprovalRequester, ManagerApprovalRule, reassignApprover } from "@/domain/approval-rule";
 import type { ServiceContext } from "@/server/context";
 import { findDepartmentManagerIds } from "@/server/repositories/departments";
-import { type LeaveRequestRow, reassignIfCurrent } from "@/server/repositories/leave-requests";
+import { type LeaveRequestRow, reassignIfCurrent } from "@/modules/leave/read-model";
 import { listAllLeaveTypes } from "@/server/repositories/leave-types";
 import { findMembers, listActiveAdmins } from "@/server/repositories/users";
 import { approveLinkFor } from "./approve-link";

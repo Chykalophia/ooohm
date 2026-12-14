@@ -1,8 +1,8 @@
 import "server-only";
 import type { Executor } from "@/db/types";
 import { entriesCostingDaysIn } from "@/domain/calendar";
-import { coverageBreach, describeCoverageBreach } from "@/domain/coverage";
-import { describeOverlap, overlapsFor } from "@/domain/overlap";
+import { coverageBreach, describeCoverageBreach } from "@/modules/leave/domain";
+import { describeOverlap, overlapsFor } from "@/modules/leave/domain";
 import { formatShortDay } from "@/lib/format";
 import { teamLabel } from "@/domain/person";
 import { canSeeOnCalendar } from "@/domain/calendar-visibility";

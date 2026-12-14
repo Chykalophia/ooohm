@@ -8,7 +8,7 @@ import { createLevel, deleteLevel, listLevelsForAdmin, renameLevel } from "@/mod
 import { deactivatePerson, updatePerson } from "@/server/services/admin-people";
 import { deletePerson } from "@/server/services/admin-people-deletion";
 import { getBalanceSummary } from "@/server/services/balances";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
+import { submitLeaveRequest } from "@/modules/leave";
 import { runYearRollover } from "@/server/services/rollover";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, allowancesOf, companyAudit, companyEvents, seedCompany, setAllowance } from "./fixtures";

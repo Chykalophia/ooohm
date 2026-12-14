@@ -8,7 +8,7 @@ import { peopleImportSampleCsv } from "@/domain/people-import";
 import { INVITE_SUBJECT } from "@/server/notifications/templates/invite";
 import { invitePerson } from "@/server/services/admin-people";
 import { importPeople, PEOPLE_IMPORT_HOURLY_LIMIT, previewPeopleImport } from "@/server/services/admin-people-import";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
+import { submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";

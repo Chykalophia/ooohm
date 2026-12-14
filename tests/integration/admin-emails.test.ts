@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { getEmailForAdmin, listEmailsForAdmin, previewEmail, resetEmailCopy, saveEmailCopy } from "@/server/services/admin-emails";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
+import { submitLeaveRequest } from "@/modules/leave";
 import { invitePerson } from "@/server/services/admin-people";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";

@@ -6,8 +6,8 @@ import { createDepartment, listDepartmentsForAdmin, setDepartmentManager } from 
 import { deactivatePerson, updatePerson } from "@/server/services/admin-people";
 import { deletePerson } from "@/server/services/admin-people-deletion";
 import { decideLeaveRequest } from "@/server/services/approvals";
-import { addLeaveFor } from "@/server/services/leave-on-behalf";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
+import { addLeaveFor } from "@/modules/leave";
+import { submitLeaveRequest } from "@/modules/leave";
 import { getTeamMember } from "@/server/services/team-member";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, decidable, seedCompany } from "./fixtures";

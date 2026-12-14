@@ -4,7 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { decideLeaveRequest } from "@/server/services/approvals";
 import { getBalanceSummary, previewLeaveRequest } from "@/server/services/balances";
-import { cancelLeaveRequest, submitLeaveRequest } from "@/server/services/leave-requests";
+import { cancelLeaveRequest, submitLeaveRequest } from "@/modules/leave";
 import { runYearRollover } from "@/server/services/rollover";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, allowancesOf, seedCompany, setAllowance } from "./fixtures";

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { parseLeaveRequestId } from "@/shared/kernel/ids";
 import { formatDays, formatInstantDateTime, formatLeaveDates } from "@/lib/format";
-import { getMyRequest } from "@/server/services/leave-requests";
+import { getMyRequest } from "@/modules/leave";
 import { AppPage } from "@/components/layout/app-page";
 import { NoCompany } from "@/components/layout/no-company";
 import { StatusBadge } from "@/components/leave/status-badge";

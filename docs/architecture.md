@@ -391,7 +391,7 @@ address, and never fail the user's action.
 
 ### Submitting
 
-`submitLeaveRequest` (`src/server/services/leave-requests.ts`):
+`submitLeaveRequest` (`src/modules/leave/application/leave-requests.ts`):
 
 1. Validates the range (`assertValidRange`): real dates, end on or after start, at most 366 calendar days,
    half days (`am`/`pm`) on a single date only. Normalizes the note (trimmed, max 500 characters).

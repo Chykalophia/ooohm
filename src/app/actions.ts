@@ -2,8 +2,8 @@
 
 import { z } from "zod";
 import { formatAddedFor, formatSubmitted } from "@/lib/format";
-import { addLeaveFor, removeLeaveFor } from "@/server/services/leave-on-behalf";
-import { cancelLeaveRequest, submitLeaveRequest } from "@/server/services/leave-requests";
+import { addLeaveFor, removeLeaveFor } from "@/modules/leave";
+import { cancelLeaveRequest, submitLeaveRequest } from "@/modules/leave";
 import type { FormState } from "@/components/forms/form-state";
 import { leaveRequestSchema, readDraftFields } from "./_lib/leave-input";
 import { formFields } from "./_lib/form-fields";

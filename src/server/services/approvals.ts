@@ -6,9 +6,9 @@ import { isCalendarDate } from "@/domain/calendar-date";
 import { DomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
 import { canDecide, decidesByAssignment } from "@/domain/leave-permissions";
-import { normalizeNote } from "@/domain/leave-request";
+import { normalizeNote } from "@/modules/leave/domain";
 import { isCursorInstant, type PageCursor, readPage } from "@/domain/paging";
-import { assertTransition } from "@/domain/request-status";
+import { assertTransition } from "@/modules/leave/domain";
 import type { ServiceContext } from "@/server/context";
 import {
   countInbox,
@@ -18,7 +18,7 @@ import {
   listInbox,
   listRecentDecisions,
   updateStatusIfCurrent,
-} from "@/server/repositories/leave-requests";
+} from "@/modules/leave/read-model";
 import { findCompanySettings } from "@/server/repositories/calendar";
 import { findLeaveType } from "@/server/repositories/leave-types";
 import { findMember } from "@/server/repositories/users";

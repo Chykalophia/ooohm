@@ -14,7 +14,7 @@ import { type CalendarDate, isCalendarDate } from "@/domain/calendar-date";
 import { DomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
 import { type ApiClient, assertScope, buildEnvelope, type EventEnvelope } from "@/domain/integrations";
-import type { LeaveStatus } from "@/domain/leave-request";
+import type { LeaveStatus } from "@/modules/leave/domain";
 import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import { listBalanceSubjects, listLeaveRequestsPage, listUsersPage } from "@/server/repositories/api-reads";

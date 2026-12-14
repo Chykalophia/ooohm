@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { decideLeaveRequest } from "@/server/services/approvals";
-import { cancelLeaveRequest, getDashboard, SUBMIT_LIMIT, submitLeaveRequest } from "@/server/services/leave-requests";
+import { cancelLeaveRequest, getDashboard, SUBMIT_LIMIT, submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";
 import { auditFor, eventsFor, requestsOf, seedCompany, subjectOf } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";

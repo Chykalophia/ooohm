@@ -35,19 +35,19 @@ import type { Actor } from "@/domain/actor";
 import { type AllowancePolicy, addDays, resolveAllowancePolicy } from "@/domain/allowance-policy";
 import { CHANGE_PROCESSES, through } from "@/domain/change-source";
 import { DomainError } from "@/domain/errors";
-import { applyCalendarChange, sameSplit, type YearDays } from "@/domain/leave-days";
+import { applyCalendarChange, sameSplit, type YearDays } from "@/modules/leave/domain";
 import { personLabel } from "@/domain/person";
 import { yearInTimeZone } from "@/lib/dates";
 import { formatDays, type RecountCause } from "@/lib/format";
 import type { ServiceContext } from "@/server/context";
 import { listAllowances, listRequestDays, replaceRequestDays, sumBookedDays } from "@/server/repositories/balances";
 import { findCompanySettings, listHolidayDates } from "@/server/repositories/calendar";
-import { type LeaveRequestRow, lockActiveRequestsOnDates, updateRequestDays } from "@/server/repositories/leave-requests";
+import { type LeaveRequestRow, lockActiveRequestsOnDates, updateRequestDays } from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
 import { listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
 import { findContacts } from "@/server/repositories/users";
-import { allowanceYearsFor, balanceInputs, loadAllowanceDefaults } from "./balances";
-import { recordRecount, summarize } from "./leave-changes";
-import type { Notification } from "./notify";
+import { allowanceYearsFor, balanceInputs, loadAllowanceDefaults } from "@/server/services/balances";
+import { recordRecount, summarize } from "@/server/services/leave-changes";
+import type { Notification } from "@/server/services/notify";
 
 /** A company holiday as a recount describes it. */
 export interface HolidayFact {

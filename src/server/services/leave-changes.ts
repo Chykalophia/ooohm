@@ -13,7 +13,7 @@ import {
 import { personLabel } from "@/domain/person";
 import type { LeaveSummary } from "@/server/notifications/templates/leave";
 import { recordChange } from "@/server/repositories/change-log";
-import type { LeaveRequestRow } from "@/server/repositories/leave-requests";
+import type { LeaveRequestRow } from "@/modules/leave/read-model";
 import { findContacts } from "@/server/repositories/users";
 
 /** The audited view of a request: every field a transition can change or depends on. */

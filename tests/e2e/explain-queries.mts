@@ -28,7 +28,7 @@ import { listBalancesForApi, listEventsForApi, listLeaveRequestsForApi, listUser
 import { getApprovalNav, getApprovalTriage } from "../../src/server/services/approvals";
 import { getAuditLog } from "../../src/server/services/audit-log";
 import { getMonthCalendar, getTeamCalendar } from "../../src/server/services/calendar";
-import { getDashboard } from "../../src/server/services/leave-requests";
+import { getDashboard } from "../../src/modules/leave";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");

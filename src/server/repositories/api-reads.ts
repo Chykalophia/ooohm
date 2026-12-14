@@ -4,7 +4,7 @@ import { departments, leaveRequests, user } from "@/db/schema";
 import type { Executor } from "@/db/types";
 import type { Role } from "@/domain/actor";
 import type { CalendarDate } from "@/domain/calendar-date";
-import { earliestOverlappingStart, type LeaveStatus } from "@/domain/leave-request";
+import { earliestOverlappingStart, type LeaveStatus } from "@/modules/leave/domain";
 
 /**
  * Read queries of the REST API (`/api/v1`). Each page is one query, keyset-paged on an

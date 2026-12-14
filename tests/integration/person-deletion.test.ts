@@ -32,7 +32,7 @@ import { decideLeaveRequest } from "@/server/services/approvals";
 import { getAuditLog } from "@/server/services/audit-log";
 import { issueCalendarFeed } from "@/server/services/calendar-feeds";
 import { getTeamCalendar } from "@/server/services/calendar";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
+import { submitLeaveRequest } from "@/modules/leave";
 import { dispatchOutboxBatch } from "@/server/services/outbox-dispatch";
 import { DAILY_JOBS, runDueJobs } from "@/server/services/scheduled-jobs";
 import { deliverDueWebhooks } from "@/server/services/webhook-delivery";

@@ -3,10 +3,10 @@ import { and, asc, count, eq, getTableColumns, gt, gte, inArray, isNull, lte, ne
 import { alias } from "drizzle-orm/pg-core";
 import { auditLog, departments, leaveRequests, leaveTypes, user } from "@/db/schema";
 import type { Executor, Transaction } from "@/db/types";
-import type { LeaveStatus } from "@/domain/leave-request";
+import type { LeaveStatus } from "@/modules/leave/domain";
 import type { PageRequest } from "@/domain/paging";
-import { activeInRange } from "./calendar";
-import { cursorInstant, keysetPage } from "./keyset";
+import { activeInRange } from "@/server/repositories/calendar";
+import { cursorInstant, keysetPage } from "@/server/repositories/keyset";
 
 export type LeaveRequestRow = typeof leaveRequests.$inferSelect;
 export type NewLeaveRequest = typeof leaveRequests.$inferInsert;

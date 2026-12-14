@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { z } from "zod";
 import { ALLOWANCE_YEAR_MAX, ALLOWANCE_YEAR_MIN, MAX_ALLOWANCE_DAYS } from "@/domain/leave-type-settings";
-import { NOTE_MAX_LENGTH } from "@/domain/leave-request";
+import { NOTE_MAX_LENGTH } from "@/modules/leave/domain";
 import { formatDays } from "@/lib/format";
 import { getPersonDetail } from "@/server/services/admin-people";
 import { ActionForm } from "@/components/forms/action-form";

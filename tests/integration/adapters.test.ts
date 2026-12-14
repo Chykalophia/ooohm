@@ -9,7 +9,7 @@ import { adapterRegistry } from "@/server/integrations/registry";
 import { deliverDueAdapterEvents } from "@/server/services/adapter-delivery";
 import { applyInboundSync } from "@/server/services/inbound-sync";
 import { listAdapters, syncAdapterNow } from "@/server/services/integrations";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
+import { submitLeaveRequest } from "@/modules/leave";
 import { dispatchOutboxBatch } from "@/server/services/outbox-dispatch";
 import { createWebhookEndpoint } from "@/server/services/webhooks";
 import { rejectsWith } from "./assertions";

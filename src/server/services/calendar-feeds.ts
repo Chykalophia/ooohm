@@ -28,7 +28,7 @@ import {
   touchFeed,
 } from "@/server/repositories/calendar-feeds";
 import { recordChange } from "@/server/repositories/change-log";
-import { hasApprovedRequest } from "@/server/repositories/leave-requests";
+import { hasApprovedRequest } from "@/modules/leave/read-model";
 import { lockMember } from "@/server/repositories/users";
 import { toTeamEntry } from "./calendar";
 import { inTransaction } from "./notify";

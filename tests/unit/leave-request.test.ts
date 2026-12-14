@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isDomainError } from "@/domain/errors";
-import { type LeaveRange, normalizeNote, NOTE_MAX_LENGTH, rangesOverlap } from "@/domain/leave-request";
+import { type LeaveRange, normalizeNote, NOTE_MAX_LENGTH, rangesOverlap } from "@/modules/leave/domain";
 
 const r = (startDate: string, endDate: string, dayPortion: LeaveRange["dayPortion"] = "full"): LeaveRange => ({
   startDate,

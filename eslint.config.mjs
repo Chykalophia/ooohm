@@ -145,7 +145,7 @@ const layers = [
     files: ["src/domain/**/*.ts"],
     paths: next,
     patterns: [
-      { group: ["@/app/**", "@/components/**", "@/db/**", "@/lib/**", "@/modules/**", "@/server/**", "@/shared/lib/**", "@/shared/ui/**"], message: "The domain imports only from src/domain and src/shared/kernel." },
+      { group: ["@/app/**", "@/components/**", "@/db/**", "@/lib/**", "@/modules/*/read-model", "@/modules/*/application/**", "@/modules/*/ui/**", "@/modules/*/infrastructure/**", "@/server/**", "@/shared/lib/**", "@/shared/ui/**"], message: "The domain imports only from src/domain and src/shared/kernel (and a module's pure `domain` entry)." },
       { group: ["../*"], message: "The domain imports only from src/domain." },
       { group: ["next/*", "react", "react-dom", "server-only", "better-auth", "better-auth/*", "nodemailer", "node:*"], message: "The domain is pure: no framework or I/O." },
       drizzle,

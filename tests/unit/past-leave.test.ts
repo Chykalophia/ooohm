@@ -4,7 +4,7 @@ import { byUser } from "@/domain/change-source";
 import type { Actor } from "@/domain/actor";
 import { isDomainError } from "@/domain/errors";
 import { canCorrectLeaveFor } from "@/domain/leave-permissions";
-import { assertCancellableOn, assertRemovableOn, canCancelOn, canRemoveOn, isLeaveOver } from "@/domain/request-status";
+import { assertCancellableOn, assertRemovableOn, canCancelOn, canRemoveOn, isLeaveOver } from "@/modules/leave/domain";
 
 const approved = (endDate: string) => ({ status: "approved" as const, endDate });
 const TODAY = "2026-11-06";

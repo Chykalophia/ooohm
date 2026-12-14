@@ -7,7 +7,7 @@ import { log } from "@/lib/log";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { serviceContext } from "@/server/runtime";
 import { previewLeaveRequest } from "@/server/services/balances";
-import { previewLeaveFor } from "@/server/services/leave-on-behalf";
+import { previewLeaveFor } from "@/modules/leave";
 import { draftCoverage } from "@/server/services/also-off";
 import { type LeavePreviewResponse, leaveDraftSchema, readDraftFields } from "@/app/_lib/leave-input";
 import { addForMessages } from "@/app/_lib/leave-for-messages";

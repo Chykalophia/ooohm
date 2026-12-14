@@ -7,7 +7,7 @@ import "server-only";
 import type { Actor } from "@/domain/actor";
 import { assertCanAdminister } from "@/domain/admin-permissions";
 import { DomainError } from "@/domain/errors";
-import { MAX_OFF_LIMIT } from "@/domain/coverage";
+import { MAX_OFF_LIMIT } from "@/modules/leave/domain";
 import { ADMIN_EVENT_TYPES, type DepartmentEventPayload, type Unattributed } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
 import { normalizeDepartmentName } from "@/domain/people";
@@ -26,7 +26,7 @@ import {
 } from "@/server/repositories/departments";
 import { lockCompany } from "@/server/repositories/companies";
 import { isUniqueViolation } from "@/server/repositories/errors";
-import { listPendingRequestsInDepartment } from "@/server/repositories/leave-requests";
+import { listPendingRequestsInDepartment } from "@/modules/leave/read-model";
 import { countDepartmentMembers, findMember, listPeopleNames } from "@/server/repositories/users";
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
 import { removeRulesOf } from "./allowance-rule-removal";

@@ -6,10 +6,10 @@ import { fromEpochDay, isCalendarDate, toEpochDay } from "@/domain/calendar-date
 import { DomainError, isDomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
 import { isCursorInstant, type PageCursor, readPage } from "@/domain/paging";
-import { nextWorkingDay, WORKING_DAY_LOOKAHEAD } from "@/domain/leave-days";
+import { nextWorkingDay, WORKING_DAY_LOOKAHEAD } from "@/modules/leave/domain";
 import { canCancel } from "@/domain/leave-permissions";
-import { assertValidRange, normalizeNote } from "@/domain/leave-request";
-import { assertCancellableOn, assertTransition, canCancelOn } from "@/domain/request-status";
+import { assertValidRange, normalizeNote } from "@/modules/leave/domain";
+import { assertCancellableOn, assertTransition, canCancelOn } from "@/modules/leave/domain";
 import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
@@ -25,17 +25,17 @@ import {
   listRequestsForUser,
   medianDecisionHours,
   updateStatusIfCurrent,
-} from "@/server/repositories/leave-requests";
+} from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
 import { findLeaveType, listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
 import { findDepartment } from "@/server/repositories/departments";
 import { findPerson, lockMember } from "@/server/repositories/users";
-import { loadApprovalContext } from "./approval-routing";
-import { currentApprover } from "./approvals";
-import { approveLinkFor } from "./approve-link";
-import { assessLeaveRequest, draftRange, type LeaveDraft, summarizeBalances } from "./balances";
-import { alsoOffFor, alsoOffText } from "./also-off";
-import { activeContacts, recordLeaveChange, summarize } from "./leave-changes";
-import { commitThenNotify, type Notification } from "./notify";
+import { loadApprovalContext } from "@/server/services/approval-routing";
+import { currentApprover } from "@/server/services/approvals";
+import { approveLinkFor } from "@/server/services/approve-link";
+import { assessLeaveRequest, draftRange, type LeaveDraft, summarizeBalances } from "@/server/services/balances";
+import { alsoOffFor, alsoOffText } from "@/server/services/also-off";
+import { activeContacts, recordLeaveChange, summarize } from "@/server/services/leave-changes";
+import { commitThenNotify, type Notification } from "@/server/services/notify";
 
 /** What a person fills in to ask for time off. */
 export interface SubmitLeaveInput extends LeaveDraft {

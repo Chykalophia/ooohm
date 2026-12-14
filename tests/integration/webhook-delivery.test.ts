@@ -8,7 +8,7 @@ import { RETRY_DELAYS_MS } from "@/domain/integrations";
 import { verifyWebhookSignature } from "@/lib/integration-crypto";
 import { TransportError, type WebhookFetch } from "@/lib/safe-fetch";
 import { claimDueDeliveries, recordDeliveryOutcome } from "@/server/repositories/webhooks";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
+import { submitLeaveRequest } from "@/modules/leave";
 import { dispatchOutboxBatch } from "@/server/services/outbox-dispatch";
 import { DELIVERY_LEASE_MS, deliverDueWebhooks } from "@/server/services/webhook-delivery";
 import {

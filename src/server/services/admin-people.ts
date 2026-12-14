@@ -45,7 +45,7 @@ import {
   listPendingAssignedTo,
   listPendingRequestsOf,
   listPendingSelfRouted,
-} from "@/server/repositories/leave-requests";
+} from "@/modules/leave/read-model";
 import { listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
 import {
   deleteSessionsOf,

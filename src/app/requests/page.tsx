@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { listMyRequests } from "@/server/services/leave-requests";
+import { listMyRequests } from "@/modules/leave";
 import { AppPage } from "@/components/layout/app-page";
 import { NoCompany } from "@/components/layout/no-company";
 import { Pager } from "@/components/navigation/pager";

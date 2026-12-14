@@ -35,7 +35,7 @@ import {
   renameHolidays as renameHolidayRows,
 } from "@/server/repositories/holidays";
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
-import { type HolidayFact, type RecountOutcome, recountLeave } from "./leave-recount";
+import { type HolidayFact, type RecountOutcome, recountLeave } from "@/modules/leave";
 import { commitThenNotify, inTransaction } from "./notify";
 
 function payload(row: HolidayRow): Unattributed<HolidayEventPayload> {

@@ -8,7 +8,7 @@ import { updateCompanySettings } from "@/server/services/admin-company";
 import { addHoliday, addUsFederalHolidays, deleteHoliday } from "@/server/services/admin-holidays";
 import { decideLeaveRequest } from "@/server/services/approvals";
 import { getBalanceSummary } from "@/server/services/balances";
-import { cancelLeaveRequest, submitLeaveRequest } from "@/server/services/leave-requests";
+import { cancelLeaveRequest, submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, auditFor, decidable, eventsFor, requestDaysOf, requestsOf, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, needsServer, skip, type TestDatabase } from "./harness";

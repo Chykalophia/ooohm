@@ -26,7 +26,7 @@ import {
 } from "@/server/services/admin-leave-types";
 import { getPersonDetail, getPersonFormOptions, listPeople } from "@/server/services/admin-people";
 import { getBalanceSummary } from "@/server/services/balances";
-import { getDashboard, submitLeaveRequest } from "@/server/services/leave-requests";
+import { getDashboard, submitLeaveRequest } from "@/modules/leave";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, requestDaysOf, seedCompany } from "./fixtures";

@@ -23,7 +23,7 @@ import type { ServiceContext } from "../../src/server/context";
 import { createAdapterRegistry } from "../../src/server/integrations/adapter";
 import { createUuidIdGenerator } from "../../src/shared/kernel/id-generator";
 import { createApiKey } from "../../src/server/services/api-keys";
-import { submitLeaveRequest } from "../../src/server/services/leave-requests";
+import { submitLeaveRequest } from "../../src/modules/leave";
 import { createWebhookEndpoint } from "../../src/server/services/webhooks";
 
 const [command, ...args] = process.argv.slice(2);

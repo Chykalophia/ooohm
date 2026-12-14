@@ -1,5 +1,5 @@
-import { type CalendarDate, fromEpochDay, isCalendarDate, spanInDays, toEpochDay } from "./calendar-date";
-import { DomainError } from "./errors";
+import { type CalendarDate, fromEpochDay, isCalendarDate, spanInDays, toEpochDay } from "@/domain/calendar-date";
+import { DomainError } from "@/domain/errors";
 
 export const DAY_PORTIONS = ["full", "am", "pm"] as const;
 /** Which part of a day a request covers. `am`/`pm` are half days and single-day only. */

@@ -5,7 +5,7 @@ import { isDomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
 import { verifyApproveToken } from "@/lib/email-link-token";
 import type { ServiceContext } from "@/server/context";
-import { findRequestForReview } from "@/server/repositories/leave-requests";
+import { findRequestForReview } from "@/modules/leave/read-model";
 import { findActorById } from "@/server/repositories/users";
 import { decideLeaveRequest } from "./approvals";
 export { approveLinkFor } from "./approve-link";

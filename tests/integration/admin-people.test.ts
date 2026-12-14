@@ -20,7 +20,7 @@ import {
 import { createApiKey, revokeApiKey } from "@/server/services/api-keys";
 import { decideLeaveRequest } from "@/server/services/approvals";
 import { issueCalendarFeed } from "@/server/services/calendar-feeds";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
+import { submitLeaveRequest } from "@/modules/leave";
 import { createWebhookEndpoint, deleteWebhookEndpoint } from "@/server/services/webhooks";
 import { rejectsWith } from "./assertions";
 import { captureStderr, companyAudit, companyEvents, decidable, type PersonSpec, seedCompany, setAllowance, subjectOf } from "./fixtures";

@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { decideLeaveRequest } from "@/server/services/approvals";
 import { approveFromEmail, approveLinkFor, readEmailApproval } from "@/server/services/email-approval";
-import { getDashboard, submitLeaveRequest } from "@/server/services/leave-requests";
+import { getDashboard, submitLeaveRequest } from "@/modules/leave";
 import { auditFor, eventsFor, seedCompany, REVIEW_SUBJECT } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 

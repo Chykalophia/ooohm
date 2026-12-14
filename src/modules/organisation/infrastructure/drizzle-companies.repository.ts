@@ -113,7 +113,7 @@ export async function updateCompany(
   },
 ): Promise<CompanyRow> {
   const [row] = await tx.update(companies).set(set).where(eq(companies.id, companyId)).returning(companyFields);
-  return row;
+  return row!;
 }
 
 /** A stored logo's bytes and type, found by the SHA-256 that names it. */

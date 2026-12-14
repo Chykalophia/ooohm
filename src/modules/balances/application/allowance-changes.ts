@@ -39,7 +39,7 @@ export async function recordAllowanceChange(
     before: AllowanceRow | null;
     after: AllowanceRow;
     source: ChangeSource;
-    note?: string;
+    note?: string | undefined;
   },
 ): Promise<void> {
   const { after } = change;

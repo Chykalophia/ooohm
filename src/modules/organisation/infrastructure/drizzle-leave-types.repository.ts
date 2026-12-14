@@ -132,7 +132,7 @@ export async function insertLeaveType(
   values: LeaveTypeValues & { companyId: string; sortOrder: number },
 ): Promise<LeaveTypeRow> {
   const [row] = await tx.insert(leaveTypes).values(values).returning(adminFields);
-  return row;
+  return row!;
 }
 
 export async function updateLeaveType(
@@ -146,5 +146,5 @@ export async function updateLeaveType(
     .set(set)
     .where(and(eq(leaveTypes.id, id), eq(leaveTypes.companyId, companyId)))
     .returning(adminFields);
-  return row;
+  return row!;
 }

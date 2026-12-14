@@ -113,8 +113,8 @@ export async function recountLeave(
   if (touched.length === 0) return { outcome: NOTHING_RECOUNTED, notify: [] };
 
   const window = {
-    from: touched.reduce((min, r) => (r.startDate < min ? r.startDate : min), touched[0].startDate),
-    to: touched.reduce((max, r) => (r.endDate > max ? r.endDate : max), touched[0].endDate),
+    from: touched.reduce((min, r) => (r.startDate < min ? r.startDate : min), touched[0]!.startDate),
+    to: touched.reduce((max, r) => (r.endDate > max ? r.endDate : max), touched[0]!.endDate),
   };
   const [holidays, stored, types] = await Promise.all([
     listHolidayDates(tx, actor.companyId, window.from, window.to),

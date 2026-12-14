@@ -39,7 +39,7 @@ on Vercel, or on one machine (docs/hosting.md): never assume a host.
 
 ```bash
 pnpm dev            # local dev (needs Postgres + .env)
-pnpm typecheck      # tsc --noEmit
+pnpm typecheck      # tsc --noEmit, then src again with noUncheckedIndexedAccess and exactOptionalPropertyTypes (tsconfig.src.json)
 pnpm lint           # size limits are errors; `eslint-suppressions.json` records today's offenders (shrinks only: `pnpm exec eslint . --prune-suppressions`)
 pnpm db:generate    # after editing src/db/schema.ts — commit the generated SQL in drizzle/
 pnpm db:migrate

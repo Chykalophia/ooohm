@@ -51,7 +51,7 @@ export async function insertApiKey(
   values: { companyId: string; name: string; prefix: string; keyHash: string; scopes: string[]; createdBy: string },
 ): Promise<ApiKeyRow> {
   const [row] = await tx.insert(apiKeys).values(values).returning(fields);
-  return row;
+  return row!;
 }
 
 /** A key of the company, locked until commit. */
@@ -66,7 +66,7 @@ export async function lockApiKey(tx: Transaction, companyId: string, id: string)
 
 export async function revokeApiKey(tx: Transaction, id: string, at: Date): Promise<ApiKeyRow> {
   const [row] = await tx.update(apiKeys).set({ revokedAt: at }).where(eq(apiKeys.id, id)).returning(fields);
-  return row;
+  return row!;
 }
 
 /**

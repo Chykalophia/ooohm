@@ -97,7 +97,7 @@ export async function findDepartmentByName(ex: Executor, companyId: string, name
 
 export async function insertDepartment(tx: Transaction, values: { companyId: string; name: string }): Promise<DepartmentRow> {
   const [row] = await tx.insert(departments).values(values).returning(fields);
-  return row;
+  return row!;
 }
 
 export async function renameDepartment(tx: Transaction, companyId: string, id: string, name: string): Promise<DepartmentRow> {
@@ -106,7 +106,7 @@ export async function renameDepartment(tx: Transaction, companyId: string, id: s
     .set({ name })
     .where(and(eq(departments.id, id), eq(departments.companyId, companyId)))
     .returning(fields);
-  return row;
+  return row!;
 }
 
 export async function setDepartmentManagerRow(tx: Transaction, companyId: string, id: string, managerId: string | null): Promise<DepartmentRow> {
@@ -115,7 +115,7 @@ export async function setDepartmentManagerRow(tx: Transaction, companyId: string
     .set({ managerId })
     .where(and(eq(departments.id, id), eq(departments.companyId, companyId)))
     .returning(fields);
-  return row;
+  return row!;
 }
 
 /** Sets (or, with `null`, clears) the department's coverage limit. */
@@ -125,7 +125,7 @@ export async function setDepartmentMaxOffRow(tx: Transaction, companyId: string,
     .set({ maxOff })
     .where(and(eq(departments.id, id), eq(departments.companyId, companyId)))
     .returning(fields);
-  return row;
+  return row!;
 }
 
 /** Each of `departmentIds` (of the company) that has a coverage limit, mapped to it. */

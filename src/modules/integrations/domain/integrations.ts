@@ -175,7 +175,7 @@ export function retryDelayMs(attemptsMade: number, random: number): number | nul
   if (attemptsMade >= MAX_DELIVERY_ATTEMPTS) return null;
   const base = RETRY_DELAYS_MS[attemptsMade - 1];
   const r = Math.min(Math.max(random, 0), 1);
-  return Math.round(base * (1 - RETRY_JITTER + 2 * RETRY_JITTER * r));
+  return Math.round(base! * (1 - RETRY_JITTER + 2 * RETRY_JITTER * r));
 }
 
 /**

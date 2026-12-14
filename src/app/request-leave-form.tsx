@@ -168,7 +168,7 @@ function Fields({
   leaveTypes: LeaveTypeOption[];
   defaultDate: string;
   justSubmitted: boolean;
-  forUserId?: string;
+  forUserId?: string | undefined;
 }) {
   const {
     leaveTypeId,

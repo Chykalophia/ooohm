@@ -42,7 +42,7 @@ export async function upsertEmailTemplate(
     .values({ companyId, type, ...copy })
     .onConflictDoUpdate({ target: [emailTemplates.companyId, emailTemplates.type], set: { ...copy, updatedAt: new Date() } })
     .returning(fields);
-  return row;
+  return row!;
 }
 
 /** Removes the company's words for `type`, so the email goes back to its defaults. */

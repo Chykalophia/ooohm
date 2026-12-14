@@ -110,14 +110,14 @@ export async function countDeletionFacts(ex: Executor, companyId: string, userId
     })
     .from(sql`(select 1) as one`);
   return {
-    leaveRequests: Number(row.leaveRequests),
-    pendingRequests: Number(row.pendingRequests),
-    balanceYears: Number(row.balanceYears),
-    allowanceRows: Number(row.allowanceRows),
-    auditEntries: Number(row.auditEntries),
-    sessions: Number(row.sessions),
-    accounts: Number(row.accounts),
-    calendarFeeds: Number(row.calendarFeeds),
+    leaveRequests: Number(row!.leaveRequests),
+    pendingRequests: Number(row!.pendingRequests),
+    balanceYears: Number(row!.balanceYears),
+    allowanceRows: Number(row!.allowanceRows),
+    auditEntries: Number(row!.auditEntries),
+    sessions: Number(row!.sessions),
+    accounts: Number(row!.accounts),
+    calendarFeeds: Number(row!.calendarFeeds),
   };
 }
 

@@ -63,7 +63,7 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
             const when = single ? formatLongDate(g.startDate) : `${formatLeaveDates(g.startDate, g.endDate)} · ${formatCount(g.days.length, "day", "days")}`;
             const onDates = single ? "on that date" : "on those dates";
             return (
-              <Item key={g.days[0].id} className="space-y-3">
+              <Item key={g.days[0]!.id} className="space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="font-medium break-words">{g.name}</p>
                   <p className="text-sm text-muted">{when}</p>

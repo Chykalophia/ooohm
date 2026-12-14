@@ -17,7 +17,7 @@ const monthDayFormat = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month
 const yearFormat = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", year: "numeric" });
 
 function toUtc(date: string): Date {
-  const [y, m, d] = date.split("-").map(Number);
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
   return new Date(Date.UTC(y, m - 1, d));
 }
 
@@ -264,10 +264,10 @@ export function formatRecountCause(cause: RecountCause): string {
   if (cause.kind === "working_days") return "The company's working days changed";
   const { added, removed } = cause;
   if (added.length === 1 && removed.length === 0) {
-    return `${formatLeaveDates(added[0].date, added[0].date)} is now a company holiday (${added[0].name})`;
+    return `${formatLeaveDates(added[0]!.date, added[0]!.date)} is now a company holiday (${added[0]!.name})`;
   }
   if (removed.length === 1 && added.length === 0) {
-    return `${formatLeaveDates(removed[0].date, removed[0].date)} is no longer a company holiday`;
+    return `${formatLeaveDates(removed[0]!.date, removed[0]!.date)} is no longer a company holiday`;
   }
   if (removed.length === 0) return `${added.map((h) => h.name).join(", ")} are now company holidays`;
   return "The company holidays during your time off changed";
@@ -281,7 +281,7 @@ export function formatRecountCause(cause: RecountCause): string {
 export function formatNoWorkingDays(holidays: readonly { date: string; name: string }[]): string {
   if (holidays.length === 0) return "Those dates are all weekends or days off, so there's nothing to request.";
   if (holidays.length === 1) {
-    const [h] = holidays;
+    const h = holidays[0]!;
     return `${formatLeaveDates(h.date, h.date)} is ${h.name}, a company holiday, so there's nothing to request.`;
   }
   return `Those dates are days off or company holidays (${holidays.map((h) => h.name).join(", ")}), so there's nothing to request.`;

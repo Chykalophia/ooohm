@@ -124,5 +124,5 @@ export async function insertFeed(
   values: { companyId: string; userId: string; kind: FeedKind; tokenHash: string; tokenHint: string; createdAt: Date },
 ): Promise<CalendarFeedRow> {
   const [row] = await tx.insert(calendarFeedTokens).values(values).returning();
-  return row;
+  return row!;
 }

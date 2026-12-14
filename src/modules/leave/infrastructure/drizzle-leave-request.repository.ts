@@ -13,7 +13,7 @@ export type NewLeaveRequest = typeof leaveRequests.$inferInsert;
 
 export async function insertLeaveRequest(ex: Executor, values: NewLeaveRequest): Promise<LeaveRequestRow> {
   const [row] = await ex.insert(leaveRequests).values(values).returning();
-  return row;
+  return row!;
 }
 
 /** A request of the company; one of another company reads as missing (`undefined`). */
@@ -81,7 +81,7 @@ export async function listActiveRequestsInRange(ex: Executor, userId: string, fr
  */
 export async function updateStatusIfCurrent(
   ex: Executor,
-  where: { companyId: string; id: string; from: LeaveStatus; approverId?: string },
+  where: { companyId: string; id: string; from: LeaveStatus; approverId?: string | undefined },
   set: { status: LeaveStatus; decidedAt?: Date; decisionNote?: string | null },
 ): Promise<LeaveRequestRow | undefined> {
   const [row] = await ex
@@ -342,7 +342,7 @@ export async function lockActiveRequestsOnDates(
     if (dates.length === 0) return [];
     const sorted = [...dates].sort();
     where = and(
-      activeInRange(companyId, sorted[0], sorted[sorted.length - 1]),
+      activeInRange(companyId, sorted[0]!, sorted[sorted.length - 1]!),
       or(...sorted.map((d) => and(lte(leaveRequests.startDate, d), gte(leaveRequests.endDate, d)))),
     );
   }

@@ -39,7 +39,7 @@ function guardedLookup(policy: TargetPolicy): LookupFunction {
         return callback(new TransportError("blocked_address"), "", 0);
       }
       if (options.all) return (callback as unknown as (e: null, a: LookupAddress[]) => void)(null, addresses);
-      callback(null, addresses[0].address, addresses[0].family);
+      callback(null, addresses[0]!.address, addresses[0]!.family);
     });
   };
 }

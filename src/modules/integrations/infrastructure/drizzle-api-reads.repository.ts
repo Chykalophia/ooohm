@@ -29,7 +29,7 @@ export type ApiUserRow = {
  * A page of the company's people by id, after `afterId`. Served by `user_company_id_idx`.
  * Deleted people are not listed: integrations learn of them from `user.deleted`.
  */
-export async function listUsersPage(ex: Executor, input: { companyId: string; afterId?: string; limit: number }): Promise<ApiUserRow[]> {
+export async function listUsersPage(ex: Executor, input: { companyId: string; afterId?: string | undefined; limit: number }): Promise<ApiUserRow[]> {
   return ex
     .select({
       id: user.id,
@@ -68,12 +68,12 @@ export type ApiLeaveRequestRow = {
 export interface LeaveRequestPageQuery {
   companyId: string;
   /** Requests that end on or after this date. */
-  from?: CalendarDate;
+  from?: CalendarDate | undefined;
   /** Requests that start on or before this date. */
-  to?: CalendarDate;
-  userId?: string;
-  status?: LeaveStatus;
-  after?: { startDate: CalendarDate; id: string };
+  to?: CalendarDate | undefined;
+  userId?: string | undefined;
+  status?: LeaveStatus | undefined;
+  after?: { startDate: CalendarDate; id: string } | undefined;
   limit: number;
 }
 

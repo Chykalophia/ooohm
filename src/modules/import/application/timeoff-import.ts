@@ -265,7 +265,7 @@ async function runImport(ctx: ServiceContext, tx: Transaction, input: TimeOffImp
       const known = existing.map((c) => `${c.id} (${c.name})`).join(", ");
       refuse(
         `This deployment already has a company: ${known}. OOOhm runs one company per deployment, so --create-company only works on an empty database. ` +
-          `Import into the existing company with --company ${existing[0].id} instead.`,
+          `Import into the existing company with --company ${existing[0]!.id} instead.`,
       );
     }
     company = await insertCompany(tx, { name, timezone: timeOffTimeZone(timeoffCompany) ?? "UTC", workingDays: [1, 2, 3, 4, 5] });

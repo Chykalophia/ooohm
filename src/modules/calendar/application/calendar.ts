@@ -151,9 +151,9 @@ export async function getYearCalendar(ctx: ServiceContext, actor: Actor, year?: 
 /** Which slice of the team the "who's out" view shows. */
 export interface TeamCalendarQuery {
   /** `YYYY-MM`; anything else means the current month. */
-  month?: string;
+  month?: string | undefined;
   /** A department of the actor's company; anything else means everyone. */
-  departmentId?: string;
+  departmentId?: string | undefined;
 }
 
 /**

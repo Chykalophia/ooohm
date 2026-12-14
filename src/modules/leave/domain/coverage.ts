@@ -66,7 +66,7 @@ export function coverageBreach(target: CoverageTarget, leave: readonly CoverageL
     return off > target.maxOff ? [{ date, off }] : [];
   });
   if (over.length === 0) return null;
-  return { peak: Math.max(...over.map((d) => d.off)), firstDate: over[0].date, days: over.length, maxOff: target.maxOff };
+  return { peak: Math.max(...over.map((d) => d.off)), firstDate: over[0]!.date, days: over.length, maxOff: target.maxOff };
 }
 
 /**

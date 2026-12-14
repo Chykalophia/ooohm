@@ -51,13 +51,13 @@ export function InlineAction({
   fields: Record<string, string>;
   label: React.ReactNode;
   pendingLabel: string;
-  confirm?: string;
-  confirmLabel?: string;
-  variant?: InlineActionVariant;
+  confirm?: string | undefined;
+  confirmLabel?: string | undefined;
+  variant?: InlineActionVariant | undefined;
   /** Style of the "Yes, …" button, when it should differ from the opener's (a quiet Cancel that confirms in red). */
-  confirmVariant?: InlineActionVariant;
+  confirmVariant?: InlineActionVariant | undefined;
   /** Names the action for screen readers when `label` alone is ambiguous ("Up", "Delete"). */
-  ariaLabel?: string;
+  ariaLabel?: string | undefined;
   showSuccess?: boolean;
   /**
    * Move focus to the result line after a success: for actions that change the page

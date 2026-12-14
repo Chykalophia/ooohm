@@ -46,7 +46,7 @@ export async function insertImportRun(
   values: { companyId: string; source: string; sourceSha256: string; sourceFileName: string; counts: unknown; report: unknown },
 ): Promise<ImportRunRow> {
   const [row] = await tx.insert(importRuns).values(values).returning();
-  return row;
+  return row!;
 }
 
 /** Every company, so a refusal for an unknown company can list the ones that exist. */
@@ -67,7 +67,7 @@ export async function insertCompany(
   values: { name: string; timezone: string; workingDays: number[] },
 ): Promise<CompanyRow> {
   const [row] = await tx.insert(companies).values(values).returning(companyFields);
-  return row;
+  return row!;
 }
 
 /** How many leave requests a company holds, in any status. */

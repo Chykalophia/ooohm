@@ -212,7 +212,7 @@ async function thisYear(ctx: ServiceContext, tx: Transaction, actor: Actor): Pro
 export async function followDefaults(
   tx: Transaction,
   actor: Actor,
-  change: { userIds: readonly string[]; leaveTypeIds?: readonly string[]; fromYear: number; before: AllowanceDefaults; after: AllowanceDefaults },
+  change: { userIds: readonly string[]; leaveTypeIds?: readonly string[] | undefined; fromYear: number; before: AllowanceDefaults; after: AllowanceDefaults },
 ): Promise<number> {
   const rows = await lockAllowancesFrom(tx, { userIds: change.userIds, fromYear: change.fromYear, leaveTypeIds: change.leaveTypeIds });
   if (rows.length === 0) return 0;

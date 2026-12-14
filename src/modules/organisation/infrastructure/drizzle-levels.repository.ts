@@ -74,7 +74,7 @@ export async function findLevelByName(ex: Executor, companyId: string, name: str
 
 export async function insertLevel(tx: Transaction, values: { companyId: string; name: string }): Promise<LevelRow> {
   const [row] = await tx.insert(levels).values(values).returning(fields);
-  return row;
+  return row!;
 }
 
 export async function renameLevel(tx: Transaction, companyId: string, id: string, name: string): Promise<LevelRow> {
@@ -83,7 +83,7 @@ export async function renameLevel(tx: Transaction, companyId: string, id: string
     .set({ name })
     .where(and(eq(levels.id, id), eq(levels.companyId, companyId)))
     .returning(fields);
-  return row;
+  return row!;
 }
 
 export async function deleteLevel(tx: Transaction, companyId: string, id: string): Promise<void> {

@@ -54,7 +54,7 @@ function decodeCursor<K extends string>(cursor: string, keys: readonly K[]): Rec
 function page<R, T>(rows: readonly R[], limit: number, map: (row: R) => T, cursorOf: (row: R) => Record<string, string>): Page<T> {
   const more = rows.length > limit;
   const shown = more ? rows.slice(0, limit) : rows;
-  return { data: shown.map(map), nextCursor: more ? encodeCursor(cursorOf(shown[shown.length - 1])) : null };
+  return { data: shown.map(map), nextCursor: more ? encodeCursor(cursorOf(shown[shown.length - 1]!)) : null };
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -77,7 +77,7 @@ export interface ApiUser {
 }
 
 /** People of the company (active and not), by id. One query. */
-export async function listUsersForApi(ctx: ServiceContext, client: ApiClient, q: { cursor?: string; limit: number }): Promise<Page<ApiUser>> {
+export async function listUsersForApi(ctx: ServiceContext, client: ApiClient, q: { cursor?: string | undefined; limit: number }): Promise<Page<ApiUser>> {
   assertScope(client, "read");
   const after = q.cursor ? decodeCursor(q.cursor, ["id"]).id : undefined;
   const rows = await listUsersPage(ctx.db, { companyId: client.companyId, afterId: after, limit: q.limit });
@@ -120,11 +120,11 @@ export async function listLeaveTypesForApi(ctx: ServiceContext, client: ApiClien
 }
 
 export interface LeaveRequestQuery {
-  from?: CalendarDate;
-  to?: CalendarDate;
-  userId?: string;
-  status?: LeaveStatus;
-  cursor?: string;
+  from?: CalendarDate | undefined;
+  to?: CalendarDate | undefined;
+  userId?: string | undefined;
+  status?: LeaveStatus | undefined;
+  cursor?: string | undefined;
   limit: number;
 }
 
@@ -193,7 +193,7 @@ export interface ApiBalance {
  *
  * @throws DomainError `policy_unavailable` when the company's policy is unknown.
  */
-export async function listBalancesForApi(ctx: ServiceContext, client: ApiClient, q: { year?: number; userId?: string }) {
+export async function listBalancesForApi(ctx: ServiceContext, client: ApiClient, q: { year?: number | undefined; userId?: string | undefined }) {
   assertScope(client, "read");
   const [settings, types, people] = await Promise.all([
     findCompanySettings(ctx.db, client.companyId),
@@ -225,7 +225,7 @@ export async function listBalancesForApi(ctx: ServiceContext, client: ApiClient,
 }
 
 /** The company's holidays in one year (default: the current year in its time zone), by date. Two queries. */
-export async function listHolidaysForApi(ctx: ServiceContext, client: ApiClient, q: { year?: number }) {
+export async function listHolidaysForApi(ctx: ServiceContext, client: ApiClient, q: { year?: number | undefined }) {
   assertScope(client, "read");
   const { year } = await companyYear(ctx, client, q.year);
   const rows = await listHolidayRows(ctx.db, client.companyId, `${year}-01-01`, `${year}-12-31`);
@@ -244,7 +244,7 @@ export async function listHolidaysForApi(ctx: ServiceContext, client: ApiClient,
 export async function listEventsForApi(
   ctx: ServiceContext,
   client: ApiClient,
-  q: { after?: string; limit: number },
+  q: { after?: string | undefined; limit: number },
 ): Promise<{ data: EventEnvelope[]; hasMore: boolean }> {
   assertScope(client, "read");
   if (q.after !== undefined && (!isUuid(q.after) || !(await companyEventExists(ctx.db, client.companyId, q.after)))) {

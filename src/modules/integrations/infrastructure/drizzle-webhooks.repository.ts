@@ -85,7 +85,7 @@ export async function insertEndpoint(
   values: { id: string; companyId: string; url: string; description: string; eventTypes: string[]; secretCiphertext: string; createdBy: string },
 ): Promise<WebhookEndpointRow> {
   const [row] = await tx.insert(webhookEndpoints).values(values).returning(endpointFields);
-  return row;
+  return row!;
 }
 
 export async function updateEndpoint(
@@ -99,7 +99,7 @@ export async function updateEndpoint(
     .set(set)
     .where(and(eq(webhookEndpoints.id, id), eq(webhookEndpoints.companyId, companyId)))
     .returning(endpointFields);
-  return row;
+  return row!;
 }
 
 /** Enabled, live endpoints of these companies: where the worker fans events out to. */

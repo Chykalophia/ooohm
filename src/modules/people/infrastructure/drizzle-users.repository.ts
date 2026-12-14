@@ -136,11 +136,11 @@ const manager = alias(user, "manager");
 /** Which people the admin list shows. */
 export interface PeopleFilter {
   /** Matched against name and email, case-insensitively, as a substring. */
-  query?: string;
+  query?: string | undefined;
   status: "active" | "inactive" | "all";
-  departmentId?: string;
+  departmentId?: string | undefined;
   /** The page: after or before a `[lower(name), email]` key; the first when absent. */
-  page?: PageRequest;
+  page?: PageRequest | undefined;
 }
 
 function likePattern(query: string): string {
@@ -245,7 +245,7 @@ export async function insertPerson(
     name: string;
     role: Role;
     departmentId: string | null;
-    levelId?: string | null;
+    levelId?: string | null | undefined;
     managerId: string | null;
     canSelfApprove: boolean;
     /** Defaults to true (an admin's invite); an inbound sync may create people inactive. */
@@ -256,7 +256,7 @@ export async function insertPerson(
     .insert(user)
     .values({ ...values, emailVerified: false, isActive: values.isActive ?? true })
     .returning(personFields);
-  return row;
+  return row!;
 }
 
 /** The account with this email (already lowercased), in any company, with its company. */
@@ -272,14 +272,14 @@ export async function updatePerson(
   tx: Transaction,
   companyId: string,
   userId: string,
-  set: Partial<Pick<PersonRow, "name" | "role" | "departmentId" | "levelId" | "managerId" | "canSelfApprove" | "isActive">>,
+  set: { [K in "name" | "role" | "departmentId" | "levelId" | "managerId" | "canSelfApprove" | "isActive"]?: PersonRow[K] | undefined },
 ): Promise<PersonRow> {
   const [row] = await tx
     .update(user)
     .set(set)
     .where(and(eq(user.id, userId), eq(user.companyId, companyId)))
     .returning(personFields);
-  return row;
+  return row!;
 }
 
 /**

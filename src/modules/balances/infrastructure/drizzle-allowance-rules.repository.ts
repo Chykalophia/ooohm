@@ -52,7 +52,7 @@ export async function insertAllowanceRule(
   values: { companyId: string; leaveTypeId: string; departmentId: string | null; levelId: string | null; days: number },
 ): Promise<AllowanceRuleRow> {
   const [row] = await tx.insert(allowanceRules).values(values).returning(fields);
-  return row;
+  return row!;
 }
 
 export async function updateAllowanceRuleDays(tx: Transaction, companyId: string, id: string, days: number): Promise<AllowanceRuleRow> {
@@ -61,7 +61,7 @@ export async function updateAllowanceRuleDays(tx: Transaction, companyId: string
     .set({ days })
     .where(and(eq(allowanceRules.id, id), eq(allowanceRules.companyId, companyId)))
     .returning(fields);
-  return row;
+  return row!;
 }
 
 export async function deleteAllowanceRule(tx: Transaction, companyId: string, id: string): Promise<void> {

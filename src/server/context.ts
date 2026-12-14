@@ -63,5 +63,5 @@ export interface ServiceContext {
    * soon: in the app's `inline` background mode. The services' after-commit seam calls it
    * through `defer`, only after a transaction that wrote outbox events. Never throws.
    */
-  wake?: () => Promise<void>;
+  wake?: (() => Promise<void>) | undefined;
 }

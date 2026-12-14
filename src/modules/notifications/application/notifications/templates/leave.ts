@@ -100,11 +100,11 @@ type LeaveEmailOf<K extends LeaveKind> = Extract<LeaveEmail, { kind: K }>;
 /** What follows the message: details the email adds on its own, which copy cannot change. */
 interface Details {
   /** The requester's note, shown in quotes. */
-  quote?: string;
+  quote?: string | undefined;
   /** A labelled line, e.g. a decline reason; `quoted` for words someone typed. */
-  extra?: { label: string; value: string; quoted: boolean };
+  extra?: { label: string; value: string; quoted: boolean } | undefined;
   /** Who else is off then, after a small accent mark. */
-  overlap?: string;
+  overlap?: string | undefined;
 }
 
 /** One kind: its default words, the variables beyond the common ones, and its details. */
@@ -276,14 +276,14 @@ export function renderLeaveEmail(input: LeaveEmail, accent: EmailAccent = DEFAUL
     "",
     ...(approveLink
       ? [`Approve: ${approveLink}`, `Decline or look closer in OOOhm: ${link}`]
-      : [`${actions[0].label}: ${link}`]),
+      : [`${actions[0]!.label}: ${link}`]),
     ...(approveNote ? ["", approveNote] : []),
     "",
   ].join("\n");
 
   const [leadHtml, ...moreHtml] = message.html;
   const body =
-    heading(leadHtml) +
+    heading(leadHtml!) +
     (p.quote ? paragraph(escapeHtml(quoted(p.quote)), `color:${BODY};white-space:pre-wrap`) : "") +
     (p.overlap ? paragraph(dot(accent) + escapeHtml(p.overlap), `color:${BODY};font-size:15px`) : "") +
     (p.extra

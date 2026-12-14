@@ -73,8 +73,8 @@ export async function alsoOffFor(
 ): Promise<Map<string, AlsoOff>> {
   const lines = new Map<string, AlsoOff>();
   if (requests.length === 0) return lines;
-  const from = requests.reduce((min, r) => (r.startDate < min ? r.startDate : min), requests[0].startDate);
-  const to = requests.reduce((max, r) => (r.endDate > max ? r.endDate : max), requests[0].endDate);
+  const from = requests.reduce((min, r) => (r.startDate < min ? r.startDate : min), requests[0]!.startDate);
+  const to = requests.reduce((max, r) => (r.endDate > max ? r.endDate : max), requests[0]!.endDate);
   const departmentIds = [...new Set(requests.flatMap((r) => (r.departmentId ? [r.departmentId] : [])))];
   // The line names only people its reader may see on the calendar (`calendarScopeFor`).
   const [entries, settings, holidays, limits, scope] = await Promise.all([
@@ -116,7 +116,7 @@ export async function draftCoverage(
   ex: Executor,
   companyId: string,
   userId: string,
-  draft: { startDate: string; endDate?: string | null },
+  draft: { startDate: string; endDate?: string | null | undefined },
 ): Promise<string | null> {
   const person = await findPerson(ex, companyId, userId);
   const department = person?.departmentId ? await findDepartment(ex, companyId, person.departmentId) : undefined;

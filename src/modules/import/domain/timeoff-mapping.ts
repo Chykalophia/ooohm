@@ -64,9 +64,9 @@ export interface ImportPlanOptions {
   /** Which TimeOff company to import; required when the file holds more than one. */
   timeoffCompanyId?: number;
   /** The TimeOff leave type whose name the pool type takes. Default: the first `use_allowance` type. */
-  poolTypeName?: string;
+  poolTypeName?: string | undefined;
   /** Merge several `use_allowance` types into the pool type instead of refusing. */
-  mergePoolTypes?: boolean;
+  mergePoolTypes?: boolean | undefined;
   /** The current year in the target company's time zone. */
   currentYear: number;
   /** Today in the target company's time zone, for who is still employed. */
@@ -298,7 +298,7 @@ function sameDays(a: readonly number[], b: readonly number[]): boolean {
 function keepOne(users: readonly TimeOffUser[], isActive: (u: TimeOffUser) => boolean, leaveCount: (id: number) => number): TimeOffUser {
   return [...users].sort(
     (a, b) => Number(isActive(b)) - Number(isActive(a)) || leaveCount(b.id) - leaveCount(a.id) || a.id - b.id,
-  )[0];
+  )[0]!;
 }
 
 /**
@@ -511,7 +511,7 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
     try {
       name = normalizePersonName(`${u.name} ${u.lastname}`);
     } catch {
-      name = email.split("@")[0].slice(0, PERSON_NAME_MAX_LENGTH);
+      name = email.split("@")[0]!.slice(0, PERSON_NAME_MAX_LENGTH);
     }
     const isActive = timeoffActive(u);
     if (!u.activated && isActive) {
@@ -569,7 +569,7 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
   // department has the same; imported people always get explicit rows either way.
   const departmentAllowances = [...new Set(sourceDepartments.map((d) => d.allowance))].sort((a, b) => a - b);
   const poolDefault =
-    departmentAllowances.length === 1 && departmentAllowances[0] >= 0 && departmentAllowances[0] <= MAX_ALLOWANCE_DAYS ? departmentAllowances[0] : null;
+    departmentAllowances.length === 1 && departmentAllowances[0]! >= 0 && departmentAllowances[0]! <= MAX_ALLOWANCE_DAYS ? departmentAllowances[0]! : null;
   if (poolSource && poolDefault === null) {
     warn({
       code: "pool_type_no_default",
@@ -589,7 +589,7 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
       return normalizeLeaveTypeColor(t.color);
     } catch {
       badColors.push(t.name);
-      return FALLBACK_COLORS[index % FALLBACK_COLORS.length];
+      return FALLBACK_COLORS[index % FALLBACK_COLORS.length]!;
     }
   };
   // The pool type leads (the request form preselects the first type); the rest keep TimeOff's order.

@@ -57,7 +57,7 @@ export function renderInviteEmail(input: InviteEmail, accent: EmailAccent = DEFA
   const [lead, ...more] = message.html;
   const body =
     paragraph(escapeHtml(greeting)) +
-    heading(lead) +
+    heading(lead!) +
     more.map((html) => paragraph(html)).join("") +
     buttons([{ label: "Sign in to OOOhm", href: input.link, variant: "primary" }], accent);
   const footer = `${escapeHtml(expiry)} ${link(input.signInUrl, input.signInUrl, accent)}`;

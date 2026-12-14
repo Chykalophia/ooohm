@@ -39,7 +39,7 @@ import { commitThenNotify, type Notification } from "@/modules/notifications";
 
 /** What a person fills in to ask for time off. */
 export interface SubmitLeaveInput extends LeaveDraft {
-  note?: string | null;
+  note?: string | null | undefined;
 }
 
 /** Requests per page of "Your requests". */

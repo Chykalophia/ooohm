@@ -48,6 +48,8 @@ export type PipelineDeps = {
   refresh: () => void;
   /** Sends the browser elsewhere; never returns (Next.js throws to do it). */
   redirect: (path: string) => never;
+  /** Counts one action by this person; false when they are over their limit (omitted: no limit). */
+  allowAction?: (actor: Actor) => boolean;
 };
 
 export function createActionPipeline(deps: PipelineDeps) {
@@ -58,6 +60,7 @@ export function createActionPipeline(deps: PipelineDeps) {
   ): Promise<{ actor: Actor; data: z.infer<S> } | ActionError> {
     const actor = await deps.actor();
     if (!actor) return { status: "error", message: messageFor("no_company") };
+    if (deps.allowAction && !deps.allowAction(actor)) return { status: "error", message: messageFor("rate_limited") };
     if (options.who === "admin" && !canAdminister(actor)) return { status: "error", message: "Only admins can do that." };
 
     const parsed = schema.safeParse(input instanceof FormData ? Object.fromEntries(input) : input);

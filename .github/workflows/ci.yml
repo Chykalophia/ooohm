@@ -50,6 +50,8 @@ jobs:
         run: pnpm madge
       - name: Unit and architecture tests with coverage report
         run: pnpm test:coverage
+      - name: Component tests
+        run: pnpm test:components
       - name: Embedded integration tests
         run: pnpm test:integration:embedded
       - name: PostgreSQL integration tests

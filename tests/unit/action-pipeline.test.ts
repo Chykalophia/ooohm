@@ -161,3 +161,24 @@ test("then-go redirects after a success without refreshing, and stays put on a r
   assert.equal(state.status, "error");
   assert.deepEqual(refused.calls, ["session"]);
 });
+
+test("a person over their action limit gets rate_limited and the service is not run", async () => {
+  const calls: string[] = [];
+  const pipeline = createActionPipeline({
+    actor: async () => actorOf("employee"),
+    context: () => ({}) as ServiceContext,
+    refresh: () => calls.push("refresh"),
+    redirect: () => {
+      throw new Error("NEXT_REDIRECT");
+    },
+    allowAction: (actor) => calls.push(`limit ${actor.id}`) <= 1,
+  });
+  const work = async () => {
+    calls.push("work");
+    return "Saved.";
+  };
+  assert.equal((await pipeline.runFormAction("t", form({ name: "Ana" }), schema, work)).status, "success");
+  const refused = await pipeline.runFormAction("t", form({ name: "Ana" }), schema, work);
+  assert.equal(refused.status, "error");
+  assert.equal(calls.filter((c) => c === "work").length, 1);
+});

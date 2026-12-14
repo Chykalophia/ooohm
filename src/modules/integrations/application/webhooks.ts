@@ -26,8 +26,8 @@ import {
   normalizeWebhookDescription,
   PING_EVENT_TYPE,
   type PingPayload,
-} from "@/domain/integrations";
-import { normalizeWebhookUrl, urlOrigin } from "@/domain/webhook-target";
+} from "@/modules/integrations/domain/integrations";
+import { normalizeWebhookUrl, urlOrigin } from "@/modules/integrations/domain/webhook-target";
 import { generateWebhookSecret } from "@/lib/integration-crypto";
 import type { ServiceContext } from "@/server/context";
 import { findCompany, lockCompany } from "@/modules/organisation/read-model";
@@ -45,7 +45,7 @@ import {
   updateEndpoint,
   type WebhookDeliveryRow,
   type WebhookEndpointRow,
-} from "@/server/repositories/webhooks";
+} from "@/modules/integrations/infrastructure/drizzle-webhooks.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications";
 

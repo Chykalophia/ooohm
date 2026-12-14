@@ -1,8 +1,8 @@
 import "server-only";
 import type { Database } from "@/db/types";
-import type { TargetPolicy } from "@/domain/webhook-target";
+import type { TargetPolicy } from "@/modules/integrations/domain";
 import type { SecretBox } from "@/lib/integration-crypto";
-import type { AdapterRegistry } from "@/server/integrations/adapter";
+import type { AdapterRegistry } from "@/modules/integrations/adapter";
 import type { IdGenerator } from "@/shared/kernel/id-generator";
 
 export interface MailMessage {

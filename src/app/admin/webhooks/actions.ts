@@ -2,8 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { WEBHOOK_DESCRIPTION_MAX_LENGTH } from "@/domain/integrations";
-import { WEBHOOK_URL_MAX_LENGTH } from "@/domain/webhook-target";
+import { WEBHOOK_DESCRIPTION_MAX_LENGTH } from "@/modules/integrations/domain";
+import { WEBHOOK_URL_MAX_LENGTH } from "@/modules/integrations/domain";
 import {
   createWebhookEndpoint,
   deleteWebhookEndpoint,
@@ -12,7 +12,7 @@ import {
   sendWebhookPing,
   setWebhookEndpointEnabled,
   updateWebhookEndpoint,
-} from "@/server/services/webhooks";
+} from "@/modules/integrations";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction, adminRevealAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";

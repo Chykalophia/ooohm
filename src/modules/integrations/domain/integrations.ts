@@ -4,7 +4,7 @@
  * adapter deliveries, and API key scopes. No I/O; the services and the worker apply
  * these.
  */
-import { DomainError } from "./errors";
+import { DomainError } from "@/domain/errors";
 import {
   ADMIN_EVENT_TYPES,
   BALANCE_EVENT_TYPES,
@@ -14,8 +14,8 @@ import {
   LEAVE_EVENT_TYPES,
   LEAVE_REASSIGNED_EVENT_TYPE,
   LEAVE_RECOUNTED_EVENT_TYPE,
-} from "./events";
-import { oneLine } from "./text";
+} from "@/domain/events";
+import { oneLine } from "@/domain/text";
 
 /**
  * The public integration guide (docs/api.md in the published source): auth, events,

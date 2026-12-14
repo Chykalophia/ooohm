@@ -21,11 +21,11 @@ import { MIGRATIONS_FOLDER as APP_MIGRATIONS, migrateDatabase, openEmbedded } fr
 import { executeRows } from "@/db/rows";
 import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
-import { STRICT_TARGET_POLICY, type TargetPolicy } from "@/domain/webhook-target";
+import { STRICT_TARGET_POLICY, type TargetPolicy } from "@/modules/integrations/domain";
 import { createSecretBox } from "@/lib/integration-crypto";
 import { createUuidIdGenerator, type IdGenerator } from "@/shared/kernel/id-generator";
 import type { MailMessage, ServiceContext } from "@/server/context";
-import { type AdapterRegistry, createAdapterRegistry } from "@/server/integrations/adapter";
+import { type AdapterRegistry, createAdapterRegistry } from "@/modules/integrations/adapter";
 
 const baseUrl = process.env.TEST_DATABASE_URL;
 

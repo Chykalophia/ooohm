@@ -5,7 +5,7 @@ import * as schema from "@/db/schema";
 import { findJob } from "@/server/repositories/scheduled-jobs";
 import { pruneIntegrationData } from "@/server/services/retention";
 import { DAILY_JOBS, JOB_INTERVAL_MS, JOB_RETRY_MS, runDueJobs } from "@/server/services/scheduled-jobs";
-import { createWebhookEndpoint } from "@/server/services/webhooks";
+import { createWebhookEndpoint } from "@/modules/integrations";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 

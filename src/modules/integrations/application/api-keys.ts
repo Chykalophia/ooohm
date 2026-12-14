@@ -14,7 +14,7 @@ import { assertCanAdminister } from "@/domain/admin-permissions";
 import { DomainError } from "@/domain/errors";
 import { type ApiKeyEventPayload, INTEGRATION_EVENT_TYPES, type Unattributed } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
-import { type ApiClient, DEFAULT_API_SCOPES, isApiScope, MAX_API_KEYS, normalizeApiKeyName } from "@/domain/integrations";
+import { type ApiClient, DEFAULT_API_SCOPES, isApiScope, MAX_API_KEYS, normalizeApiKeyName } from "@/modules/integrations/domain/integrations";
 import { generateApiKey, sameDigest } from "@/lib/integration-crypto";
 import { hashToken } from "@/lib/token-hash";
 import type { ServiceContext } from "@/server/context";
@@ -27,7 +27,7 @@ import {
   lockApiKey,
   revokeApiKey as revokeApiKeyRow,
   stampKeyUsed,
-} from "@/server/repositories/api-keys";
+} from "@/modules/integrations/infrastructure/drizzle-api-keys.repository";
 import { findCompany, lockCompany } from "@/modules/organisation/read-model";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications";

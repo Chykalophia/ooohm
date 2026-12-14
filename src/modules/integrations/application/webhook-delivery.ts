@@ -3,12 +3,12 @@ import "server-only";
  * Step two of the outbox worker: send due webhook deliveries, signed, and schedule
  * retries.
  */
-import { retryDelayMs } from "@/domain/integrations";
+import { retryDelayMs } from "@/modules/integrations/domain/integrations";
 import { webhookRequestHeaders } from "@/lib/integration-crypto";
 import { log } from "@/lib/log";
 import { describeTransportError, MAX_RESPONSE_BYTES, type WebhookFetch } from "@/lib/safe-fetch";
 import type { ServiceContext } from "@/server/context";
-import { type ClaimedWebhookDelivery, claimDueDeliveries, type DeliveryOutcome, recordDeliveryOutcome, releaseDeliveryClaims } from "@/server/repositories/webhooks";
+import { type ClaimedWebhookDelivery, claimDueDeliveries, type DeliveryOutcome, recordDeliveryOutcome, releaseDeliveryClaims } from "@/modules/integrations/infrastructure/drizzle-webhooks.repository";
 
 /** Deliveries claimed per batch. */
 export const DELIVERY_BATCH_SIZE = 20;

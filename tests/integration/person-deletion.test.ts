@@ -10,8 +10,8 @@ import type { WebhookFetch } from "@/lib/safe-fetch";
 import { renameSelf } from "@/modules/people";
 import { updateCompanySettings } from "@/modules/organisation";
 import { createDepartment } from "@/modules/organisation";
-import { createApiKey } from "@/server/services/api-keys";
-import { listBalancesForApi } from "@/server/services/api-v1";
+import { createApiKey } from "@/modules/integrations";
+import { listBalancesForApi } from "@/modules/integrations";
 import { setAllowanceOverride } from "@/modules/balances";
 import {
   deactivatePerson,
@@ -33,10 +33,10 @@ import { getAuditLog } from "@/modules/audit";
 import { issueCalendarFeed } from "@/modules/calendar";
 import { getTeamCalendar } from "@/modules/calendar";
 import { submitLeaveRequest } from "@/modules/leave";
-import { dispatchOutboxBatch } from "@/server/services/outbox-dispatch";
+import { dispatchOutboxBatch } from "@/modules/integrations";
 import { DAILY_JOBS, runDueJobs } from "@/server/services/scheduled-jobs";
-import { deliverDueWebhooks } from "@/server/services/webhook-delivery";
-import { createWebhookEndpoint } from "@/server/services/webhooks";
+import { deliverDueWebhooks } from "@/modules/integrations";
+import { createWebhookEndpoint } from "@/modules/integrations";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, decidable, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";

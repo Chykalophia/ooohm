@@ -3,9 +3,9 @@ import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { diffAuditSnapshots } from "@/modules/audit/domain";
-import { MAX_WEBHOOK_ENDPOINTS } from "@/domain/integrations";
+import { MAX_WEBHOOK_ENDPOINTS } from "@/modules/integrations/domain";
 import { hashToken } from "@/lib/token-hash";
-import { authenticateApiKey, createApiKey, listApiKeys, revokeApiKey } from "@/server/services/api-keys";
+import { authenticateApiKey, createApiKey, listApiKeys, revokeApiKey } from "@/modules/integrations";
 import {
   createWebhookEndpoint,
   deleteWebhookEndpoint,
@@ -15,7 +15,7 @@ import {
   sendWebhookPing,
   setWebhookEndpointEnabled,
   updateWebhookEndpoint,
-} from "@/server/services/webhooks";
+} from "@/modules/integrations";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";

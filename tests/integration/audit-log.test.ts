@@ -4,7 +4,7 @@ import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
-import { type Adapter, createAdapterRegistry } from "@/server/integrations/adapter";
+import { type Adapter, createAdapterRegistry } from "@/modules/integrations/adapter";
 import { updateCompanySettings } from "@/modules/organisation";
 import { invitePerson, updatePerson } from "@/modules/people";
 import { encodePageKey, type PageCursor } from "@/domain/paging";

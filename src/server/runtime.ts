@@ -7,7 +7,7 @@ import { env } from "@/lib/env";
 import { createSecretBox } from "@/lib/integration-crypto";
 import { sendMail } from "@/lib/mail";
 import type { ServiceContext } from "./context";
-import { adapterRegistry } from "./integrations/registry";
+import { adapterRegistry } from "@/modules/integrations/registry";
 import { createUuidIdGenerator } from "@/shared/kernel/id-generator";
 
 const secrets = createSecretBox(env.WEBHOOK_ENCRYPTION_KEY);

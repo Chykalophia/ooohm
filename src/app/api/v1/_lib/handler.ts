@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { DomainError, isDomainError } from "@/domain/errors";
-import type { ApiClient } from "@/domain/integrations";
+import type { ApiClient } from "@/modules/integrations/domain";
 import { apiKeyFromAuthorization } from "@/lib/integration-crypto";
 import { log } from "@/lib/log";
 import type { RateLimiter } from "@/lib/rate-limit";
 import type { ServiceContext } from "@/server/context";
-import { authenticateApiKey } from "@/server/services/api-keys";
+import { authenticateApiKey } from "@/modules/integrations";
 import { isServiceResult } from "@/shared/lib/result";
 
 /**

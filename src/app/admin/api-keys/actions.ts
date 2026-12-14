@@ -1,8 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { API_KEY_NAME_MAX_LENGTH } from "@/domain/integrations";
-import { createApiKey, revokeApiKey } from "@/server/services/api-keys";
+import { API_KEY_NAME_MAX_LENGTH } from "@/modules/integrations/domain";
+import { createApiKey, revokeApiKey } from "@/modules/integrations";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction, adminRevealAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";

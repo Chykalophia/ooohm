@@ -33,14 +33,14 @@ import { yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
 import { rerouteApprovals } from "@/modules/approvals";
-import { countLiveApiKeys } from "@/server/repositories/api-keys";
+import { countLiveApiKeys } from "@/modules/integrations/read-model";
 import { countRecentActions } from "@/modules/audit/read-model";
 import { findCompany, lockCompany } from "@/modules/organisation/read-model";
 import { findDepartment, listDepartments } from "@/modules/organisation/read-model";
 import { findLevel, listLevels } from "@/modules/organisation";
 import { followDefaults } from "@/modules/balances";
 import { isUniqueViolation } from "@/server/repositories/errors";
-import { countLiveEndpoints } from "@/server/repositories/webhooks";
+import { countLiveEndpoints } from "@/modules/integrations/read-model";
 import {
   listPendingAssignedTo,
   listPendingRequestsOf,

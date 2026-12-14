@@ -17,11 +17,11 @@ import {
   resendInvite,
   updatePerson,
 } from "@/modules/people";
-import { createApiKey, revokeApiKey } from "@/server/services/api-keys";
+import { createApiKey, revokeApiKey } from "@/modules/integrations";
 import { decideLeaveRequest } from "@/modules/approvals";
 import { issueCalendarFeed } from "@/modules/calendar";
 import { submitLeaveRequest } from "@/modules/leave";
-import { createWebhookEndpoint, deleteWebhookEndpoint } from "@/server/services/webhooks";
+import { createWebhookEndpoint, deleteWebhookEndpoint } from "@/modules/integrations";
 import { rejectsWith } from "./assertions";
 import { captureStderr, companyAudit, companyEvents, decidable, type PersonSpec, seedCompany, setAllowance, subjectOf } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";

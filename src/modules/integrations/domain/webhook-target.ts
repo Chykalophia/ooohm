@@ -4,7 +4,7 @@
  * delivery connects (server-side request forgery protection). Pure: the worker's
  * transport does the DNS lookups and calls {@link isBlockedAddress} on each answer.
  */
-import { DomainError } from "./errors";
+import { DomainError } from "@/domain/errors";
 
 /** Mirrors `WEBHOOK_ALLOW_INSECURE` and `WEBHOOK_ALLOW_PRIVATE`; both off in production. */
 export interface TargetPolicy {

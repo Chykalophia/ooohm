@@ -6,9 +6,9 @@ import { and, count, eq, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { DomainError } from "@/domain/errors";
-import type { ApiClient } from "@/domain/integrations";
+import type { ApiClient } from "@/modules/integrations/domain";
 import { createRateLimiter } from "@/lib/rate-limit";
-import { createApiKey, revokeApiKey } from "@/server/services/api-keys";
+import { createApiKey, revokeApiKey } from "@/modules/integrations";
 import {
   listBalancesForApi,
   listEventsForApi,
@@ -16,7 +16,7 @@ import {
   listLeaveRequestsForApi,
   listLeaveTypesForApi,
   listUsersForApi,
-} from "@/server/services/api-v1";
+} from "@/modules/integrations";
 import { getBalanceSummary } from "@/modules/balances";
 import { submitLeaveRequest } from "@/modules/leave";
 import { type ApiLimits, handleApiRequest, parseQuery, REQUESTS_PER_KEY_PER_MINUTE, UNAUTHORIZED_PER_CLIENT_PER_MINUTE } from "@/app/api/v1/_lib/handler";

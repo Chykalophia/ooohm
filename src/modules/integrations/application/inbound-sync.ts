@@ -25,7 +25,7 @@ import { assertAllowanceYear, MAX_ALLOWANCE_DAYS, normalizeDayAmount } from "@/m
 import { normalizeEmail, normalizePersonName } from "@/modules/people/domain";
 import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
-import type { InboundBalance, InboundUser } from "@/server/integrations/adapter";
+import type { InboundBalance, InboundUser } from "@/modules/integrations/application/integrations/adapter";
 import { findAllowance } from "@/modules/balances/read-model";
 import { recordChange } from "@/modules/audit/read-model";
 import { findCompany, lockCompany } from "@/modules/organisation/read-model";

@@ -20,11 +20,11 @@ import * as schema from "../../src/db/schema";
 import { toActor } from "../../src/domain/actor";
 import { createSecretBox } from "../../src/lib/integration-crypto";
 import type { ServiceContext } from "../../src/server/context";
-import { createAdapterRegistry } from "../../src/server/integrations/adapter";
+import { createAdapterRegistry } from "@/modules/integrations/adapter";
 import { createUuidIdGenerator } from "../../src/shared/kernel/id-generator";
-import { createApiKey } from "../../src/server/services/api-keys";
+import { createApiKey } from "@/modules/integrations";
 import { submitLeaveRequest } from "../../src/modules/leave";
-import { createWebhookEndpoint } from "../../src/server/services/webhooks";
+import { createWebhookEndpoint } from "@/modules/integrations";
 
 const [command, ...args] = process.argv.slice(2);
 const handle = await openDatabase(resolveDatabaseConfig(process.env), { purpose: "the e2e demo setup", max: 2 });

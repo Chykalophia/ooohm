@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MAX_DELIVERY_ATTEMPTS } from "@/domain/integrations";
+import { MAX_DELIVERY_ATTEMPTS } from "@/modules/integrations/domain";
 import { formatCount, formatInstantDateTime } from "@/lib/format";
-import { getWebhookEndpoint } from "@/server/services/webhooks";
+import { getWebhookEndpoint } from "@/modules/integrations";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { orNotFound, requireAdminPage } from "@/app/_lib/page-context";
 import { pagerLinks, readPageParams } from "@/app/_lib/paging";

@@ -1,5 +1,5 @@
 import "server-only";
-import type { Adapter } from "./adapter";
+import type { Adapter } from "@/modules/integrations/application/integrations/adapter";
 
 /**
  * The adapters this deployment registers. OOOhm v1 ships none.

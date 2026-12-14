@@ -1,9 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { COMPANY_NAME_MAX_LENGTH } from "@/domain/company-settings";
+import { COMPANY_NAME_MAX_LENGTH } from "@/modules/organisation/domain";
 import { formatRecountOutcome } from "@/lib/format";
-import { updateCompanySettings } from "@/server/services/admin-company";
+import { updateCompanySettings } from "@/modules/organisation";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";

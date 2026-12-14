@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { getCompanySettings, updateCompanyAppearance, updateCompanySettings } from "@/server/services/admin-company";
-import { getAppearance } from "@/server/services/appearance";
-import { createDepartment, deleteDepartment, listDepartmentsForAdmin, renameDepartment } from "@/server/services/admin-departments";
+import { getCompanySettings, updateCompanyAppearance, updateCompanySettings } from "@/modules/organisation";
+import { getAppearance } from "@/modules/organisation";
+import { createDepartment, deleteDepartment, listDepartmentsForAdmin, renameDepartment } from "@/modules/organisation";
 import { createLevel, deleteLevel, listLevelsForAdmin } from "@/modules/organisation";
 import {
   addHoliday,
@@ -23,7 +23,7 @@ import {
   reorderLeaveTypes,
   setLeaveTypeArchived,
   updateLeaveType,
-} from "@/server/services/admin-leave-types";
+} from "@/modules/organisation";
 import { getPersonDetail, getPersonFormOptions, listPeople } from "@/server/services/admin-people";
 import { getBalanceSummary } from "@/modules/balances";
 import { getDashboard, submitLeaveRequest } from "@/modules/leave";

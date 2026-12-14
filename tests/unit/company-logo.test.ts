@@ -7,7 +7,7 @@ import {
   fitLogo,
   readLogoImage,
   readStoredLogo,
-} from "@/domain/company-logo";
+} from "@/modules/organisation/domain";
 import { isDomainError } from "@/domain/errors";
 import { jpegHeader, pngImage } from "../support/images";
 

@@ -8,7 +8,7 @@ import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
 import { insertMissingAllowances, listAllowances, setCarriedOverDays, sumBookedDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
 import { listCompanies } from "@/modules/calendar/read-model";
-import { listActiveLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
+import { listActiveLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import { listActiveMembers, lockMember } from "@/server/repositories/users";
 import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";
 import { balanceInputs, loadAllowanceDefaults } from "@/modules/balances/application/balances";

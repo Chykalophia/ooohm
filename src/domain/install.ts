@@ -2,7 +2,7 @@
  * The first install: what a brand-new OOOhm starts with, and the checks on what the
  * person setting it up types in. Shared by the web setup (`/setup`) and `pnpm db:seed`.
  */
-import { COMPANY_NAME_MAX_LENGTH, isSupportedTimeZone } from "./company-settings";
+import { COMPANY_NAME_MAX_LENGTH, isSupportedTimeZone } from "@/modules/organisation/domain";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizePersonName } from "./people";
 import { oneLine } from "./text";

@@ -25,7 +25,7 @@ import { ADMIN_EVENT_TYPES } from "@/domain/events";
 import { creationOrder, type ImportFacts, type PeopleImportPlan, planPeopleImport, readPeopleCsv } from "@/domain/people-import";
 import type { ServiceContext } from "@/server/context";
 import { countRecentActions } from "@/server/repositories/audit-log";
-import { insertDepartment, listDepartments } from "@/server/repositories/departments";
+import { insertDepartment, listDepartments } from "@/modules/organisation/read-model";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { listPendingSelfRouted } from "@/modules/leave/read-model";
 import { emailsInUse, insertPerson, listPeopleNames, type PersonRow } from "@/server/repositories/users";

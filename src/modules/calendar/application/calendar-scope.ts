@@ -8,7 +8,7 @@ import type { Executor } from "@/db/types";
 import type { Role } from "@/domain/actor";
 import { type CalendarScope, type CalendarScopeSettings, calendarScopeFor } from "@/modules/calendar/domain/calendar-visibility";
 import { findCalendarViewer } from "@/modules/calendar/infrastructure/drizzle-calendar.repository";
-import { listManagedDepartmentIds } from "@/server/repositories/departments";
+import { listManagedDepartmentIds } from "@/modules/organisation/read-model";
 
 /**
  * The scope of `viewer` under `company`'s settings. Reads the departments the viewer

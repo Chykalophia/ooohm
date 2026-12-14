@@ -21,8 +21,8 @@ import { type AllowanceEdit, assertAllowanceYear, normalizeAllowanceEdit } from 
 import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import { type AllowanceRow, findAllowance, writeAllowanceOverride } from "@/modules/balances/infrastructure/drizzle-balances.repository";
-import { type CompanyRow, findCompany } from "@/server/repositories/companies";
-import { findLeaveTypeForAdmin, type LeaveTypeRow } from "@/server/repositories/leave-types";
+import { type CompanyRow, findCompany } from "@/modules/organisation/read-model";
+import { findLeaveTypeForAdmin, type LeaveTypeRow } from "@/modules/organisation/read-model";
 import { lockMember } from "@/server/repositories/users";
 import { assertActiveAdmin } from "@/server/services/admin-access";
 import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";

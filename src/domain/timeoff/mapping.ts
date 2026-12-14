@@ -27,7 +27,7 @@
 import { addDays } from "@/modules/balances/domain";
 import type { Role } from "@/domain/actor";
 import { type CalendarDate, fromEpochDay, isCalendarDate, toEpochDay } from "@/domain/calendar-date";
-import { isSupportedTimeZone } from "@/domain/company-settings";
+import { isSupportedTimeZone } from "@/modules/organisation/domain";
 import { DomainError } from "@/domain/errors";
 import { normalizeHolidayName } from "@/modules/holidays/domain";
 import { splitLeaveDaysByYear, type YearDays } from "@/modules/leave/domain";

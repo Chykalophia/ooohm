@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { DEPARTMENT_NAME_MAX_LENGTH } from "@/domain/people";
 import { MAX_OFF_LIMIT } from "@/modules/leave/domain";
-import { createDepartment, deleteDepartment, renameDepartment, setDepartmentLimit, setDepartmentManager } from "@/server/services/admin-departments";
+import { createDepartment, deleteDepartment, renameDepartment, setDepartmentLimit, setDepartmentManager } from "@/modules/organisation";
 import { formatCount } from "@/lib/format";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";

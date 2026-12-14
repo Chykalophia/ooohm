@@ -4,7 +4,7 @@ import { messageForError } from "@/app/_lib/run-action";
 import { isDomainError } from "@/domain/errors";
 import { and, eq, inArray } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { updateCompanySettings } from "@/server/services/admin-company";
+import { updateCompanySettings } from "@/modules/organisation";
 import { addHoliday, addUsFederalHolidays, deleteHoliday } from "@/modules/holidays";
 import { decideLeaveRequest } from "@/modules/approvals";
 import { getBalanceSummary } from "@/modules/balances";

@@ -28,7 +28,7 @@ import {
   revokeApiKey as revokeApiKeyRow,
   stampKeyUsed,
 } from "@/server/repositories/api-keys";
-import { findCompany, lockCompany } from "@/server/repositories/companies";
+import { findCompany, lockCompany } from "@/modules/organisation/read-model";
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
 import { inTransaction } from "./notify";
 

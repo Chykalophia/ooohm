@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { and, eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { listAllowanceRulesForAdmin, removeAllowanceRule, setAllowanceRule } from "@/modules/balances";
-import { createDepartment, deleteDepartment } from "@/server/services/admin-departments";
+import { createDepartment, deleteDepartment } from "@/modules/organisation";
 import { createLevel, deleteLevel, listLevelsForAdmin, renameLevel } from "@/modules/organisation";
 import { deactivatePerson, updatePerson } from "@/server/services/admin-people";
 import { deletePerson } from "@/server/services/admin-people-deletion";

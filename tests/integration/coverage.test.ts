@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { createDepartment, listDepartmentsForAdmin, setDepartmentLimit } from "@/server/services/admin-departments";
+import { createDepartment, listDepartmentsForAdmin, setDepartmentLimit } from "@/modules/organisation";
 import { draftCoverage } from "@/modules/calendar";
 import { getApprovalTriage } from "@/modules/approvals";
 import { submitLeaveRequest } from "@/modules/leave";

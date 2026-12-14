@@ -30,10 +30,10 @@ import {
   updateAllowanceRuleDays,
 } from "@/modules/balances/infrastructure/drizzle-allowance-rules.repository";
 import { lockAllowancesFrom, setAllowanceDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
-import { lockCompany } from "@/server/repositories/companies";
-import { findDepartment, listDepartments } from "@/server/repositories/departments";
+import { lockCompany } from "@/modules/organisation/read-model";
+import { findDepartment, listDepartments } from "@/modules/organisation/read-model";
 import { isUniqueViolation } from "@/server/repositories/errors";
-import { findLeaveType, listAllLeaveTypes } from "@/server/repositories/leave-types";
+import { findLeaveType, listAllLeaveTypes } from "@/modules/organisation/read-model";
 import { findLevel, listLevels } from "@/modules/organisation/read-model";
 import { lockMembers } from "@/server/repositories/users";
 import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";

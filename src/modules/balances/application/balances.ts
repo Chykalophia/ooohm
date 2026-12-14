@@ -23,7 +23,7 @@ import { listAllowanceRules, listPlacements } from "@/modules/balances/infrastru
 import { type AllowanceRow, listAllowances, sumBookedDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
 import { findCompanySettings, listHolidayDates, listHolidays } from "@/modules/calendar/read-model";
 import { listActiveRequestsInRange } from "@/modules/leave/read-model";
-import { findActiveLeaveType, listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
+import { findActiveLeaveType, listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 
 /** The date and type part of a leave request, before it is stored. */
 export interface LeaveDraft {

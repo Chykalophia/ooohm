@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { LEAVE_TYPE_CODE_MAX_LENGTH, LEAVE_TYPE_NAME_MAX_LENGTH } from "@/modules/balances/domain";
-import { createLeaveType, REORDER_MAX, reorderLeaveTypes, setLeaveTypeArchived, updateLeaveType } from "@/server/services/admin-leave-types";
+import { createLeaveType, REORDER_MAX, reorderLeaveTypes, setLeaveTypeArchived, updateLeaveType } from "@/modules/organisation";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";

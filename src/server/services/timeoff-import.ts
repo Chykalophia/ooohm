@@ -46,7 +46,7 @@ import { addDays, resolveAllowancePolicy } from "@/modules/balances/domain";
 import { ManagerApprovalRule, reassignApprover } from "@/modules/approvals/domain";
 import { type CalendarDate } from "@/domain/calendar-date";
 import { byUser, CHANGE_PROCESSES, type UserChangeSource } from "@/domain/change-source";
-import { COMPANY_NAME_MAX_LENGTH } from "@/domain/company-settings";
+import { COMPANY_NAME_MAX_LENGTH } from "@/modules/organisation/domain";
 import { DomainError } from "@/domain/errors";
 import { IMPORT_AUDIT_ACTIONS, IMPORT_EVENT_TYPES, type ImportCompletedPayload, type Unattributed } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
@@ -65,8 +65,8 @@ import type { TimeOffSnapshot } from "@/domain/timeoff/source";
 import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import { type AuditEntry, recordChange } from "@/server/repositories/change-log";
-import { type CompanyRow, lockCompany, updateCompany } from "@/server/repositories/companies";
-import { insertDepartment } from "@/server/repositories/departments";
+import { type CompanyRow, lockCompany, updateCompany } from "@/modules/organisation/read-model";
+import { insertDepartment } from "@/modules/organisation/read-model";
 import { insertHolidays, listHolidayRows } from "@/modules/holidays/read-model";
 import {
   countCompanyLeaveRequests,
@@ -89,7 +89,7 @@ import {
   updateImportedAccount,
   upsertAllowances,
 } from "@/server/repositories/imports";
-import { insertLeaveType, type LeaveTypeRow, listAllLeaveTypes, updateLeaveType } from "@/server/repositories/leave-types";
+import { insertLeaveType, type LeaveTypeRow, listAllLeaveTypes, updateLeaveType } from "@/modules/organisation/read-model";
 import { findMembers, lockMember } from "@/server/repositories/users";
 import { loadApprovalContexts } from "@/modules/approvals";
 import { loadBalances } from "@/modules/balances";

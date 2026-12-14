@@ -22,7 +22,7 @@ import {
   renameLevel as renameLevelRow,
 } from "@/modules/organisation/infrastructure/drizzle-levels.repository";
 import { countLevelMembers } from "@/server/repositories/users";
-import { lockCompany } from "@/server/repositories/companies";
+import { lockCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
 import { removeRulesOf } from "@/modules/balances";
 import { inTransaction } from "@/server/services/notify";

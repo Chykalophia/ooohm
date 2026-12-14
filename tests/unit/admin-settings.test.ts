@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isoWeekday } from "@/domain/calendar-date";
-import { isSupportedTimeZone, normalizeCompanySettings, normalizeWorkingDays } from "@/domain/company-settings";
+import { isSupportedTimeZone, normalizeCompanySettings, normalizeWorkingDays } from "@/modules/organisation/domain";
 import { type DomainErrorCode, isDomainError } from "@/domain/errors";
 import { usFederalHolidays } from "@/modules/holidays/domain";
 import {

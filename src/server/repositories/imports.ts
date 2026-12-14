@@ -11,7 +11,7 @@ import type { Executor, Transaction } from "@/db/types";
 import type { Role } from "@/domain/actor";
 import type { ChangeSource } from "@/domain/change-source";
 import { type AuditEntry, sourceColumns } from "./change-log";
-import { type CompanyRow, companyFields } from "./companies";
+import { type CompanyRow, companyFields } from "@/modules/organisation/read-model";
 
 /** Rows per insert statement: well under Postgres's 65,535 bind parameters for the widest table here. */
 const CHUNK = 500;

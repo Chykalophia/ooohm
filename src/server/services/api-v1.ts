@@ -21,7 +21,7 @@ import { listBalanceSubjects, listLeaveRequestsPage, listUsersPage } from "@/ser
 import { listAllowances, sumBookedDays } from "@/modules/balances/read-model";
 import { findCompanySettings } from "@/modules/calendar/read-model";
 import { listHolidayRows } from "@/modules/holidays/read-model";
-import { listAllLeaveTypes, listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
+import { listAllLeaveTypes, listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import { companyEventExists, listCompanyEvents } from "@/server/repositories/outbox";
 import { allowanceYearsFor, balanceInputs, loadAllowanceDefaults } from "@/modules/balances";
 

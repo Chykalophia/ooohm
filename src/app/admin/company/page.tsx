@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { APPROVAL_MODES, readApprovalMode } from "@/modules/approvals/domain";
-import { ALLOWANCE_POLICY_LABELS, APPROVAL_MODE_LABELS, COMPANY_NAME_MAX_LENGTH, ISO_WEEKDAYS } from "@/domain/company-settings";
+import { ALLOWANCE_POLICY_LABELS, APPROVAL_MODE_LABELS, COMPANY_NAME_MAX_LENGTH, ISO_WEEKDAYS } from "@/modules/organisation/domain";
 import { COLLEAGUE_VISIBILITY, COLLEAGUE_VISIBILITY_LABELS, readColleagueVisibility } from "@/modules/calendar/domain";
 import { DELETION_GRACE_DAYS } from "@/domain/person-deletion";
-import { getCompanySettings } from "@/server/services/admin-company";
+import { getCompanySettings } from "@/modules/organisation";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { requireAdminPage } from "@/app/_lib/page-context";
 import { Card } from "@/components/ui/card";

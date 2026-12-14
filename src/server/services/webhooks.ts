@@ -30,7 +30,7 @@ import {
 import { normalizeWebhookUrl, urlOrigin } from "@/domain/webhook-target";
 import { generateWebhookSecret } from "@/lib/integration-crypto";
 import type { ServiceContext } from "@/server/context";
-import { findCompany, lockCompany } from "@/server/repositories/companies";
+import { findCompany, lockCompany } from "@/modules/organisation/read-model";
 import {
   cancelPendingDeliveries,
   countLiveEndpoints,

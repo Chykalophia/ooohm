@@ -6,8 +6,8 @@
 import { ALLOWANCE_POLICY_KEYS } from "@/modules/balances/domain";
 import { type ApprovalMode, isApprovalMode } from "@/modules/approvals/domain";
 import { type ColleagueVisibility, isColleagueVisibility } from "@/modules/calendar/domain";
-import { DomainError } from "./errors";
-import { oneLine } from "./text";
+import { DomainError } from "@/domain/errors";
+import { oneLine } from "@/domain/text";
 
 export const COMPANY_NAME_MAX_LENGTH = 100;
 

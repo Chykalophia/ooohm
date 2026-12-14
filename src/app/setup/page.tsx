@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { COMPANY_NAME_MAX_LENGTH, supportedTimeZones } from "@/domain/company-settings";
+import { COMPANY_NAME_MAX_LENGTH, supportedTimeZones } from "@/modules/organisation/domain";
 import { PERSON_NAME_MAX_LENGTH } from "@/domain/people";
 import { env } from "@/lib/env";
 import { serviceContext } from "@/server/runtime";

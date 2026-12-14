@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getAllowanceRulesForm } from "@/modules/balances";
-import { getLeaveTypeForAdmin } from "@/server/services/admin-leave-types";
+import { getLeaveTypeForAdmin } from "@/modules/organisation";
 import { AllowanceRules } from "@/app/admin/leave-types/allowance-rules";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { orNotFound, requireAdminPage } from "@/app/_lib/page-context";

@@ -5,7 +5,7 @@ import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
 import type { Actor } from "@/domain/actor";
 import { isDomainError } from "@/domain/errors";
-import { getCompanySettings, updateCompanySettings } from "@/server/services/admin-company";
+import { getCompanySettings, updateCompanySettings } from "@/modules/organisation";
 import { alsoOffFor } from "@/modules/calendar";
 import { getApprovalTriage } from "@/modules/approvals";
 import { getMonthCalendar, getTeamCalendar } from "@/modules/calendar";

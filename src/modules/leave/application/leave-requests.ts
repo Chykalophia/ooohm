@@ -15,7 +15,7 @@ import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
 import { insertRequestDays } from "@/modules/balances/read-model";
 import { findCompanySettings, listHolidayDates } from "@/modules/calendar/read-model";
-import { shareLockCompany } from "@/server/repositories/companies";
+import { shareLockCompany } from "@/modules/organisation/read-model";
 import {
   countRecentRequests,
   lockLeaveRequest,
@@ -26,8 +26,8 @@ import {
   medianDecisionHours,
   updateStatusIfCurrent,
 } from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
-import { findLeaveType, listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
-import { findDepartment } from "@/server/repositories/departments";
+import { findLeaveType, listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
+import { findDepartment } from "@/modules/organisation/read-model";
 import { findPerson, lockMember } from "@/server/repositories/users";
 import { loadApprovalContext } from "@/modules/approvals";
 import { currentApprover } from "@/modules/approvals";

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { MAX_OFF_LIMIT } from "@/modules/leave/domain";
 import { DEPARTMENT_NAME_MAX_LENGTH } from "@/domain/people";
 import { formatCount } from "@/lib/format";
-import { listDepartmentManagerChoices, listDepartmentsForAdmin } from "@/server/services/admin-departments";
+import { listDepartmentManagerChoices, listDepartmentsForAdmin } from "@/modules/organisation";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { requireAdminPage } from "@/app/_lib/page-context";
 import { Card, Item, ItemList } from "@/components/ui/card";

@@ -9,10 +9,10 @@ import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
 import { insertCompany, lockCompaniesTable } from "@/server/repositories/imports";
 import { isInstalled, markInstalled } from "@/server/repositories/installation";
-import { insertLeaveType } from "@/server/repositories/leave-types";
+import { insertLeaveType } from "@/modules/organisation/read-model";
 import { insertPerson } from "@/server/repositories/users";
 import { recordAdminChange } from "./admin-access";
-import { recordLeaveTypeChange } from "./admin-leave-types";
+import { recordLeaveTypeChange } from "@/modules/organisation";
 import { personPayload, personSnapshot } from "./admin-people";
 import { inTransaction } from "./notify";
 

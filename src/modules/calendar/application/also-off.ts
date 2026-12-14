@@ -7,7 +7,7 @@ import { formatShortDay } from "@/lib/format";
 import { teamLabel } from "@/domain/person";
 import { canSeeOnCalendar } from "@/modules/calendar/domain/calendar-visibility";
 import { findCompanySettings, listHolidays, listTeamEntries } from "@/modules/calendar/infrastructure/drizzle-calendar.repository";
-import { findDepartment, findDepartmentLimits } from "@/server/repositories/departments";
+import { findDepartment, findDepartmentLimits } from "@/modules/organisation/read-model";
 import { findPerson } from "@/server/repositories/users";
 import { loadCalendarScope } from "@/modules/calendar/application/calendar-scope";
 

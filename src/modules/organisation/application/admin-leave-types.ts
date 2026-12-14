@@ -17,7 +17,7 @@ import { isUuid } from "@/domain/ids";
 import { type LeaveTypeSettings, normalizeLeaveTypeSettings } from "@/modules/balances/domain";
 import type { Transaction } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
-import { lockCompany } from "@/server/repositories/companies";
+import { lockCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import {
   findLeaveTypeForAdmin,
@@ -27,9 +27,9 @@ import {
   listAllLeaveTypes,
   nextLeaveTypeSortOrder,
   updateLeaveType as updateLeaveTypeRow,
-} from "@/server/repositories/leave-types";
-import { assertActiveAdmin, recordAdminChange } from "./admin-access";
-import { inTransaction } from "./notify";
+} from "@/modules/organisation/infrastructure/drizzle-leave-types.repository";
+import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
+import { inTransaction } from "@/server/services/notify";
 
 export type { LeaveTypeRow };
 

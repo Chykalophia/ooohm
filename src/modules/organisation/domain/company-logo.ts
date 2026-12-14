@@ -4,7 +4,7 @@
  * these two formats: every mail client draws them, and neither can carry script (SVG
  * can, and Outlook draws neither SVG nor WebP).
  */
-import { DomainError } from "./errors";
+import { DomainError } from "@/domain/errors";
 
 /** Large enough for any sharp logo; small enough to send in every email without thought. */
 export const LOGO_MAX_BYTES = 512 * 1024;

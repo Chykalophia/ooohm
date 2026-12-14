@@ -3,7 +3,7 @@
  * admin's choosing, a corner style and how Home asks for time off. Chosen by an admin for the whole company, never
  * per person. Every theme keeps the product rule of one accent colour.
  */
-import { DomainError } from "./errors";
+import { DomainError } from "@/domain/errors";
 
 export interface ThemeInfo {
   label: string;

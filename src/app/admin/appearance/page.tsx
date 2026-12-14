@@ -10,9 +10,9 @@ import {
   THEME_KEYS,
   type ThemeKey,
   readAppearance,
-} from "@/domain/appearance";
-import { LOGO_RULES, LOGO_TYPES, appLogoRef, readStoredLogo } from "@/domain/company-logo";
-import { getCompanySettings } from "@/server/services/admin-company";
+} from "@/modules/organisation/domain";
+import { LOGO_RULES, LOGO_TYPES, appLogoRef, readStoredLogo } from "@/modules/organisation/domain";
+import { getCompanySettings } from "@/modules/organisation";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { requireAdminPage } from "@/app/_lib/page-context";
 import { ActionForm } from "@/components/forms/action-form";

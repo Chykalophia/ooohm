@@ -14,10 +14,10 @@ import { personLabel } from "@/domain/person";
 import { formatInstantDateTime } from "@/lib/format";
 import type { ServiceContext } from "@/server/context";
 import { listAuditPage } from "@/server/repositories/audit-log";
-import { listDepartments } from "@/server/repositories/departments";
+import { listDepartments } from "@/modules/organisation/read-model";
 import { listLevels } from "@/modules/organisation";
-import { findCompany } from "@/server/repositories/companies";
-import { listAllLeaveTypes } from "@/server/repositories/leave-types";
+import { findCompany } from "@/modules/organisation/read-model";
+import { listAllLeaveTypes } from "@/modules/organisation/read-model";
 import { listPeopleNames } from "@/server/repositories/users";
 
 /** Rows per page the viewer offers; the first is the default. */

@@ -10,7 +10,7 @@ import { isNotificationKind, NOTIFICATION_TYPES, type NotificationKind } from "@
 import { usableCopy, variableNames } from "@/server/notifications/copy";
 import { previewNotification } from "@/server/notifications/preview";
 import type { EmailContent } from "@/server/notifications/types";
-import { lockCompany } from "@/server/repositories/companies";
+import { lockCompany } from "@/modules/organisation/read-model";
 import { deleteEmailTemplate, findEmailTemplate, listEmailTemplates, upsertEmailTemplate } from "@/server/repositories/email-templates";
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
 import { inTransaction } from "./notify";

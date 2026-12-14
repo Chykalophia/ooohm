@@ -13,7 +13,7 @@ import { normalizePersonName } from "@/domain/people";
 import type { ColorMode } from "@/domain/color-mode";
 import type { ServiceContext } from "@/server/context";
 import { findCompanySettings } from "@/modules/calendar/read-model";
-import { findDepartment } from "@/server/repositories/departments";
+import { findDepartment } from "@/modules/organisation/read-model";
 import { hasPasskeyOf, listPasskeysOf } from "@/server/repositories/passkeys";
 import { findPerson, lockMember, updateColorMode, updatePerson } from "@/server/repositories/users";
 import { recordAdminChange } from "./admin-access";

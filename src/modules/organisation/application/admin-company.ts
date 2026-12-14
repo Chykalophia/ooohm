@@ -7,19 +7,19 @@ import "server-only";
 import type { Transaction } from "@/db/types";
 import type { Actor } from "@/domain/actor";
 import { createHash } from "node:crypto";
-import { type AppearanceInput, normalizeAppearance, readAppearance } from "@/domain/appearance";
-import { readLogoImage, readStoredLogo } from "@/domain/company-logo";
+import { type AppearanceInput, normalizeAppearance, readAppearance } from "@/modules/organisation/domain/appearance";
+import { readLogoImage, readStoredLogo } from "@/modules/organisation/domain/company-logo";
 import { assertCanAdminister } from "@/domain/admin-permissions";
 import { ALLOWANCE_POLICY_KEYS } from "@/modules/balances/domain";
 import { readApprovalMode } from "@/modules/approvals/domain";
-import { type CompanySettingsInput, normalizeCompanySettings, supportedTimeZones } from "@/domain/company-settings";
+import { type CompanySettingsInput, normalizeCompanySettings, supportedTimeZones } from "@/modules/organisation/domain/company-settings";
 import { DomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES, type CompanyEventPayload, type Unattributed } from "@/domain/events";
 import type { ServiceContext } from "@/server/context";
-import { type CompanyRow, findCompany, lockCompany, updateCompany } from "@/server/repositories/companies";
-import { assertActiveAdmin, recordAdminChange } from "./admin-access";
+import { type CompanyRow, findCompany, lockCompany, updateCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
+import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
 import { NOTHING_RECOUNTED, type RecountOutcome, recountLeave } from "@/modules/leave";
-import { commitThenNotify, inTransaction } from "./notify";
+import { commitThenNotify, inTransaction } from "@/server/services/notify";
 
 function snapshot(row: CompanyRow) {
   return {

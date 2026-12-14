@@ -20,7 +20,7 @@ import {
   updateStatusIfCurrent,
 } from "@/modules/leave/read-model";
 import { findCompanySettings } from "@/modules/calendar/read-model";
-import { findLeaveType } from "@/server/repositories/leave-types";
+import { findLeaveType } from "@/modules/organisation/read-model";
 import { findMember } from "@/server/repositories/users";
 import { loadApprovalContext } from "@/modules/approvals/application/approval-routing";
 import { alsoOffFor } from "@/modules/calendar";

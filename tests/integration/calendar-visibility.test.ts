@@ -6,7 +6,7 @@ import type { Database } from "@/db/types";
 import type { Actor } from "@/domain/actor";
 import type { ColleagueVisibility } from "@/modules/calendar/domain";
 import { isDomainError } from "@/domain/errors";
-import { getCompanySettings, updateCompanySettings } from "@/server/services/admin-company";
+import { getCompanySettings, updateCompanySettings } from "@/modules/organisation";
 import { getApprovalTriage } from "@/modules/approvals";
 import { getMonthCalendar, getTeamCalendar } from "@/modules/calendar";
 import { issueCalendarFeed, renderCalendarFeed } from "@/modules/calendar";

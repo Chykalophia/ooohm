@@ -35,8 +35,8 @@ import type { ServiceContext } from "@/server/context";
 import { rerouteApprovals } from "@/modules/approvals";
 import { countLiveApiKeys } from "@/server/repositories/api-keys";
 import { countRecentActions } from "@/server/repositories/audit-log";
-import { findCompany, lockCompany } from "@/server/repositories/companies";
-import { findDepartment, listDepartments } from "@/server/repositories/departments";
+import { findCompany, lockCompany } from "@/modules/organisation/read-model";
+import { findDepartment, listDepartments } from "@/modules/organisation/read-model";
 import { findLevel, listLevels } from "@/modules/organisation";
 import { followDefaults } from "@/modules/balances";
 import { isUniqueViolation } from "@/server/repositories/errors";
@@ -46,7 +46,7 @@ import {
   listPendingRequestsOf,
   listPendingSelfRouted,
 } from "@/modules/leave/read-model";
-import { listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
+import { listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import {
   deleteSessionsOf,
   emailInUse,

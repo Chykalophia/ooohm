@@ -20,7 +20,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { DEFAULT_THEME } from "@/domain/appearance";
+import { DEFAULT_THEME } from "@/modules/organisation/domain";
 import { DEFAULT_LEAVE_TYPE_COLOR } from "@/modules/balances/domain";
 import { COLOR_MODES, DEFAULT_COLOR_MODE } from "@/domain/color-mode";
 

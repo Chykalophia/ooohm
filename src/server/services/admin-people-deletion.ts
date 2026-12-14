@@ -61,8 +61,8 @@ import { personLabel } from "@/domain/person";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
 import { recordAuditOnly, recordChange } from "@/server/repositories/change-log";
-import { type CompanyRow, findCompany, lockCompany } from "@/server/repositories/companies";
-import { listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
+import { type CompanyRow, findCompany, lockCompany } from "@/modules/organisation/read-model";
+import { listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import {
   clearManagerOf,
   clearScrubSchedule,
@@ -101,7 +101,7 @@ import {
   withdrawPendingRequestsOf,
   writeTombstone,
 } from "@/server/repositories/person-deletion";
-import { clearDepartmentsManagedBy } from "@/server/repositories/departments";
+import { clearDepartmentsManagedBy } from "@/modules/organisation/read-model";
 import { findPerson, listActiveAdmins, lockPerson, type PersonRow } from "@/server/repositories/users";
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
 import { listAuditEntriesAbout } from "./audit-log";

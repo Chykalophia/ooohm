@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { PERSON_NAME_MAX_LENGTH } from "@/domain/people";
-import { followsDarkMode, THEMES } from "@/domain/appearance";
+import { followsDarkMode, THEMES } from "@/modules/organisation/domain";
 import { COLOR_MODES, type ColorMode } from "@/domain/color-mode";
 import { formatInstantDate, ROLE_LABEL } from "@/lib/format";
 import { getAccount } from "@/server/services/account";

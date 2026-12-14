@@ -18,9 +18,9 @@ import {
 import { todayInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import { listHolidayDates } from "@/modules/calendar/read-model";
-import { findCompany } from "@/server/repositories/companies";
-import { listDepartments } from "@/server/repositories/departments";
-import { listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
+import { findCompany } from "@/modules/organisation/read-model";
+import { listDepartments } from "@/modules/organisation/read-model";
+import { listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import { listReportPeople, listReportRequestDays } from "@/modules/reports/infrastructure/drizzle-reports.repository";
 import { loadBalances } from "@/modules/balances";
 

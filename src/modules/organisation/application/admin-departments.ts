@@ -23,15 +23,15 @@ import {
   renameDepartment as renameDepartmentRow,
   setDepartmentManagerRow,
   setDepartmentMaxOffRow,
-} from "@/server/repositories/departments";
-import { lockCompany } from "@/server/repositories/companies";
+} from "@/modules/organisation/infrastructure/drizzle-departments.repository";
+import { lockCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { listPendingRequestsInDepartment } from "@/modules/leave/read-model";
 import { countDepartmentMembers, findMember, listPeopleNames } from "@/server/repositories/users";
-import { assertActiveAdmin, recordAdminChange } from "./admin-access";
+import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
 import { removeRulesOf } from "@/modules/balances";
 import { rerouteApprovals } from "@/modules/approvals";
-import { commitThenNotify, inTransaction } from "./notify";
+import { commitThenNotify, inTransaction } from "@/server/services/notify";
 
 function payload(row: DepartmentRow): Unattributed<DepartmentEventPayload> {
   return { departmentId: row.id, name: row.name, managerId: row.managerId, maxOff: row.maxOff };

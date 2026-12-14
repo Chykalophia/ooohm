@@ -4,11 +4,11 @@ import "server-only";
  * anyone is signed in, so it never fails: with no company yet, or no database to ask,
  * the default look applies.
  */
-import { type Appearance, DEFAULT_APPEARANCE, readAppearance } from "@/domain/appearance";
-import { type LogoRef, appLogoRef, parseLogoFile, readStoredLogo } from "@/domain/company-logo";
+import { type Appearance, DEFAULT_APPEARANCE, readAppearance } from "@/modules/organisation/domain/appearance";
+import { type LogoRef, appLogoRef, parseLogoFile, readStoredLogo } from "@/modules/organisation/domain/company-logo";
 import type { ServiceContext } from "@/server/context";
 import { log } from "@/lib/log";
-import { type CompanyRow, findCompany, findDeploymentAppearance, findDeploymentBrand, findLogoFile } from "@/server/repositories/companies";
+import { type CompanyRow, findCompany, findDeploymentAppearance, findDeploymentBrand, findLogoFile } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
 
 export async function getAppearance(ctx: ServiceContext): Promise<Appearance> {
   try {

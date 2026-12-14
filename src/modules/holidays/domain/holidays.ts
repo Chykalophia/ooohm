@@ -4,9 +4,9 @@
  * submitted after it exists: submitted requests keep the per-year day split stored
  * with them, so adding or deleting a holiday never changes a past balance.
  */
-import { type CalendarDate, eachDate, fromEpochDay, isCalendarDate, isoWeekday, spanInDays, toEpochDay } from "./calendar-date";
-import { DomainError } from "./errors";
-import { oneLine } from "./text";
+import { type CalendarDate, eachDate, fromEpochDay, isCalendarDate, isoWeekday, spanInDays, toEpochDay } from "@/domain/calendar-date";
+import { DomainError } from "@/domain/errors";
+import { oneLine } from "@/domain/text";
 
 export const HOLIDAY_NAME_MAX_LENGTH = 100;
 

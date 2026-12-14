@@ -1,9 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { HOLIDAY_NAME_MAX_LENGTH, HOLIDAY_RANGE_MAX_DAYS } from "@/domain/holidays";
+import { HOLIDAY_NAME_MAX_LENGTH, HOLIDAY_RANGE_MAX_DAYS } from "@/modules/holidays/domain";
 import { formatCount, formatDateSpan, formatRecountOutcome } from "@/lib/format";
-import { addHoliday, addHolidayRange, addUsFederalHolidays, deleteHolidays, renameHolidays } from "@/server/services/admin-holidays";
+import { addHoliday, addHolidayRange, addUsFederalHolidays, deleteHolidays, renameHolidays } from "@/modules/holidays";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";

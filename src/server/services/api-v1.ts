@@ -20,7 +20,7 @@ import type { ServiceContext } from "@/server/context";
 import { listBalanceSubjects, listLeaveRequestsPage, listUsersPage } from "@/server/repositories/api-reads";
 import { listAllowances, sumBookedDays } from "@/modules/balances/read-model";
 import { findCompanySettings } from "@/server/repositories/calendar";
-import { listHolidayRows } from "@/server/repositories/holidays";
+import { listHolidayRows } from "@/modules/holidays/read-model";
 import { listAllLeaveTypes, listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
 import { companyEventExists, listCompanyEvents } from "@/server/repositories/outbox";
 import { allowanceYearsFor, balanceInputs, loadAllowanceDefaults } from "@/modules/balances";

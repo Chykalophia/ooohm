@@ -20,7 +20,7 @@ import type { Actor } from "@/domain/actor";
 import { assertCanAdminister } from "@/domain/admin-permissions";
 import { DomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES, type AdminEventType, type HolidayEventPayload, type Unattributed } from "@/domain/events";
-import { assertHolidayDate, holidayRangeDates, isHolidayYear, normalizeHolidayName, usFederalHolidays } from "@/domain/holidays";
+import { assertHolidayDate, holidayRangeDates, isHolidayYear, normalizeHolidayName, usFederalHolidays } from "@/modules/holidays/domain/holidays";
 import { isUuid } from "@/domain/ids";
 import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
@@ -33,10 +33,10 @@ import {
   insertHolidays,
   listHolidayRows,
   renameHolidays as renameHolidayRows,
-} from "@/server/repositories/holidays";
-import { assertActiveAdmin, recordAdminChange } from "./admin-access";
+} from "@/modules/holidays/infrastructure/drizzle-holidays.repository";
+import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
 import { type HolidayFact, type RecountOutcome, recountLeave } from "@/modules/leave";
-import { commitThenNotify, inTransaction } from "./notify";
+import { commitThenNotify, inTransaction } from "@/server/services/notify";
 
 function payload(row: HolidayRow): Unattributed<HolidayEventPayload> {
   return { holidayId: row.id, date: row.date, name: row.name };

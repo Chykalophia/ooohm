@@ -29,7 +29,7 @@ import type { Role } from "@/domain/actor";
 import { type CalendarDate, fromEpochDay, isCalendarDate, toEpochDay } from "@/domain/calendar-date";
 import { isSupportedTimeZone } from "@/domain/company-settings";
 import { DomainError } from "@/domain/errors";
-import { normalizeHolidayName } from "@/domain/holidays";
+import { normalizeHolidayName } from "@/modules/holidays/domain";
 import { splitLeaveDaysByYear, type YearDays } from "@/modules/leave/domain";
 import { type DayPortion, type LeaveRange, type LeaveStatus, MAX_REQUEST_SPAN_DAYS, NOTE_MAX_LENGTH } from "@/modules/leave/domain";
 import {

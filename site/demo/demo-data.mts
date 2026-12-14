@@ -12,7 +12,7 @@ import { resolveDatabaseConfig } from "../../src/db/config";
 import { openDatabase } from "../../src/db/connect";
 import * as s from "../../src/db/schema";
 import { nonEmptyEnv } from "../../src/lib/integration-env";
-import { usFederalHolidays } from "../../src/domain/holidays";
+import { usFederalHolidays } from "@/modules/holidays/domain";
 import { splitLeaveDaysByYear } from "../../src/modules/leave/domain/leave-days";
 import { isLocalDatabase } from "./local-db.mjs";
 

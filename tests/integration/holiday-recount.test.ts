@@ -5,7 +5,7 @@ import { isDomainError } from "@/domain/errors";
 import { and, eq, inArray } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { updateCompanySettings } from "@/server/services/admin-company";
-import { addHoliday, addUsFederalHolidays, deleteHoliday } from "@/server/services/admin-holidays";
+import { addHoliday, addUsFederalHolidays, deleteHoliday } from "@/modules/holidays";
 import { decideLeaveRequest } from "@/modules/approvals";
 import { getBalanceSummary } from "@/modules/balances";
 import { cancelLeaveRequest, submitLeaveRequest } from "@/modules/leave";

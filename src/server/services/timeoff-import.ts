@@ -67,7 +67,7 @@ import type { ServiceContext } from "@/server/context";
 import { type AuditEntry, recordChange } from "@/server/repositories/change-log";
 import { type CompanyRow, lockCompany, updateCompany } from "@/server/repositories/companies";
 import { insertDepartment } from "@/server/repositories/departments";
-import { insertHolidays, listHolidayRows } from "@/server/repositories/holidays";
+import { insertHolidays, listHolidayRows } from "@/modules/holidays/read-model";
 import {
   countCompanyLeaveRequests,
   countRequestsByLeaveType,

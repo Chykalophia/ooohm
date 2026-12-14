@@ -15,7 +15,7 @@ import {
   listHolidaysForAdmin,
   renameHoliday,
   renameHolidays,
-} from "@/server/services/admin-holidays";
+} from "@/modules/holidays";
 import {
   createLeaveType,
   getLeaveTypeForAdmin,

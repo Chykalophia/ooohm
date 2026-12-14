@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { yearHasHolidays } from "@/domain/calendar";
 import type { CalendarFilter } from "@/domain/calendar-visibility";
-import { isHolidayYear } from "@/domain/holidays";
+import { isHolidayYear } from "@/modules/holidays/domain";
 import { formatMonth } from "@/lib/format";
 import { getMonthCalendar, getYearCalendar } from "@/server/services/calendar";
 import { AppPage } from "@/components/layout/app-page";

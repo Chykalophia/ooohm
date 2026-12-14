@@ -55,3 +55,35 @@ test("dependency-cruiser scans the application and detects boundary violations a
     rmSync(fixture, { recursive: true, force: true });
   }
 });
+
+test("the real config rejects deep imports into a module and wrong-way layer imports", () => {
+  const fixture = mkdtempSync(path.join(os.tmpdir(), "ooohm-modules-"));
+  const write = (file: string, text: string) => {
+    mkdirSync(path.dirname(path.join(fixture, file)), { recursive: true });
+    writeFileSync(path.join(fixture, file), text);
+  };
+  try {
+    write("tsconfig.json", "{}");
+    write("src/modules/a/index.ts", 'export * from "./application/use";\n');
+    write("src/modules/a/application/use.ts", 'import "../infrastructure/repo";\nexport const use = 1;\n');
+    write("src/modules/a/infrastructure/repo.ts", 'import "../application/use";\nexport const repo = 1;\n');
+    write("src/modules/a/ui/view.ts", 'import "../infrastructure/repo";\nexport const view = 1;\n');
+    write("src/modules/a/domain/rule.ts", 'import "../infrastructure/repo";\nexport const rule = 1;\n');
+    write("src/modules/b/application/other.ts", 'import "../../a/application/use";\nexport const other = 1;\n');
+    write("src/app/page.ts", 'import "../modules/a/application/use";\nexport const page = 1;\n');
+    writeFileSync(path.join(fixture, "cruiser.cjs"), `module.exports = require(${JSON.stringify(path.join(root, ".dependency-cruiser.cjs"))});\n`);
+    let output = "";
+    try {
+      output = execFileSync(depcruise, ["src", "--config", "cruiser.cjs", "--output-type", "json"], { cwd: fixture, encoding: "utf8" });
+    } catch (error) {
+      output = (error as { stdout?: string }).stdout ?? "";
+    }
+    const report = JSON.parse(output) as { summary: { violations: Array<{ rule: { name: string } }> } };
+    const rules = new Set(report.summary.violations.map(({ rule }) => rule.name));
+    for (const name of ["no-deep-import-from-outside", "no-deep-import-across-modules", "module-layers-ui", "module-layers-infrastructure", "module-domain-is-pure"]) {
+      assert.ok(rules.has(name), `${name} should fire; got ${[...rules].join(", ")}`);
+    }
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});

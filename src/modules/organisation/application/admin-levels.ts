@@ -20,12 +20,12 @@ import {
   listLevelsWithCounts,
   lockLevel,
   renameLevel as renameLevelRow,
-} from "@/server/repositories/levels";
+} from "@/modules/organisation/infrastructure/drizzle-levels.repository";
 import { countLevelMembers } from "@/server/repositories/users";
 import { lockCompany } from "@/server/repositories/companies";
-import { assertActiveAdmin, recordAdminChange } from "./admin-access";
-import { removeRulesOf } from "./admin-allowance-rules";
-import { inTransaction } from "./notify";
+import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
+import { removeRulesOf } from "@/server/services/allowance-rule-removal";
+import { inTransaction } from "@/server/services/notify";
 
 function payload(row: LevelRow): Unattributed<LevelEventPayload> {
   return { levelId: row.id, name: row.name };

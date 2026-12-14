@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { listAllowanceRulesForAdmin, removeAllowanceRule, setAllowanceRule } from "@/server/services/admin-allowance-rules";
 import { createDepartment, deleteDepartment } from "@/server/services/admin-departments";
-import { createLevel, deleteLevel, listLevelsForAdmin, renameLevel } from "@/server/services/admin-levels";
+import { createLevel, deleteLevel, listLevelsForAdmin, renameLevel } from "@/modules/organisation";
 import { deactivatePerson, updatePerson } from "@/server/services/admin-people";
 import { deletePerson } from "@/server/services/admin-people-deletion";
 import { getBalanceSummary } from "@/server/services/balances";

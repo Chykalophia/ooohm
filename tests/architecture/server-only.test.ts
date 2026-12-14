@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
@@ -17,7 +17,13 @@ function typeScriptFiles(directory: string): string[] {
 }
 
 test("server files import server-only, with only the recorded baseline allowed", () => {
+  const moduleDirs = existsSync(path.join(root, "src/modules"))
+    ? readdirSync(path.join(root, "src/modules"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).flatMap((entry) =>
+        ["application", "infrastructure"].map((layer) => path.join(root, "src/modules", entry.name, layer)).filter((dir) => existsSync(dir)),
+      )
+    : [];
   const files = [
+    ...moduleDirs.flatMap(typeScriptFiles),
     ...typeScriptFiles(path.join(root, "src/server")),
     ...typeScriptFiles(path.join(root, "src/db")),
     ...typeScriptFiles(path.join(root, "src/lib")).filter((file) => !sharedLibFiles.has(path.relative(root, file).split(path.sep).join("/"))),

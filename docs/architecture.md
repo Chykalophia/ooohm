@@ -977,8 +977,8 @@ several hours, up to about a day), whatever `REFRESH-INTERVAL` says.
 
 ## Reports
 
-`/reports` (`getLeaveReport`, `src/server/services/reports.ts`; the rules are pure functions in
-`src/domain/reports.ts`) shows how much time off was taken in a year, for admins and managers only
+`/reports` (`getLeaveReport`, `src/modules/reports/application/queries/get-leave-report.ts`; the rules are pure functions in
+`src/modules/reports/domain/reports.ts`) shows how much time off was taken in a year, for admins and managers only
 (`canViewReports`): anyone else gets the 404 page, and the header shows the **Reports** link only to them.
 
 - **Scope** (`reportScopeFor`): an admin sees the whole company; a manager sees the people who report to them

@@ -5,7 +5,7 @@ import * as schema from "@/db/schema";
 import { getCompanySettings, updateCompanyAppearance, updateCompanySettings } from "@/server/services/admin-company";
 import { getAppearance } from "@/server/services/appearance";
 import { createDepartment, deleteDepartment, listDepartmentsForAdmin, renameDepartment } from "@/server/services/admin-departments";
-import { createLevel, deleteLevel, listLevelsForAdmin } from "@/server/services/admin-levels";
+import { createLevel, deleteLevel, listLevelsForAdmin } from "@/modules/organisation";
 import {
   addHoliday,
   addHolidayRange,

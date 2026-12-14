@@ -1,4 +1,5 @@
-import { departmentParamSchema, readParam, yearParamSchema } from "./calendar-input";
+import "server-only";
+import { departmentParamSchema, readParam, yearParamSchema } from "@/shared/lib/calendar-input";
 
 type Params = Record<string, string | string[] | undefined>;
 

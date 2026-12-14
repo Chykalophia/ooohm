@@ -14,15 +14,15 @@ import {
   type ReportRequest,
   reportCsv,
   reportScopeFor,
-} from "@/domain/reports";
+} from "@/modules/reports/domain/reports";
 import { todayInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import { listHolidayDates } from "@/server/repositories/calendar";
 import { findCompany } from "@/server/repositories/companies";
 import { listDepartments } from "@/server/repositories/departments";
 import { listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
-import { listReportPeople, listReportRequestDays } from "@/server/repositories/reports";
-import { loadBalances } from "./balances";
+import { listReportPeople, listReportRequestDays } from "@/modules/reports/infrastructure/drizzle-reports.repository";
+import { loadBalances } from "@/server/services/balances";
 
 /** Which slice of the leave a report shows. */
 export interface LeaveReportQuery {

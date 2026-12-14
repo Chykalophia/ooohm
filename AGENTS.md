@@ -72,6 +72,7 @@ Layered; dependencies point downward only. Full rules in `docs/architecture.md`.
 - `deploy/`: the production compose file, Caddyfile, backup/restore scripts and systemd timer. Runbook: `docs/deploy.md`.
 - `src/app/api/v1/**`: the REST API. Routes are one line through `_lib/api-get.ts` → `_lib/handler.ts` (auth, rate limits, errors); keep `_lib/openapi.ts` in sync (a test checks).
 - `src/domain/**`: pure rules (approval rule, day counting, status machine, permissions, `DomainError`). No I/O, Next, Drizzle or env.
+- `src/modules/<m>/**`: feature modules (live: `reports`, `organisation`; template in `src/modules/README.md`, how-to in `docs/module-onboarding.md`). Import only `@/modules/<m>` from outside; dependency-cruiser enforces it. Moved code lives here, not in the layer folders below.
 - `src/shared/kernel/**`: shared foundational types and pure ID/result primitives; keep dependencies pointed down into the kernel.
 - `src/server/context.ts` / `src/server/runtime.ts`: the injected `ServiceContext` type and the app's composition root.
 - `src/db/config.ts` / `src/db/connect.ts`: the one place a database is chosen and opened (Postgres with pooler detection, or embedded PGlite with its directory lock). Scripts, the worker and tests open it there too. Raw `execute()` results differ by driver: use the query builder, or `executeRows` (`src/db/rows.ts`).

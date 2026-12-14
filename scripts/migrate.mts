@@ -25,5 +25,11 @@ if (args.includes("--if-production") && env.VERCEL_ENV !== "production") {
 }
 
 const config = resolveDatabaseConfig(env);
+if (config.kind === "postgres" && !config.separateOwner) {
+  console.warn(
+    "DATABASE_ADMIN_URL is not set: migrations run as the app's own login, so one role can both change the schema and serve requests. " +
+      "Create the roles in deploy/db/roles.sql and set DATABASE_ADMIN_URL (docs/hosting.md#database-roles).",
+  );
+}
 await migrateDatabase(config, { purpose: "pnpm db:migrate" });
 console.log(config.kind === "embedded" ? `Migrations applied to the embedded database at ${config.dataDir}.` : "Migrations applied.");

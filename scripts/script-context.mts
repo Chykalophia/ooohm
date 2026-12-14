@@ -16,17 +16,19 @@ import { createUuidIdGenerator } from "../src/shared/kernel/id-generator";
  * @param options.secrets Default: a box that refuses, for processes without the key.
  * @param options.webhookTargets Default: {@link STRICT_TARGET_POLICY}.
  * @param options.adapters Default: an empty registry.
+ * @param options.erasureDb The handle that may change `audit_log` (`DATABASE_ERASURE_URL`). Default: none, so `db` does.
  */
 export function scriptContext(
   db: Database,
   name: string,
-  options: { secrets?: SecretBox; webhookTargets?: TargetPolicy; adapters?: AdapterRegistry } = {},
+  options: { secrets?: SecretBox; webhookTargets?: TargetPolicy; adapters?: AdapterRegistry; erasureDb?: Database } = {},
 ): ServiceContext {
   const refuse = (what: string) => async (): Promise<never> => {
     throw new Error(`The ${name} does not ${what}.`);
   };
   return {
     db,
+    ...(options.erasureDb ? { erasureDb: options.erasureDb } : {}),
     ids: createUuidIdGenerator(),
     mailer: refuse("send email"),
     defer: (task) => void task(),

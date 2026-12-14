@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { db } from "@/db";
+import { db, erasureDb } from "@/db";
 import { issueSignInLink } from "@/lib/auth";
 import { deriveLinkKey } from "@/lib/email-link-token";
 import { env } from "@/lib/env";
@@ -32,6 +32,7 @@ export function setBackgroundWake(wake: (() => Promise<void>) | undefined): void
 export function serviceContext(): ServiceContext {
   return {
     db,
+    ...(erasureDb ? { erasureDb } : {}),
     ids: createUuidIdGenerator(),
     mailer: sendMail,
     defer: (task) => after(task),

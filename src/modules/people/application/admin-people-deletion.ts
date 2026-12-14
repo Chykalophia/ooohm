@@ -411,6 +411,15 @@ async function executeDeletion(
   return { tombstoneName: name, counts };
 }
 
+/**
+ * The context an erasing transaction runs in. Erasure deletes and rewrites `audit_log`
+ * rows, which only the erasure login may do when `DATABASE_ERASURE_URL` is set; every
+ * other transaction runs as the app role and can only add to the log.
+ */
+function erasureContext(ctx: ServiceContext): ServiceContext {
+  return ctx.erasureDb ? { ...ctx, db: ctx.erasureDb } : ctx;
+}
+
 /** Locks the company and checks the actor is still an active admin of it. */
 async function beginAdminChange(tx: Transaction, actor: Actor): Promise<CompanyRow> {
   const company = await lockCompany(tx, actor.companyId);
@@ -440,7 +449,7 @@ export async function deletePerson(
   assertCanAdminister(actor);
   const mode = input.mode;
   if (!isDeletionMode(mode)) throw new DomainError("invalid_input", "Unknown delete mode.");
-  return inTransaction(ctx, async (tx): Promise<DeletionOutcome> => {
+  return inTransaction(erasureContext(ctx), async (tx): Promise<DeletionOutcome> => {
     const company = await beginAdminChange(tx, actor);
     const person = await lockPerson(tx, actor.companyId, userId);
     if (!person) throw new DomainError("not_found");
@@ -555,7 +564,7 @@ type DueScrubOutcome = "scrubbed" | "blocked" | "gone" | "failed";
 
 async function runOneDueScrub(ctx: ServiceContext, id: string, companyId: string, now: Date): Promise<DueScrubOutcome> {
   try {
-    const outcome = await inTransaction(ctx, async (tx): Promise<DueScrubOutcome> => {
+    const outcome = await inTransaction(erasureContext(ctx), async (tx): Promise<DueScrubOutcome> => {
       if (!(await lockCompany(tx, companyId))) return "gone";
       const person = await lockPerson(tx, companyId, id);
       if (!person?.scrubScheduledAt || person.scrubScheduledAt.getTime() > now.getTime()) return "gone";

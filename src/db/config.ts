@@ -20,10 +20,21 @@ export interface PostgresConfig {
   /** What the app, the worker and the jobs connect with (pooled, when the host offers a pooler). */
   url: string;
   /**
-   * A direct connection for migrations: `DATABASE_URL_UNPOOLED` when set, else `url`. DDL
-   * and the migrator's session state need a real session, not a transaction pooler.
+   * The connection migrations run over, which may create and alter tables: the owner's
+   * `DATABASE_ADMIN_URL` when set, else `DATABASE_URL_UNPOOLED`, else `url`. DDL and the
+   * migrator's session state need a real session, not a transaction pooler.
    */
   migrationUrl: string;
+  /**
+   * Whether `DATABASE_ADMIN_URL` is set, so the owner role (DDL) and the app role (data
+   * only) are different logins. False means one role does both (ADR-0006).
+   */
+  separateOwner: boolean;
+  /**
+   * `DATABASE_ERASURE_URL`: a login that may change `audit_log` rows, used only to erase a
+   * person's data. When unset, erasure uses `url` and the app role keeps that right.
+   */
+  erasureUrl: string | undefined;
   /**
    * Whether the driver may use named prepared statements. False behind a transaction
    * pooler (PgBouncer in transaction mode, Supavisor on 6543, Neon's `-pooler` host),
@@ -84,7 +95,7 @@ export function usesTransactionPooler(url: string, pooler?: string): boolean {
 
 /**
  * Reads the database settings: `OOOHM_DB`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`,
- * `DATABASE_POOLER`, `DATABASE_POOL_MAX`, `DATABASE_SERVERLESS`, `VERCEL` and
+ * `DATABASE_ADMIN_URL`, `DATABASE_ERASURE_URL`, `DATABASE_POOLER`, `DATABASE_POOL_MAX`, `DATABASE_SERVERLESS`, `VERCEL` and
  * `OOOHM_DATA_DIR`.
  *
  * @throws Error with a readable message when nothing usable is configured.
@@ -116,7 +127,9 @@ export function resolveDatabaseConfig(env: Env): DatabaseConfig {
   return {
     kind: "postgres",
     url,
-    migrationUrl: value(env, "DATABASE_URL_UNPOOLED") ?? url,
+    migrationUrl: value(env, "DATABASE_ADMIN_URL") ?? value(env, "DATABASE_URL_UNPOOLED") ?? url,
+    separateOwner: value(env, "DATABASE_ADMIN_URL") !== undefined,
+    erasureUrl: value(env, "DATABASE_ERASURE_URL"),
     prepare: !usesTransactionPooler(url, pooler),
     max,
     idleTimeout: serverless ? SERVERLESS_IDLE_SECONDS : undefined,

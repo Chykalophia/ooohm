@@ -33,7 +33,7 @@
  * WEBHOOK_ALLOW_INSECURE, WEBHOOK_ALLOW_PRIVATE and the two WORKER_* intervals (see
  * src/lib/worker-env.ts). It never sees the auth secret or SMTP credentials.
  */
-import { openDatabase } from "../src/db/connect";
+import { connectPostgres, openDatabase } from "../src/db/connect";
 import { createSecretBox } from "../src/lib/integration-crypto";
 import { log } from "../src/lib/log";
 import { createSafeFetch } from "../src/lib/safe-fetch";
@@ -50,7 +50,12 @@ const env = loadWorkerEnv();
 const webhookTargets = { allowInsecure: env.WEBHOOK_ALLOW_INSECURE, allowPrivate: env.WEBHOOK_ALLOW_PRIVATE };
 // Embedded mode: refuses (with who holds it) while the app has the data directory open.
 const handle = await openDatabase(env.database, { purpose: "pnpm worker", max: 5 });
+const erasureHandle =
+  env.database.kind === "postgres" && env.database.erasureUrl !== undefined
+    ? connectPostgres(env.database, { url: env.database.erasureUrl, max: 2 })
+    : undefined;
 const ctx = scriptContext(handle.db, "worker", {
+  ...(erasureHandle ? { erasureDb: erasureHandle.db } : {}),
   secrets: createSecretBox(env.WEBHOOK_ENCRYPTION_KEY),
   webhookTargets,
   adapters: adapterRegistry,
@@ -138,5 +143,6 @@ await Promise.all([
   ),
 ]);
 
+await erasureHandle?.close();
 await handle.close();
 log.info({}, "worker_stopped");

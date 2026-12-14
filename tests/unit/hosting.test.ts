@@ -15,7 +15,7 @@ import { createTickScheduler } from "@/modules/jobs";
 describe("database configuration", () => {
   test("a Postgres URL: direct, prepared statements on, a normal pool; migrations use the unpooled URL when given", () => {
     const c = resolveDatabaseConfig({ DATABASE_URL: "postgres://u:p@db:5432/ooohm" });
-    assert.deepEqual(c, { kind: "postgres", url: "postgres://u:p@db:5432/ooohm", migrationUrl: "postgres://u:p@db:5432/ooohm", prepare: true, max: 10, idleTimeout: undefined });
+    assert.deepEqual(c, { kind: "postgres", url: "postgres://u:p@db:5432/ooohm", migrationUrl: "postgres://u:p@db:5432/ooohm", separateOwner: false, erasureUrl: undefined, prepare: true, max: 10, idleTimeout: undefined });
     const neon = resolveDatabaseConfig({
       DATABASE_URL: "postgresql://u:p@ep-cool-1-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
       DATABASE_URL_UNPOOLED: "postgresql://u:p@ep-cool-1.us-east-2.aws.neon.tech/neondb?sslmode=require",
@@ -27,6 +27,21 @@ describe("database configuration", () => {
     assert.equal(neon.migrationUrl, "postgresql://u:p@ep-cool-1.us-east-2.aws.neon.tech/neondb?sslmode=require");
     assert.match(neon.url, /sslmode=require/, "the URL (and its sslmode) reaches the driver unchanged");
     assert.deepEqual([neon.max, neon.idleTimeout], [3, 20], "serverless: a small pool that lets go when idle");
+  });
+
+  test("DATABASE_ADMIN_URL is the owner login that migrations use; DATABASE_ERASURE_URL is carried for erasure", () => {
+    const c = resolveDatabaseConfig({
+      DATABASE_URL: "postgres://ooohm_app:p@db/ooohm",
+      DATABASE_URL_UNPOOLED: "postgres://ooohm_app:p@direct/ooohm",
+      DATABASE_ADMIN_URL: "postgres://ooohm_owner:p@direct/ooohm",
+      DATABASE_ERASURE_URL: "postgres://ooohm_erasure:p@db/ooohm",
+    });
+    assert.equal(c.kind, "postgres");
+    if (c.kind !== "postgres") return;
+    assert.equal(c.migrationUrl, "postgres://ooohm_owner:p@direct/ooohm", "the admin URL wins over the unpooled one");
+    assert.equal(c.separateOwner, true);
+    assert.equal(c.erasureUrl, "postgres://ooohm_erasure:p@db/ooohm");
+    assert.equal(c.url, "postgres://ooohm_app:p@db/ooohm", "requests use the app role");
   });
 
   test("transaction poolers are detected by Neon's host, Supabase's port 6543, or DATABASE_POOLER", () => {

@@ -22,6 +22,11 @@ export type Mailer = (message: MailMessage) => Promise<void>;
  */
 export interface ServiceContext {
   db: Database;
+  /**
+   * A handle whose role may change `audit_log` rows (`DATABASE_ERASURE_URL`), used only
+   * by the erasure of a person's data. Absent: `db` does it (one role, or embedded).
+   */
+  erasureDb?: Database;
   /** Generates unique record and event IDs; injectable for deterministic tests. */
   ids: IdGenerator;
   mailer: Mailer;

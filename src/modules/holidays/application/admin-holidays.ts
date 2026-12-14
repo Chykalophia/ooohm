@@ -25,7 +25,7 @@ import { isUuid } from "@/domain/ids";
 import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import { findCompany, lockCompany } from "@/modules/organisation/read-model";
-import { isUniqueViolation } from "@/server/repositories/errors";
+import { isUniqueViolation } from "@/db/errors";
 import {
   deleteHolidays as deleteHolidayRows,
   findHolidays,

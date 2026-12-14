@@ -39,7 +39,7 @@ import { findCompany, lockCompany } from "@/modules/organisation/read-model";
 import { findDepartment, listDepartments } from "@/modules/organisation/read-model";
 import { findLevel, listLevels } from "@/modules/organisation";
 import { followDefaults } from "@/modules/balances";
-import { isUniqueViolation } from "@/server/repositories/errors";
+import { isUniqueViolation } from "@/db/errors";
 import { countLiveEndpoints } from "@/modules/integrations/read-model";
 import {
   listPendingAssignedTo,

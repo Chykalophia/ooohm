@@ -32,7 +32,7 @@ import {
 import { lockAllowancesFrom, setAllowanceDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
 import { lockCompany } from "@/modules/organisation/read-model";
 import { findDepartment, listDepartments } from "@/modules/organisation/read-model";
-import { isUniqueViolation } from "@/server/repositories/errors";
+import { isUniqueViolation } from "@/db/errors";
 import { findLeaveType, listAllLeaveTypes } from "@/modules/organisation/read-model";
 import { findLevel, listLevels } from "@/modules/organisation/read-model";
 import { lockMembers } from "@/modules/people/read-model";

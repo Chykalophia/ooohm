@@ -11,10 +11,10 @@ import "server-only";
  */
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
-import { databaseErrorCode } from "@/server/repositories/errors";
-import { claimJob, finishJob } from "@/server/repositories/scheduled-jobs";
+import { databaseErrorCode } from "@/db/errors";
+import { claimJob, finishJob } from "@/modules/jobs/infrastructure/drizzle-scheduled-jobs.repository";
 import { runDueScrubs } from "@/modules/people";
-import { pruneExpiredSignIns, pruneIntegrationData } from "./retention";
+import { pruneExpiredSignIns, pruneIntegrationData } from "@/modules/jobs/application/retention";
 import { runYearRollover } from "@/modules/balances";
 
 const HOUR = 3_600_000;

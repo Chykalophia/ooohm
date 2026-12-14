@@ -11,7 +11,7 @@ import { ADMIN_EVENT_TYPES, type LevelEventPayload, type Unattributed } from "@/
 import { isUuid } from "@/domain/ids";
 import { normalizeLevelName } from "@/modules/people/domain";
 import type { ServiceContext } from "@/server/context";
-import { isUniqueViolation } from "@/server/repositories/errors";
+import { isUniqueViolation } from "@/db/errors";
 import {
   deleteLevel as deleteLevelRow,
   findLevelByName,

@@ -6,7 +6,7 @@ import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
 import type { Actor } from "@/domain/actor";
 import type { LeaveStatus } from "@/modules/leave/domain";
-import { violatedConstraint } from "@/server/repositories/errors";
+import { violatedConstraint } from "@/db/errors";
 import { getMonthCalendar, getTeamCalendar, getYearCalendar } from "@/modules/calendar";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";

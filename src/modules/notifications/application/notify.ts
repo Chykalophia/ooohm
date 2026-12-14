@@ -39,7 +39,7 @@ function wakeAfterCommit(ctx: ServiceContext): void {
  * Runs `work` in a transaction ({@link inTransaction}), then sends the notifications it
  * returned, all about `companyId` (whose accent they take). The only way services send
  * mail: ordering is fixed here, so no service can email about a change that later rolls
- * back. See `src/server/notifications` for the types and how each is built and sent.
+ * back. See `src/modules/notifications/application/notifications` for the types and how each is built and sent.
  */
 export async function commitThenNotify<T>(
   ctx: ServiceContext,

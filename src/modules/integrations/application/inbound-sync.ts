@@ -29,7 +29,7 @@ import type { InboundBalance, InboundUser } from "@/modules/integrations/applica
 import { findAllowance } from "@/modules/balances/read-model";
 import { recordChange } from "@/modules/audit/read-model";
 import { findCompany, lockCompany } from "@/modules/organisation/read-model";
-import { isUniqueViolation } from "@/server/repositories/errors";
+import { isUniqueViolation } from "@/db/errors";
 import { findLeaveTypeByCode } from "@/modules/organisation/read-model";
 import { findPersonByEmail, insertPerson, lockMember, type PersonRow, updatePerson } from "@/modules/people/read-model";
 import { assertActiveAdmin } from "@/modules/audit/recording";

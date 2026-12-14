@@ -27,7 +27,7 @@ import {
 import { getPersonDetail, getPersonFormOptions, listPeople } from "@/modules/people";
 import { getBalanceSummary } from "@/modules/balances";
 import { getDashboard, submitLeaveRequest } from "@/modules/leave";
-import { isUniqueViolation } from "@/server/repositories/errors";
+import { isUniqueViolation } from "@/db/errors";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, requestDaysOf, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";

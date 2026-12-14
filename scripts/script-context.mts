@@ -4,10 +4,10 @@
  * than drop anything silently; there is no app URL, and `defer` runs its task at once.
  */
 import type { Database } from "../src/db/types";
-import { STRICT_TARGET_POLICY, type TargetPolicy } from "@/modules/integrations/domain";
+import { STRICT_TARGET_POLICY, type TargetPolicy } from "../src/modules/integrations/domain/webhook-target";
 import { type SecretBox, unavailableSecretBox } from "../src/lib/integration-crypto";
 import type { ServiceContext } from "../src/server/context";
-import { type AdapterRegistry, createAdapterRegistry } from "@/modules/integrations/adapter";
+import { type AdapterRegistry, createAdapterRegistry } from "../src/modules/integrations/application/integrations/adapter";
 import { createUuidIdGenerator } from "../src/shared/kernel/id-generator";
 
 /**

@@ -3,9 +3,9 @@
  * person setting it up types in. Shared by the web setup (`/setup`) and `pnpm db:seed`.
  */
 import { COMPANY_NAME_MAX_LENGTH, isSupportedTimeZone } from "@/modules/organisation/domain";
-import { DomainError } from "./errors";
+import { DomainError } from "@/domain/errors";
 import { normalizeEmail, normalizePersonName } from "@/modules/people/domain";
-import { oneLine } from "./text";
+import { oneLine } from "@/domain/text";
 
 /**
  * The leave types a new company starts with, PTO first: the first active type is the

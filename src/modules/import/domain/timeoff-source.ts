@@ -5,7 +5,7 @@
  * tables of its SQLite database: `Companies`, `Departments`, `Users`, `LeaveTypes`,
  * `Leaves`, `BankHolidays`, `user_allowance_adjustment`, `schedule`), so the importer can
  * read a TimeOff file and the balance rules can be checked against it. No TimeOff code is
- * used: the reader (`src/server/importers/timeoff`) fills these records, and everything
+ * used: the reader (`src/modules/import/infrastructure`) fills these records, and everything
  * else works on them.
  *
  * Dates are `YYYY-MM-DD` (TimeOff stores date-times at UTC midnight); timestamps are ISO

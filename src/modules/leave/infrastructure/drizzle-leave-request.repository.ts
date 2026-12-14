@@ -6,7 +6,7 @@ import type { Executor, Transaction } from "@/db/types";
 import type { LeaveStatus } from "@/modules/leave/domain";
 import type { PageRequest } from "@/domain/paging";
 import { activeInRange } from "@/modules/calendar/read-model";
-import { cursorInstant, keysetPage } from "@/server/repositories/keyset";
+import { cursorInstant, keysetPage } from "@/db/keyset";
 
 export type LeaveRequestRow = typeof leaveRequests.$inferSelect;
 export type NewLeaveRequest = typeof leaveRequests.$inferInsert;

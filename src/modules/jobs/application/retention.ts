@@ -10,7 +10,7 @@ import {
   pruneExpiredVerifications,
   pruneFinishedAdapterDeliveries,
   pruneFinishedWebhookDeliveries,
-} from "@/server/repositories/retention";
+} from "@/modules/jobs/infrastructure/drizzle-retention.repository";
 
 /** Days kept of finished deliveries and of dispatched outbox events (which `/api/v1/events` replays). */
 export const RETENTION_DAYS = 90;

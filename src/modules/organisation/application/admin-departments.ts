@@ -25,7 +25,7 @@ import {
   setDepartmentMaxOffRow,
 } from "@/modules/organisation/infrastructure/drizzle-departments.repository";
 import { lockCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
-import { isUniqueViolation } from "@/server/repositories/errors";
+import { isUniqueViolation } from "@/db/errors";
 import { listPendingRequestsInDepartment } from "@/modules/leave/read-model";
 import { countDepartmentMembers, findMember, listPeopleNames } from "@/modules/people/read-model";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";

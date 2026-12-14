@@ -18,7 +18,7 @@ import { type LeaveTypeSettings, normalizeLeaveTypeSettings } from "@/modules/ba
 import type { Transaction } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
 import { lockCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
-import { isUniqueViolation } from "@/server/repositories/errors";
+import { isUniqueViolation } from "@/db/errors";
 import {
   findLeaveTypeForAdmin,
   insertLeaveType,

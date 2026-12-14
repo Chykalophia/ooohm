@@ -26,7 +26,7 @@ import { creationOrder, type ImportFacts, type PeopleImportPlan, planPeopleImpor
 import type { ServiceContext } from "@/server/context";
 import { countRecentActions } from "@/modules/audit/read-model";
 import { insertDepartment, listDepartments } from "@/modules/organisation/read-model";
-import { isUniqueViolation } from "@/server/repositories/errors";
+import { isUniqueViolation } from "@/db/errors";
 import { listPendingSelfRouted } from "@/modules/leave/read-model";
 import { emailsInUse, insertPerson, listPeopleNames, type PersonRow } from "@/modules/people/infrastructure/drizzle-users.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";

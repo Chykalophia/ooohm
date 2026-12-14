@@ -18,8 +18,8 @@ import { resolveDatabaseConfig } from "../src/db/config";
 import { openDatabase } from "../src/db/connect";
 import { isDomainError } from "../src/domain/errors";
 import { nonEmptyEnv } from "../src/lib/integration-env";
-import { readTimeOffSqlite } from "@/modules/import/read-model";
-import { importTimeOff, type TimeOffImportReport } from "@/modules/import";
+import { readTimeOffSqlite } from "../src/modules/import/infrastructure/timeoff-sqlite-reader";
+import { importTimeOff, type TimeOffImportReport } from "../src/modules/import/application/timeoff-import";
 import { scriptContext } from "./script-context.mts";
 
 const USAGE = `Usage: pnpm import:timeoff -- --file <timeoff.sqlite> (--company <id> | --create-company <name>) --actor <email> [options]

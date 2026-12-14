@@ -8,12 +8,12 @@ import nextTs from "eslint-config-next/typescript";
  */
 const next = [{ name: "next", message: "Keep Next.js in src/app and src/lib." }];
 const pool = { name: "@/db", message: "Take an executor (db or tx) as a parameter instead of importing the pool." };
-const drizzle = { group: ["drizzle-orm", "drizzle-orm/*", "postgres"], message: "Database access belongs in src/server/repositories." };
+const drizzle = { group: ["drizzle-orm", "drizzle-orm/*", "postgres"], message: "Database access belongs in a module's infrastructure." };
 const nextSub = { group: ["next/*"], message: "Keep Next.js in src/app and src/lib." };
 const upward = (message) => ({ group: ["@/app/*"], message });
 // Rules match import specifiers, so a "../" path would slip past every alias ban below.
 const relative = { group: ["../*"], message: "Import across directories through the @/ alias, so the layer rules apply." };
-const belowServices = (message) => ({ group: ["@/server/services/*", "@/server/repositories/*"], message });
+const belowServices = (message) => ({ group: ["@/modules/*/read-model", "@/modules/*/infrastructure/**"], message });
 
 const layers = [
   {
@@ -22,9 +22,9 @@ const layers = [
     patterns: [
       drizzle,
       relative,
-      { group: ["@/server/repositories/*"], message: "Pages and actions call services, not repositories." },
+      { group: ["@/modules/*/infrastructure/**", "@/modules/*/read-model"], message: "Pages and actions call use cases, not repositories." },
       {
-        group: ["@/server/importers/*", "@/server/importers/**", "@/server/services/timeoff-import"],
+        group: ["@/modules/import", "@/modules/import/**"],
         message: "The TimeOff import is CLI-only: it has no actor or authorization.",
       },
     ],
@@ -51,11 +51,11 @@ const layers = [
     ],
   },
   {
-    files: ["src/server/services/**/*.ts"],
+    files: ["src/modules/*/application/**/*.ts"],
     paths: [
       ...next,
       pool,
-      { name: "@/db/schema", message: "Queries belong in src/server/repositories." },
+      { name: "@/db/schema", message: "Queries belong in a module's infrastructure." },
       { name: "@/lib/env", message: "Read configuration through the ServiceContext." },
       { name: "@/lib/auth", message: "Services take an Actor; the page or action resolves the session." },
       { name: "@/server/runtime", message: "Services take a ServiceContext; only src/app builds one." },
@@ -63,11 +63,11 @@ const layers = [
     patterns: [drizzle, relative, nextSub, upward("Services never import presentation.")],
   },
   {
-    files: ["src/server/repositories/**/*.ts"],
+    files: ["src/modules/*/infrastructure/**/*.ts"],
     paths: [...next, pool, { name: "@/lib/env", message: "Repositories take everything they need as arguments." }],
     patterns: [
       upward("Repositories never import presentation."),
-      { group: ["@/server/services/*", "@/server/notifications/*", "@/server/notifications/**", "@/server/runtime", "@/lib/auth"], message: "Repositories sit below services." },
+      { group: ["@/modules/*/application/**", "@/modules/*/ui/**", "@/server/runtime", "@/lib/auth"], message: "Repositories sit below use cases." },
       nextSub,
       relative,
     ],
@@ -75,7 +75,7 @@ const layers = [
   {
     // Email templates and the ServiceContext type sit beside services and are pure: no
     // database, configuration, session or framework.
-    files: ["src/server/notifications/templates/**/*.ts", "src/server/context.ts"],
+    files: ["src/modules/notifications/application/notifications/templates/**/*.ts", "src/server/context.ts"],
     paths: [
       ...next,
       pool,
@@ -90,11 +90,11 @@ const layers = [
     // The notifications module: the catalog of email types and how they are sent after
     // commit. Services call it through `commitThenNotify`; it reads the company's accent
     // through a repository, but never opens a transaction or calls a use case.
-    files: ["src/server/notifications/*.ts"],
+    files: ["src/modules/notifications/application/notifications/*.ts"],
     paths: [
       ...next,
       pool,
-      { name: "@/db/schema", message: "Queries belong in src/server/repositories." },
+      { name: "@/db/schema", message: "Queries belong in a module's infrastructure." },
       { name: "@/lib/env", message: "Configuration reaches it through the ServiceContext." },
       { name: "@/lib/auth", message: "Notifications resolve nothing from the session." },
       { name: "@/server/runtime", message: "Only src/app builds the runtime context." },
@@ -104,14 +104,13 @@ const layers = [
       nextSub,
       relative,
       upward("Nothing in src/server imports presentation."),
-      { group: ["@/server/services/*"], message: "Services call notifications, never the reverse." },
     ],
   },
   {
     // The adapter seam sits beside services, like the context type: adapters see envelopes
     // and an AdapterContext, never the database, configuration, session or framework.
     // What they return is written by services (applyInboundSync).
-    files: ["src/server/integrations/**/*.ts"],
+    files: ["src/modules/integrations/application/integrations/**/*.ts"],
     paths: [
       ...next,
       pool,
@@ -125,7 +124,7 @@ const layers = [
   {
     // Source readers for one-time imports turn another system's files into plain domain
     // records. They read files only: never OOOhm's database, configuration or session.
-    files: ["src/server/importers/**/*.ts"],
+    files: ["src/modules/import/infrastructure/timeoff-sqlite-reader.ts"],
     paths: [
       ...next,
       pool,
@@ -188,13 +187,13 @@ const sizeWarnings = [
     },
   },
   {
-    files: ["src/server/**/*.ts", "src/domain/**/*.ts"],
+    files: ["src/server/**/*.ts", "src/domain/**/*.ts", "src/modules/*/{application,infrastructure,domain}/**/*.ts"],
     rules: {
       "max-lines-per-function": ["warn", { max: 50, skipBlankLines: true, skipComments: true }],
     },
   },
   {
-    files: ["src/server/services/**/*.ts"],
+    files: ["src/modules/*/application/**/*.ts"],
     rules: { "max-lines": ["warn", { max: 500, skipBlankLines: true, skipComments: true }] },
   },
   {

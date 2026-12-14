@@ -26,7 +26,7 @@ import { openDatabase } from "../src/db/connect";
 import * as schema from "../src/db/schema";
 import { nonEmptyEnv } from "../src/lib/integration-env";
 import { yearInTimeZone } from "../src/lib/dates";
-import { DEFAULT_LEAVE_TYPES } from "../src/domain/install";
+import { DEFAULT_LEAVE_TYPES } from "../src/modules/jobs/domain/install";
 
 const args = process.argv.slice(2);
 const unknown = args.filter((a) => a !== "--if-production");

@@ -34,7 +34,7 @@ import { issueCalendarFeed } from "@/modules/calendar";
 import { getTeamCalendar } from "@/modules/calendar";
 import { submitLeaveRequest } from "@/modules/leave";
 import { dispatchOutboxBatch } from "@/modules/integrations";
-import { DAILY_JOBS, runDueJobs } from "@/server/services/scheduled-jobs";
+import { DAILY_JOBS, runDueJobs } from "@/modules/jobs";
 import { deliverDueWebhooks } from "@/modules/integrations";
 import { createWebhookEndpoint } from "@/modules/integrations";
 import { rejectsWith } from "./assertions";

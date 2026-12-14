@@ -27,12 +27,12 @@ import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import type { InboundBalance, InboundUser } from "@/server/integrations/adapter";
 import { findAllowance } from "@/modules/balances/read-model";
-import { recordChange } from "@/server/repositories/change-log";
+import { recordChange } from "@/modules/audit/read-model";
 import { findCompany, lockCompany } from "@/modules/organisation/read-model";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { findLeaveTypeByCode } from "@/modules/organisation/read-model";
 import { findPersonByEmail, insertPerson, lockMember, type PersonRow, updatePerson } from "@/server/repositories/users";
-import { assertActiveAdmin } from "./admin-access";
+import { assertActiveAdmin } from "@/modules/audit/recording";
 import { writeAllowance } from "@/modules/balances";
 import { inTransaction } from "@/modules/notifications";
 

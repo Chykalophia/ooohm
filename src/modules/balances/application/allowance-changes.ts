@@ -9,7 +9,7 @@ import {
   type Unattributed,
 } from "@/domain/events";
 import type { AllowanceRow } from "@/modules/balances/infrastructure/drizzle-balances.repository";
-import { recordChange } from "@/server/repositories/change-log";
+import { recordChange } from "@/modules/audit/read-model";
 
 /** The audited view of an allowance row. */
 function allowanceSnapshot(row: AllowanceRow) {

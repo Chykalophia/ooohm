@@ -10,7 +10,7 @@ import { DomainError } from "@/domain/errors";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
 import type { Adapter, AdapterContext } from "@/server/integrations/adapter";
-import { assertActiveAdmin } from "./admin-access";
+import { assertActiveAdmin } from "@/modules/audit/recording";
 import { applyInboundSync, type InboundSyncResult } from "./inbound-sync";
 
 /** The longest a health check may take before the screen reports it as not responding. */

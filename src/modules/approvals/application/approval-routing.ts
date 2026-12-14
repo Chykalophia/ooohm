@@ -12,7 +12,7 @@ import { type LeaveRequestRow, reassignIfCurrent } from "@/modules/leave/read-mo
 import { listAllLeaveTypes } from "@/modules/organisation/read-model";
 import { findMembers, listActiveAdmins } from "@/server/repositories/users";
 import { approveLinkFor } from "@/modules/approvals/application/approve-link";
-import { activeContacts, recordReassignment, summarize } from "@/server/services/leave-changes";
+import { activeContacts, recordReassignment, summarize } from "@/modules/audit/recording";
 import type { Notification } from "@/modules/notifications";
 
 /** A requester as the approval rule needs them: who they are, and who might decide for them. */

@@ -16,7 +16,7 @@ import { findCompanySettings } from "@/modules/calendar/read-model";
 import { findDepartment } from "@/modules/organisation/read-model";
 import { hasPasskeyOf, listPasskeysOf } from "@/server/repositories/passkeys";
 import { findPerson, lockMember, updateColorMode, updatePerson } from "@/server/repositories/users";
-import { recordAdminChange } from "./admin-access";
+import { recordAdminChange } from "@/modules/audit/recording";
 import { personPayload, personSnapshot } from "./admin-people";
 import { inTransaction } from "@/modules/notifications";
 import { fromDomainError, ok, type ServiceResult } from "@/shared/lib/result";

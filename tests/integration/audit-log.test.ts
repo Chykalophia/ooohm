@@ -8,7 +8,7 @@ import { type Adapter, createAdapterRegistry } from "@/server/integrations/adapt
 import { updateCompanySettings } from "@/modules/organisation";
 import { invitePerson, updatePerson } from "@/server/services/admin-people";
 import { encodePageKey, type PageCursor } from "@/domain/paging";
-import { AUDIT_PAGE_SIZE, getAuditLog } from "@/server/services/audit-log";
+import { AUDIT_PAGE_SIZE, getAuditLog } from "@/modules/audit";
 import { rejectsWith } from "./assertions";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";

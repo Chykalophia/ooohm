@@ -34,7 +34,7 @@ import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
 import { rerouteApprovals } from "@/modules/approvals";
 import { countLiveApiKeys } from "@/server/repositories/api-keys";
-import { countRecentActions } from "@/server/repositories/audit-log";
+import { countRecentActions } from "@/modules/audit/read-model";
 import { findCompany, lockCompany } from "@/modules/organisation/read-model";
 import { findDepartment, listDepartments } from "@/modules/organisation/read-model";
 import { findLevel, listLevels } from "@/modules/organisation";
@@ -61,7 +61,7 @@ import {
   type PersonRow,
   updatePerson as updatePersonRow,
 } from "@/server/repositories/users";
-import { assertActiveAdmin, recordAdminChange } from "./admin-access";
+import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { cancelScheduledScrubIn } from "./admin-people-deletion";
 import { type BalanceSummary, loadAllowanceDefaults, summarizeBalances } from "@/modules/balances";
 import { revokeFeedsOnDeactivation } from "@/modules/calendar";

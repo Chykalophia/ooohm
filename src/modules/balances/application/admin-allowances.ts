@@ -24,7 +24,7 @@ import { type AllowanceRow, findAllowance, writeAllowanceOverride } from "@/modu
 import { type CompanyRow, findCompany } from "@/modules/organisation/read-model";
 import { findLeaveTypeForAdmin, type LeaveTypeRow } from "@/modules/organisation/read-model";
 import { lockMember } from "@/server/repositories/users";
-import { assertActiveAdmin } from "@/server/services/admin-access";
+import { assertActiveAdmin } from "@/modules/audit/recording";
 import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";
 import { recarryMemberLeaveType } from "@/modules/balances/application/rollover";
 import { inTransaction } from "@/modules/notifications";

@@ -34,7 +34,7 @@ import {
   listHolidayRows,
   renameHolidays as renameHolidayRows,
 } from "@/modules/holidays/infrastructure/drizzle-holidays.repository";
-import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
+import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { type HolidayFact, type RecountOutcome, recountLeave } from "@/modules/leave";
 import { commitThenNotify, inTransaction } from "@/modules/notifications";
 

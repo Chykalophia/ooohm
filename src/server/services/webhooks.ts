@@ -46,7 +46,7 @@ import {
   type WebhookDeliveryRow,
   type WebhookEndpointRow,
 } from "@/server/repositories/webhooks";
-import { assertActiveAdmin, recordAdminChange } from "./admin-access";
+import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications";
 
 /** Deliveries shown on an endpoint's page. */

@@ -3,7 +3,7 @@ import type { Transaction } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
 import type { Notification } from "@/modules/notifications/application/notifications/catalog";
 import { sendAfterCommit } from "@/modules/notifications/application/notifications/send";
-import { wroteOutboxEvents } from "@/server/repositories/change-log";
+import { wroteOutboxEvents } from "@/modules/audit/read-model";
 
 export type { Notification } from "@/modules/notifications/application/notifications/catalog";
 

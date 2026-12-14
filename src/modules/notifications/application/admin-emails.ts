@@ -12,7 +12,7 @@ import { previewNotification } from "@/modules/notifications/application/notific
 import type { EmailContent } from "@/modules/notifications/application/notifications/types";
 import { lockCompany } from "@/modules/organisation/read-model";
 import { deleteEmailTemplate, findEmailTemplate, listEmailTemplates, upsertEmailTemplate } from "@/modules/notifications/infrastructure/drizzle-email-templates.repository";
-import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
+import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications/application/notify";
 
 /**

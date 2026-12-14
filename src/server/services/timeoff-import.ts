@@ -64,7 +64,7 @@ import {
 import type { TimeOffSnapshot } from "@/domain/timeoff/source";
 import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
-import { type AuditEntry, recordChange } from "@/server/repositories/change-log";
+import { type AuditEntry, recordChange } from "@/modules/audit/read-model";
 import { type CompanyRow, lockCompany, updateCompany } from "@/modules/organisation/read-model";
 import { insertDepartment } from "@/modules/organisation/read-model";
 import { insertHolidays, listHolidayRows } from "@/modules/holidays/read-model";

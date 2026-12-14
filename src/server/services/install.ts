@@ -11,7 +11,7 @@ import { insertCompany, lockCompaniesTable } from "@/server/repositories/imports
 import { isInstalled, markInstalled } from "@/server/repositories/installation";
 import { insertLeaveType } from "@/modules/organisation/read-model";
 import { insertPerson } from "@/server/repositories/users";
-import { recordAdminChange } from "./admin-access";
+import { recordAdminChange } from "@/modules/audit/recording";
 import { recordLeaveTypeChange } from "@/modules/organisation";
 import { personPayload, personSnapshot } from "./admin-people";
 import { inTransaction } from "@/modules/notifications";

@@ -27,7 +27,7 @@ import {
   revokeLiveFeed,
   touchFeed,
 } from "@/modules/calendar/infrastructure/drizzle-calendar-feeds.repository";
-import { recordChange } from "@/server/repositories/change-log";
+import { recordChange } from "@/modules/audit/read-model";
 import { hasApprovedRequest } from "@/modules/leave/read-model";
 import { lockMember } from "@/server/repositories/users";
 import { toTeamEntry } from "@/modules/calendar/application/calendar";

@@ -11,7 +11,7 @@ import {
   INTEGRATION_EVENT_TYPES,
   LEAVE_ADD_REFUSED_AUDIT_ACTION,
   RECORDS_EXPORTED_AUDIT_ACTION,
-} from "./events";
+} from "@/domain/events";
 
 /** Every `audit_log.action` the app writes, with how the viewer names it. */
 export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {

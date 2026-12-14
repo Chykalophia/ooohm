@@ -60,7 +60,7 @@ import {
 import { personLabel } from "@/domain/person";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
-import { recordAuditOnly, recordChange } from "@/server/repositories/change-log";
+import { recordAuditOnly, recordChange } from "@/modules/audit/read-model";
 import { type CompanyRow, findCompany, lockCompany } from "@/modules/organisation/read-model";
 import { listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import {
@@ -103,8 +103,8 @@ import {
 } from "@/server/repositories/person-deletion";
 import { clearDepartmentsManagedBy } from "@/modules/organisation/read-model";
 import { findPerson, listActiveAdmins, lockPerson, type PersonRow } from "@/server/repositories/users";
-import { assertActiveAdmin, recordAdminChange } from "./admin-access";
-import { listAuditEntriesAbout } from "./audit-log";
+import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
+import { listAuditEntriesAbout } from "@/modules/audit";
 import { loadBalances } from "@/modules/balances";
 import { inTransaction } from "@/modules/notifications";
 

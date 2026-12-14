@@ -17,7 +17,7 @@ import { DomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES, type CompanyEventPayload, type Unattributed } from "@/domain/events";
 import type { ServiceContext } from "@/server/context";
 import { type CompanyRow, findCompany, lockCompany, updateCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
-import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
+import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { NOTHING_RECOUNTED, type RecountOutcome, recountLeave } from "@/modules/leave";
 import { commitThenNotify, inTransaction } from "@/modules/notifications";
 

@@ -28,7 +28,7 @@ import { lockCompany } from "@/modules/organisation/infrastructure/drizzle-compa
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { listPendingRequestsInDepartment } from "@/modules/leave/read-model";
 import { countDepartmentMembers, findMember, listPeopleNames } from "@/server/repositories/users";
-import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
+import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { removeRulesOf } from "@/modules/balances";
 import { rerouteApprovals } from "@/modules/approvals";
 import { commitThenNotify, inTransaction } from "@/modules/notifications";

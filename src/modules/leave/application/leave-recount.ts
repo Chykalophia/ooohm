@@ -46,7 +46,7 @@ import { type LeaveRequestRow, lockActiveRequestsOnDates, updateRequestDays } fr
 import { listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import { findContacts } from "@/server/repositories/users";
 import { allowanceYearsFor, balanceInputs, loadAllowanceDefaults } from "@/modules/balances";
-import { recordRecount, summarize } from "@/server/services/leave-changes";
+import { recordRecount, summarize } from "@/modules/audit/recording";
 import type { Notification } from "@/modules/notifications";
 
 /** A company holiday as a recount describes it. */

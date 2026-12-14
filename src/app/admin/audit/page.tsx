@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
 import { formatInstantFull, formatInstantShort, formatShortDate } from "@/lib/format";
-import { AUDIT_PAGE_SIZE, AUDIT_PAGE_SIZES, AUDIT_SEARCH_MAX_LENGTH, type AuditLogEntry, getAuditLog } from "@/server/services/audit-log";
+import { AUDIT_PAGE_SIZE, AUDIT_PAGE_SIZES, AUDIT_SEARCH_MAX_LENGTH, type AuditLogEntry, getAuditLog } from "@/modules/audit";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { readParam } from "@/app/_lib/calendar-input";
 import { requireAdminPage } from "@/app/_lib/page-context";

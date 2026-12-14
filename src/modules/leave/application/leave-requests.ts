@@ -34,7 +34,7 @@ import { currentApprover } from "@/modules/approvals";
 import { approveLinkFor } from "@/modules/approvals";
 import { assessLeaveRequest, draftRange, type LeaveDraft, summarizeBalances } from "@/modules/balances";
 import { alsoOffFor, alsoOffText } from "@/modules/calendar";
-import { activeContacts, recordLeaveChange, summarize } from "@/server/services/leave-changes";
+import { activeContacts, recordLeaveChange, summarize } from "@/modules/audit/recording";
 import { commitThenNotify, type Notification } from "@/modules/notifications";
 
 /** What a person fills in to ask for time off. */

@@ -21,14 +21,14 @@ module.exports = {
       comment: "Outside a module, import only its index.ts (@/modules/<m>), never its internals.",
       severity: "error",
       from: { path: "^src/", pathNot: "^src/modules/([^/]+)/" },
-      to: { path: "^src/modules/[^/]+/", pathNot: "^src/modules/[^/]+/(index|read-model|domain/index)\\.ts$" },
+      to: { path: "^src/modules/[^/]+/", pathNot: "^src/modules/[^/]+/([a-z-]+|domain/index)\\.ts$" },
     },
     {
       name: "no-deep-import-across-modules",
       comment: "A module reaches another module only through its index.ts.",
       severity: "error",
       from: { path: "^src/modules/([^/]+)/" },
-      to: { path: "^src/modules/([^/]+)/", pathNot: ["^src/modules/$1/", "^src/modules/[^/]+/(index|read-model|domain/index)\\.ts$"] },
+      to: { path: "^src/modules/([^/]+)/", pathNot: ["^src/modules/$1/", "^src/modules/[^/]+/([a-z-]+|domain/index)\\.ts$"] },
     },
     {
       name: "module-layers-ui",

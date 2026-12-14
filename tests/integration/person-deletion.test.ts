@@ -29,7 +29,7 @@ import {
   runDueScrubs,
 } from "@/server/services/admin-people-deletion";
 import { decideLeaveRequest } from "@/modules/approvals";
-import { getAuditLog } from "@/server/services/audit-log";
+import { getAuditLog } from "@/modules/audit";
 import { issueCalendarFeed } from "@/modules/calendar";
 import { getTeamCalendar } from "@/modules/calendar";
 import { submitLeaveRequest } from "@/modules/leave";

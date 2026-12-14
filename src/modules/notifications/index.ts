@@ -7,6 +7,4 @@ export * from "./application/notifications/copy";
 export * from "./application/notifications/preview";
 export * from "./application/notifications/send";
 export * from "./application/notifications/types";
-export * from "./application/notifications/templates/content";
-export * from "./application/notifications/templates/invite";
-export * from "./application/notifications/templates/leave";
+export * from "./templates";

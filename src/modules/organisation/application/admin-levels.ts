@@ -23,7 +23,7 @@ import {
 } from "@/modules/organisation/infrastructure/drizzle-levels.repository";
 import { countLevelMembers } from "@/server/repositories/users";
 import { lockCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
-import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
+import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { removeRulesOf } from "@/modules/balances";
 import { inTransaction } from "@/modules/notifications";
 

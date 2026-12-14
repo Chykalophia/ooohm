@@ -3,7 +3,7 @@ import type { Transaction } from "@/db/types";
 import type { Actor } from "@/domain/actor";
 import { ADMIN_EVENT_TYPES, type AllowanceRuleEventPayload, type Unattributed } from "@/domain/events";
 import { deleteAllowanceRulesOf, type AllowanceRuleRow } from "@/modules/balances/infrastructure/drizzle-allowance-rules.repository";
-import { recordAdminChange } from "@/server/services/admin-access";
+import { recordAdminChange } from "@/modules/audit/recording";
 
 export function snapshot(rule: AllowanceRuleRow) {
   return { leaveTypeId: rule.leaveTypeId, departmentId: rule.departmentId, levelId: rule.levelId, days: rule.days };

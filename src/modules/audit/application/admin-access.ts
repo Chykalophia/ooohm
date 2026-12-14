@@ -4,7 +4,7 @@ import type { Actor } from "@/domain/actor";
 import { assertCanAdminister } from "@/domain/admin-permissions";
 import { DomainError } from "@/domain/errors";
 import type { AdminEventType, IntegrationEventType } from "@/domain/events";
-import { recordChange } from "@/server/repositories/change-log";
+import { recordChange } from "@/modules/audit/infrastructure/drizzle-change-log.repository";
 import { findMember } from "@/server/repositories/users";
 
 /**

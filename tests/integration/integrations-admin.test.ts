@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { diffAuditSnapshots } from "@/domain/audit";
+import { diffAuditSnapshots } from "@/modules/audit/domain";
 import { MAX_WEBHOOK_ENDPOINTS } from "@/domain/integrations";
 import { hashToken } from "@/lib/token-hash";
 import { authenticateApiKey, createApiKey, listApiKeys, revokeApiKey } from "@/server/services/api-keys";

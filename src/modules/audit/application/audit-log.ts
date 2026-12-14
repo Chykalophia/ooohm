@@ -4,7 +4,7 @@ import "server-only";
  */
 import type { Actor } from "@/domain/actor";
 import { assertCanAdminister } from "@/domain/admin-permissions";
-import { AUDIT_ACTION_LABELS, auditActionLabel, describeAuditChange, isAuditAction } from "@/domain/audit";
+import { AUDIT_ACTION_LABELS, auditActionLabel, describeAuditChange, isAuditAction } from "@/modules/audit/domain/audit";
 import { isCalendarDate } from "@/domain/calendar-date";
 import { type ChangeSourceKind, changeSourceLabel, recordedChangeSource } from "@/domain/change-source";
 import { DomainError } from "@/domain/errors";
@@ -13,7 +13,7 @@ import { type PageCursor, type PageRequest, isCursorInstant, readPage } from "@/
 import { personLabel } from "@/domain/person";
 import { formatInstantDateTime } from "@/lib/format";
 import type { ServiceContext } from "@/server/context";
-import { listAuditPage } from "@/server/repositories/audit-log";
+import { listAuditPage } from "@/modules/audit/infrastructure/drizzle-audit-log.repository";
 import { listDepartments } from "@/modules/organisation/read-model";
 import { listLevels } from "@/modules/organisation";
 import { findCompany } from "@/modules/organisation/read-model";

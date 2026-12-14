@@ -1,9 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { PERSON_NAME_MAX_LENGTH } from "@/domain/people";
+import { PERSON_NAME_MAX_LENGTH } from "@/modules/people/domain";
 import { COLOR_MODES } from "@/domain/color-mode";
-import { renameSelf, setColorMode } from "@/server/services/account";
+import { renameSelf, setColorMode } from "@/modules/people";
 import type { FormState } from "@/components/forms/form-state";
 import { runFormAction } from "@/app/_lib/server-action";
 import { map } from "@/shared/lib/result";

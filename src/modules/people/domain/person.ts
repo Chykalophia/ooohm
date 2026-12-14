@@ -1,5 +1,5 @@
 /** How people are named where others see them: emails, the team view, the team feed. */
-import { oneLine } from "./text";
+import { oneLine } from "@/domain/text";
 
 /** Longest display name shown; anything beyond is cut. */
 const NAME_MAX_LENGTH = 100;

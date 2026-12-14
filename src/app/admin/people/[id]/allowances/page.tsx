@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ALLOWANCE_YEAR_MAX, ALLOWANCE_YEAR_MIN, MAX_ALLOWANCE_DAYS } from "@/modules/balances/domain";
 import { NOTE_MAX_LENGTH } from "@/modules/leave/domain";
 import { formatDays } from "@/lib/format";
-import { getPersonDetail } from "@/server/services/admin-people";
+import { getPersonDetail } from "@/modules/people";
 import { ActionForm } from "@/components/forms/action-form";
 import { Reveal } from "@/components/forms/reveal";
 import { BalanceFigures, LeaveTypeName } from "@/components/leave/balance-list";

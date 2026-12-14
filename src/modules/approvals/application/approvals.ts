@@ -21,7 +21,7 @@ import {
 } from "@/modules/leave/read-model";
 import { findCompanySettings } from "@/modules/calendar/read-model";
 import { findLeaveType } from "@/modules/organisation/read-model";
-import { findMember } from "@/server/repositories/users";
+import { findMember } from "@/modules/people/read-model";
 import { loadApprovalContext } from "@/modules/approvals/application/approval-routing";
 import { alsoOffFor } from "@/modules/calendar";
 import { activeContacts, recordLeaveChange, summarize } from "@/modules/audit/recording";

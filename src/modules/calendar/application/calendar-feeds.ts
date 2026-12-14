@@ -29,7 +29,7 @@ import {
 } from "@/modules/calendar/infrastructure/drizzle-calendar-feeds.repository";
 import { recordChange } from "@/modules/audit/read-model";
 import { hasApprovedRequest } from "@/modules/leave/read-model";
-import { lockMember } from "@/server/repositories/users";
+import { lockMember } from "@/modules/people/read-model";
 import { toTeamEntry } from "@/modules/calendar/application/calendar";
 import { inTransaction } from "@/modules/notifications";
 import { scopeOf } from "@/modules/calendar/application/calendar-scope";

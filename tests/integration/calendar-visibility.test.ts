@@ -11,7 +11,7 @@ import { getApprovalTriage } from "@/modules/approvals";
 import { getMonthCalendar, getTeamCalendar } from "@/modules/calendar";
 import { issueCalendarFeed, renderCalendarFeed } from "@/modules/calendar";
 import { submitLeaveRequest } from "@/modules/leave";
-import { getTeamMember } from "@/server/services/team-member";
+import { getTeamMember } from "@/modules/people";
 import { companyAudit, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 

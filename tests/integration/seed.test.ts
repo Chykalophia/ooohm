@@ -16,9 +16,9 @@ import { migrateDatabase, openEmbedded } from "@/db/connect";
 import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
 import { toActor } from "@/domain/actor";
-import { tombstoneEmail } from "@/domain/person-deletion";
-import { deletePerson } from "@/server/services/admin-people-deletion";
-import { deactivatePerson } from "@/server/services/admin-people";
+import { tombstoneEmail } from "@/modules/people/domain";
+import { deletePerson } from "@/modules/people";
+import { deactivatePerson } from "@/modules/people";
 import { createTestContext, skip } from "./harness";
 
 const SEED_EMAIL = "founder@example.org";

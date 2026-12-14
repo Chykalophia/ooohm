@@ -5,7 +5,7 @@ import { currentUser } from "@/lib/auth";
 import { isCrossSiteRequest } from "@/lib/fetch-site";
 import { log } from "@/lib/log";
 import { serviceContext } from "@/server/runtime";
-import { exportPersonRecords } from "@/server/services/admin-people-deletion";
+import { exportPersonRecords } from "@/modules/people";
 
 /** Personal data: never stored by a browser or a proxy. */
 const PRIVATE = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };

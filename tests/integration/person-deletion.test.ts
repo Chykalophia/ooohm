@@ -5,9 +5,9 @@ import { eq, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
 import type { Actor } from "@/domain/actor";
-import { tombstoneEmail } from "@/domain/person-deletion";
+import { tombstoneEmail } from "@/modules/people/domain";
 import type { WebhookFetch } from "@/lib/safe-fetch";
-import { renameSelf } from "@/server/services/account";
+import { renameSelf } from "@/modules/people";
 import { updateCompanySettings } from "@/modules/organisation";
 import { createDepartment } from "@/modules/organisation";
 import { createApiKey } from "@/server/services/api-keys";
@@ -20,14 +20,14 @@ import {
   listPeople,
   reactivatePerson,
   updatePerson,
-} from "@/server/services/admin-people";
+} from "@/modules/people";
 import {
   cancelScheduledDeletion,
   deletePerson,
   exportPersonRecords,
   getDeletionPreview,
   runDueScrubs,
-} from "@/server/services/admin-people-deletion";
+} from "@/modules/people";
 import { decideLeaveRequest } from "@/modules/approvals";
 import { getAuditLog } from "@/modules/audit";
 import { issueCalendarFeed } from "@/modules/calendar";

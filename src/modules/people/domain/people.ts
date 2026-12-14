@@ -3,9 +3,9 @@
  * the guard that keeps every company administrable. Pure; the admin services load the
  * facts these rules need inside their transaction and call them before writing.
  */
-import { ROLES, type Role } from "./actor";
-import { DomainError } from "./errors";
-import { oneLine } from "./text";
+import { ROLES, type Role } from "@/domain/actor";
+import { DomainError } from "@/domain/errors";
+import { oneLine } from "@/domain/text";
 
 /** Longest name an admin may give a person. Display trims further (see `displayName`). */
 export const PERSON_NAME_MAX_LENGTH = 100;

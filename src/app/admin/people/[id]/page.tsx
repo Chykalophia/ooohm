@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { DELETION_GRACE_DAYS } from "@/domain/person-deletion";
+import { DELETION_GRACE_DAYS } from "@/modules/people/domain";
 import { formatInstantDate } from "@/lib/format";
-import { getPersonDetail, getPersonFormOptions } from "@/server/services/admin-people";
-import { getDeletionPreview } from "@/server/services/admin-people-deletion";
+import { getPersonDetail, getPersonFormOptions } from "@/modules/people";
+import { getDeletionPreview } from "@/modules/people";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { orNotFound, requireAdminPage } from "@/app/_lib/page-context";
 import { ActionForm } from "@/components/forms/action-form";

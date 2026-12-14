@@ -37,7 +37,7 @@ import {
   webhookEndpoints,
 } from "@/db/schema";
 import type { Executor, Transaction } from "@/db/types";
-import { lookupTranslation, type DeletionCounts, type DeletionMode } from "@/domain/person-deletion";
+import { lookupTranslation, type DeletionCounts, type DeletionMode } from "@/modules/people/domain/person-deletion";
 
 /**
  * True when `column`'s text contains any of `needles` (already folded, as

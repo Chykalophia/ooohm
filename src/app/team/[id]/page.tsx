@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cache } from "react";
 import { formatDays, formatLeaveDates } from "@/lib/format";
-import { getTeamMember } from "@/server/services/team-member";
+import { getTeamMember } from "@/modules/people";
 import { AppPage } from "@/components/layout/app-page";
 import { NoCompany } from "@/components/layout/no-company";
 import { BalanceSummary } from "@/components/leave/balance-summary";

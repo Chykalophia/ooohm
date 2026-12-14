@@ -5,7 +5,7 @@ import { assertCanAdminister } from "@/domain/admin-permissions";
 import { DomainError } from "@/domain/errors";
 import type { AdminEventType, IntegrationEventType } from "@/domain/events";
 import { recordChange } from "@/modules/audit/infrastructure/drizzle-change-log.repository";
-import { findMember } from "@/server/repositories/users";
+import { findMember } from "@/modules/people/read-model";
 
 /**
  * The check every admin write runs inside its transaction: the actor is an admin by

@@ -50,7 +50,7 @@ import { COMPANY_NAME_MAX_LENGTH } from "@/modules/organisation/domain";
 import { DomainError } from "@/domain/errors";
 import { IMPORT_AUDIT_ACTIONS, IMPORT_EVENT_TYPES, type ImportCompletedPayload, type Unattributed } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
-import { normalizeEmail } from "@/domain/people";
+import { normalizeEmail } from "@/modules/people/domain";
 import { oneLine } from "@/domain/text";
 import type { TimeOffYearBalance } from "@/domain/timeoff/balance";
 import {
@@ -90,7 +90,7 @@ import {
   upsertAllowances,
 } from "@/server/repositories/imports";
 import { insertLeaveType, type LeaveTypeRow, listAllLeaveTypes, updateLeaveType } from "@/modules/organisation/read-model";
-import { findMembers, lockMember } from "@/server/repositories/users";
+import { findMembers, lockMember } from "@/modules/people/read-model";
 import { loadApprovalContexts } from "@/modules/approvals";
 import { loadBalances } from "@/modules/balances";
 import { inTransaction } from "@/modules/notifications";

@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { type BalanceShortfallDetails, isDomainError } from "@/domain/errors";
-import { getPersonDetail } from "@/server/services/admin-people";
+import { getPersonDetail } from "@/modules/people";
 import { decideLeaveRequest } from "@/modules/approvals";
 import { getBalanceSummary, previewLeaveRequest } from "@/modules/balances";
 import { issueCalendarFeed, shouldSuggestCalendarFeed } from "@/modules/calendar";

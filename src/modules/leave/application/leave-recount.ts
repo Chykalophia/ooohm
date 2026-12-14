@@ -36,7 +36,7 @@ import { type AllowancePolicy, addDays, resolveAllowancePolicy } from "@/modules
 import { CHANGE_PROCESSES, through } from "@/domain/change-source";
 import { DomainError } from "@/domain/errors";
 import { applyCalendarChange, sameSplit, type YearDays } from "@/modules/leave/domain";
-import { personLabel } from "@/domain/person";
+import { personLabel } from "@/modules/people/domain";
 import { yearInTimeZone } from "@/lib/dates";
 import { formatDays, type RecountCause } from "@/lib/format";
 import type { ServiceContext } from "@/server/context";
@@ -44,7 +44,7 @@ import { listAllowances, listRequestDays, replaceRequestDays, sumBookedDays } fr
 import { findCompanySettings, listHolidayDates } from "@/modules/calendar/read-model";
 import { type LeaveRequestRow, lockActiveRequestsOnDates, updateRequestDays } from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
 import { listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
-import { findContacts } from "@/server/repositories/users";
+import { findContacts } from "@/modules/people/read-model";
 import { allowanceYearsFor, balanceInputs, loadAllowanceDefaults } from "@/modules/balances";
 import { recordRecount, summarize } from "@/modules/audit/recording";
 import type { Notification } from "@/modules/notifications";

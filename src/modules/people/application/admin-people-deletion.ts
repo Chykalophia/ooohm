@@ -56,8 +56,8 @@ import {
   tombstoneEmail,
   tombstoneName,
   uniqueLabel,
-} from "@/domain/person-deletion";
-import { personLabel } from "@/domain/person";
+} from "@/modules/people/domain/person-deletion";
+import { personLabel } from "@/modules/people/domain/person";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
 import { recordAuditOnly, recordChange } from "@/modules/audit/read-model";
@@ -100,9 +100,9 @@ import {
   supersedeAdapterAttempts,
   withdrawPendingRequestsOf,
   writeTombstone,
-} from "@/server/repositories/person-deletion";
+} from "@/modules/people/infrastructure/drizzle-person-deletion.repository";
 import { clearDepartmentsManagedBy } from "@/modules/organisation/read-model";
-import { findPerson, listActiveAdmins, lockPerson, type PersonRow } from "@/server/repositories/users";
+import { findPerson, listActiveAdmins, lockPerson, type PersonRow } from "@/modules/people/infrastructure/drizzle-users.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { listAuditEntriesAbout } from "@/modules/audit";
 import { loadBalances } from "@/modules/balances";

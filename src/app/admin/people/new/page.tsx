@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { EMAIL_MAX_LENGTH } from "@/domain/people";
-import { getPersonFormOptions } from "@/server/services/admin-people";
+import { EMAIL_MAX_LENGTH } from "@/modules/people/domain";
+import { getPersonFormOptions } from "@/modules/people";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { requireAdminPage } from "@/app/_lib/page-context";
 import { BackLink } from "@/components/ui/section";

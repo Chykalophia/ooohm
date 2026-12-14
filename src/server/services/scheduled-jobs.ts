@@ -13,7 +13,7 @@ import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
 import { databaseErrorCode } from "@/server/repositories/errors";
 import { claimJob, finishJob } from "@/server/repositories/scheduled-jobs";
-import { runDueScrubs } from "./admin-people-deletion";
+import { runDueScrubs } from "@/modules/people";
 import { pruneExpiredSignIns, pruneIntegrationData } from "./retention";
 import { runYearRollover } from "@/modules/balances";
 

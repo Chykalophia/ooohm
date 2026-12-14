@@ -9,7 +9,7 @@ import { isUuid } from "@/domain/ids";
 import { nextWorkingDay, WORKING_DAY_LOOKAHEAD } from "@/modules/leave/domain";
 import { canAddLeaveFor, canCorrectLeaveFor, canSeeLeaveDetails } from "@/domain/leave-permissions";
 import { canRemoveOn } from "@/modules/leave/domain";
-import { teamLabel } from "@/domain/person";
+import { teamLabel } from "@/modules/people/domain/person";
 import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
@@ -17,7 +17,7 @@ import { listHolidayDates, listHolidays, listPersonLeave } from "@/modules/calen
 import { findCompany } from "@/modules/organisation/read-model";
 import { findDepartment } from "@/modules/organisation/read-model";
 import { listActiveLeaveTypesWithAllowance, listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
-import { findPerson } from "@/server/repositories/users";
+import { findPerson } from "@/modules/people/infrastructure/drizzle-users.repository";
 import { summarizeBalances } from "@/modules/balances";
 import { scopeOf } from "@/modules/calendar";
 

@@ -22,15 +22,15 @@ import { assertCanAdminister } from "@/domain/admin-permissions";
 import { CHANGE_PROCESSES, through } from "@/domain/change-source";
 import { DomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES } from "@/domain/events";
-import { creationOrder, type ImportFacts, type PeopleImportPlan, planPeopleImport, readPeopleCsv } from "@/domain/people-import";
+import { creationOrder, type ImportFacts, type PeopleImportPlan, planPeopleImport, readPeopleCsv } from "@/modules/people/domain/people-import";
 import type { ServiceContext } from "@/server/context";
 import { countRecentActions } from "@/modules/audit/read-model";
 import { insertDepartment, listDepartments } from "@/modules/organisation/read-model";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { listPendingSelfRouted } from "@/modules/leave/read-model";
-import { emailsInUse, insertPerson, listPeopleNames, type PersonRow } from "@/server/repositories/users";
+import { emailsInUse, insertPerson, listPeopleNames, type PersonRow } from "@/modules/people/infrastructure/drizzle-users.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
-import { beginAdminChange, inviteEmail, inviterName, personPayload, personSnapshot } from "./admin-people";
+import { beginAdminChange, inviteEmail, inviterName, personPayload, personSnapshot } from "@/modules/people/application/admin-people";
 import { rerouteApprovals } from "@/modules/approvals";
 import { commitThenNotify, type Notification } from "@/modules/notifications";
 

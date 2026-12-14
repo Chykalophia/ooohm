@@ -4,7 +4,7 @@ import { addDays } from "@/modules/balances/domain";
 import { MAX_CALENDAR_YEAR, MIN_CALENDAR_YEAR } from "@/modules/calendar/domain";
 import { DomainError } from "@/domain/errors";
 import type { YearDays } from "@/modules/leave/domain";
-import { teamLabel } from "@/domain/person";
+import { teamLabel } from "@/modules/people/domain";
 import {
   buildLeaveReport,
   canSeeReportBalances,

@@ -4,7 +4,7 @@ import { after, before, describe, test } from "node:test";
 import { and, asc, eq, like, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { encodePageKey, type PageCursor, type Paged } from "@/domain/paging";
-import { listPeople, PEOPLE_PAGE_SIZE } from "@/server/services/admin-people";
+import { listPeople, PEOPLE_PAGE_SIZE } from "@/modules/people";
 import {
   cancelLeaveRequest,
   DASHBOARD_REQUESTS,

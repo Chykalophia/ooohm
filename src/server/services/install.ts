@@ -10,10 +10,10 @@ import type { ServiceContext } from "@/server/context";
 import { insertCompany, lockCompaniesTable } from "@/server/repositories/imports";
 import { isInstalled, markInstalled } from "@/server/repositories/installation";
 import { insertLeaveType } from "@/modules/organisation/read-model";
-import { insertPerson } from "@/server/repositories/users";
+import { insertPerson } from "@/modules/people/read-model";
 import { recordAdminChange } from "@/modules/audit/recording";
 import { recordLeaveTypeChange } from "@/modules/organisation";
-import { personPayload, personSnapshot } from "./admin-people";
+import { personPayload, personSnapshot } from "@/modules/people";
 import { inTransaction } from "@/modules/notifications";
 
 /**

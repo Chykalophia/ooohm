@@ -10,11 +10,11 @@ import {
   leaveAuditAction,
   leaveEventPayload,
 } from "@/domain/events";
-import { personLabel } from "@/domain/person";
+import { personLabel } from "@/modules/people/domain";
 import type { LeaveSummary } from "@/modules/notifications/templates";
 import { recordChange } from "@/modules/audit/infrastructure/drizzle-change-log.repository";
 import type { LeaveRequestRow } from "@/modules/leave/read-model";
-import { findContacts } from "@/server/repositories/users";
+import { findContacts } from "@/modules/people/read-model";
 
 /** The audited view of a request: every field a transition can change or depends on. */
 export function snapshot(row: LeaveRequestRow) {

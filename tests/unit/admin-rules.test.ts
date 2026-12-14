@@ -13,7 +13,7 @@ import {
   normalizeEmail,
   normalizePersonName,
   type ReportingLine,
-} from "@/domain/people";
+} from "@/modules/people/domain";
 
 function throwsCode(fn: () => unknown, code: DomainErrorCode) {
   assert.throws(fn, (err) => isDomainError(err, code));

@@ -9,7 +9,7 @@ import { assertCanAdminister } from "@/domain/admin-permissions";
 import { DomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES, type LevelEventPayload, type Unattributed } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
-import { normalizeLevelName } from "@/domain/people";
+import { normalizeLevelName } from "@/modules/people/domain";
 import type { ServiceContext } from "@/server/context";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import {
@@ -21,7 +21,7 @@ import {
   lockLevel,
   renameLevel as renameLevelRow,
 } from "@/modules/organisation/infrastructure/drizzle-levels.repository";
-import { countLevelMembers } from "@/server/repositories/users";
+import { countLevelMembers } from "@/modules/people/read-model";
 import { lockCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { removeRulesOf } from "@/modules/balances";

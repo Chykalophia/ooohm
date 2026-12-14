@@ -4,7 +4,7 @@ import { remainingAfter, resolveAllowancePolicy, type RequestCost } from "@/modu
 import { DomainError, isDomainError } from "@/domain/errors";
 import { LEAVE_ADD_REFUSED_AUDIT_ACTION } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
-import { personLabel } from "@/domain/person";
+import { personLabel } from "@/modules/people/domain";
 import { canAddLeaveFor, canCorrectLeaveFor, canSeeLeaveDetails, type PersonOwnership } from "@/domain/leave-permissions";
 import { assertValidRange, normalizeNote } from "@/modules/leave/domain";
 import { assertRemovableOn, assertTransition } from "@/modules/leave/domain";
@@ -18,7 +18,7 @@ import { findCompany, shareLockCompany } from "@/modules/organisation/read-model
 import { findDepartment } from "@/modules/organisation/read-model";
 import { countRecentRequests, findLeaveRequest, insertLeaveRequest, lockLeaveRequest, type LeaveRequestRow, updateStatusIfCurrent } from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
 import { findLeaveTypeForAdmin } from "@/modules/organisation/read-model";
-import { findPerson, lockPerson, type PersonRow } from "@/server/repositories/users";
+import { findPerson, lockPerson, type PersonRow } from "@/modules/people/read-model";
 import { assessLeaveRequest, draftRange, type LeaveDraft } from "@/modules/balances";
 import { activeContacts, recordLeaveChange, summarize } from "@/modules/audit/recording";
 import { SUBMIT_LIMIT, SUBMIT_WINDOW_MINUTES, type SubmitLeaveInput } from "@/modules/leave/application/leave-requests";

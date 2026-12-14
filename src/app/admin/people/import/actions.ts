@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { type DomainError, isDomainError } from "@/domain/errors";
-import { importPeople, PEOPLE_IMPORT_HOURLY_LIMIT, previewPeopleImport } from "@/server/services/admin-people-import";
+import { importPeople, PEOPLE_IMPORT_HOURLY_LIMIT, previewPeopleImport } from "@/modules/people";
 import { adminStateAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";
 import { type ImportState, previewRows } from "./import-state";

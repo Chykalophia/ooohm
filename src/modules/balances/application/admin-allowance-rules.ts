@@ -35,7 +35,7 @@ import { findDepartment, listDepartments } from "@/modules/organisation/read-mod
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { findLeaveType, listAllLeaveTypes } from "@/modules/organisation/read-model";
 import { findLevel, listLevels } from "@/modules/organisation/read-model";
-import { lockMembers } from "@/server/repositories/users";
+import { lockMembers } from "@/modules/people/read-model";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";
 import { type AllowanceDefaults, loadAllowanceDefaults } from "@/modules/balances/application/balances";

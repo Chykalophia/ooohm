@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MAX_OFF_LIMIT } from "@/modules/leave/domain";
-import { DEPARTMENT_NAME_MAX_LENGTH } from "@/domain/people";
+import { DEPARTMENT_NAME_MAX_LENGTH } from "@/modules/people/domain";
 import { formatCount } from "@/lib/format";
 import { listDepartmentManagerChoices, listDepartmentsForAdmin } from "@/modules/organisation";
 import { AdminShell } from "@/app/admin/admin-shell";

@@ -4,7 +4,7 @@
  */
 import { COMPANY_NAME_MAX_LENGTH, isSupportedTimeZone } from "@/modules/organisation/domain";
 import { DomainError } from "./errors";
-import { normalizeEmail, normalizePersonName } from "./people";
+import { normalizeEmail, normalizePersonName } from "@/modules/people/domain";
 import { oneLine } from "./text";
 
 /**

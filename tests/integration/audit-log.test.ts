@@ -6,7 +6,7 @@ import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
 import { type Adapter, createAdapterRegistry } from "@/server/integrations/adapter";
 import { updateCompanySettings } from "@/modules/organisation";
-import { invitePerson, updatePerson } from "@/server/services/admin-people";
+import { invitePerson, updatePerson } from "@/modules/people";
 import { encodePageKey, type PageCursor } from "@/domain/paging";
 import { AUDIT_PAGE_SIZE, getAuditLog } from "@/modules/audit";
 import { rejectsWith } from "./assertions";

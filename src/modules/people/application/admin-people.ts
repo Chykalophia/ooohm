@@ -27,8 +27,8 @@ import {
   normalizeEmail,
   normalizePersonName,
   type ReportingLine,
-} from "@/domain/people";
-import { personLabel } from "@/domain/person";
+} from "@/modules/people/domain/people";
+import { personLabel } from "@/modules/people/domain/person";
 import { yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
@@ -60,9 +60,9 @@ import {
   type PeopleFilter,
   type PersonRow,
   updatePerson as updatePersonRow,
-} from "@/server/repositories/users";
+} from "@/modules/people/infrastructure/drizzle-users.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
-import { cancelScheduledScrubIn } from "./admin-people-deletion";
+import { cancelScheduledScrubIn } from "@/modules/people/application/admin-people-deletion";
 import { type BalanceSummary, loadAllowanceDefaults, summarizeBalances } from "@/modules/balances";
 import { revokeFeedsOnDeactivation } from "@/modules/calendar";
 import { commitThenNotify, type Notification } from "@/modules/notifications";

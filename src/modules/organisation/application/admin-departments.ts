@@ -10,8 +10,8 @@ import { DomainError } from "@/domain/errors";
 import { MAX_OFF_LIMIT } from "@/modules/leave/domain";
 import { ADMIN_EVENT_TYPES, type DepartmentEventPayload, type Unattributed } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
-import { normalizeDepartmentName } from "@/domain/people";
-import { personLabel } from "@/domain/person";
+import { normalizeDepartmentName } from "@/modules/people/domain";
+import { personLabel } from "@/modules/people/domain";
 import type { ServiceContext } from "@/server/context";
 import {
   type DepartmentRow,
@@ -27,7 +27,7 @@ import {
 import { lockCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { listPendingRequestsInDepartment } from "@/modules/leave/read-model";
-import { countDepartmentMembers, findMember, listPeopleNames } from "@/server/repositories/users";
+import { countDepartmentMembers, findMember, listPeopleNames } from "@/modules/people/read-model";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { removeRulesOf } from "@/modules/balances";
 import { rerouteApprovals } from "@/modules/approvals";

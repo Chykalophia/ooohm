@@ -10,7 +10,7 @@ import type { ServiceContext } from "@/server/context";
 import { findDepartmentManagerIds } from "@/modules/organisation/read-model";
 import { type LeaveRequestRow, reassignIfCurrent } from "@/modules/leave/read-model";
 import { listAllLeaveTypes } from "@/modules/organisation/read-model";
-import { findMembers, listActiveAdmins } from "@/server/repositories/users";
+import { findMembers, listActiveAdmins } from "@/modules/people/read-model";
 import { approveLinkFor } from "@/modules/approvals/application/approve-link";
 import { activeContacts, recordReassignment, summarize } from "@/modules/audit/recording";
 import type { Notification } from "@/modules/notifications";

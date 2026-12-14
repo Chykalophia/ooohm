@@ -38,7 +38,7 @@ import {
   MAX_ALLOWANCE_DAYS,
   normalizeLeaveTypeColor,
 } from "@/modules/balances/domain";
-import { normalizeDepartmentName, normalizeEmail, normalizePersonName, PERSON_NAME_MAX_LENGTH } from "@/domain/people";
+import { normalizeDepartmentName, normalizeEmail, normalizePersonName, PERSON_NAME_MAX_LENGTH } from "@/modules/people/domain";
 import { oneLine } from "@/domain/text";
 import {
   isTimeOffApproved,

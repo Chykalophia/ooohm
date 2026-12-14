@@ -12,15 +12,15 @@
  * - `records_kept`: their sign-in and email go, their history stays under
  *   "<Name> (deleted)".
  */
-import type { Role } from "./actor";
-import { DomainError } from "./errors";
-import type { DeletionBlockers } from "./error-details";
-import type { DeletionMode } from "./events";
-import { displayName } from "./person";
-import { oneLine } from "./text";
+import type { Role } from "@/domain/actor";
+import { DomainError } from "@/domain/errors";
+import type { DeletionBlockers } from "@/domain/error-details";
+import type { DeletionMode } from "@/domain/events";
+import { displayName } from "@/modules/people/domain/person";
+import { oneLine } from "@/domain/text";
 
-export type { DeletionMode } from "./events";
-export type { DeletionBlockers } from "./error-details";
+export type { DeletionMode } from "@/domain/events";
+export type { DeletionBlockers } from "@/domain/error-details";
 
 export const DELETION_MODES: readonly DeletionMode[] = ["scrubbed", "records_kept"];
 

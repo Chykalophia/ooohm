@@ -16,7 +16,7 @@ import {
   reactivatePerson,
   resendInvite,
   updatePerson,
-} from "@/server/services/admin-people";
+} from "@/modules/people";
 import { createApiKey, revokeApiKey } from "@/server/services/api-keys";
 import { decideLeaveRequest } from "@/modules/approvals";
 import { issueCalendarFeed } from "@/modules/calendar";

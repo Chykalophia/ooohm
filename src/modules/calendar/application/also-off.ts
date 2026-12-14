@@ -4,11 +4,11 @@ import { entriesCostingDaysIn } from "@/modules/calendar/domain/calendar";
 import { coverageBreach, describeCoverageBreach } from "@/modules/leave/domain";
 import { describeOverlap, overlapsFor } from "@/modules/leave/domain";
 import { formatShortDay } from "@/lib/format";
-import { teamLabel } from "@/domain/person";
+import { teamLabel } from "@/modules/people/domain";
 import { canSeeOnCalendar } from "@/modules/calendar/domain/calendar-visibility";
 import { findCompanySettings, listHolidays, listTeamEntries } from "@/modules/calendar/infrastructure/drizzle-calendar.repository";
 import { findDepartment, findDepartmentLimits } from "@/modules/organisation/read-model";
-import { findPerson } from "@/server/repositories/users";
+import { findPerson } from "@/modules/people/read-model";
 import { loadCalendarScope } from "@/modules/calendar/application/calendar-scope";
 
 /** A request an approver is about to decide, with the requester's department (if any). */

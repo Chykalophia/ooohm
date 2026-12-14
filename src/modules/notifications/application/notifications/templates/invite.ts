@@ -1,6 +1,6 @@
 import "server-only";
 import type { EmailCopy } from "@/modules/notifications/domain/email-template";
-import { displayName } from "@/domain/person";
+import { displayName } from "@/modules/people/domain";
 import { buttons, DEFAULT_EMAIL_ACCENT, type EmailAccent, emailDocument, escapeHtml, heading, link, paragraph } from "@/lib/email-layout";
 import type { EmailContent } from "@/modules/notifications/application/notifications/templates/content";
 import { type CopyTemplate, type CopyVariable, fillMessage, fillSubject, resolveCopy } from "@/modules/notifications/application/notifications/templates/copy";

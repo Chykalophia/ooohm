@@ -22,7 +22,7 @@ import { adapterSyncProcess, bySystem, type ChangeSource, through } from "@/doma
 import { DomainError, isDomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES, type Unattributed, type UserEventPayload } from "@/domain/events";
 import { assertAllowanceYear, MAX_ALLOWANCE_DAYS, normalizeDayAmount } from "@/modules/balances/domain";
-import { normalizeEmail, normalizePersonName } from "@/domain/people";
+import { normalizeEmail, normalizePersonName } from "@/modules/people/domain";
 import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import type { InboundBalance, InboundUser } from "@/server/integrations/adapter";
@@ -31,7 +31,7 @@ import { recordChange } from "@/modules/audit/read-model";
 import { findCompany, lockCompany } from "@/modules/organisation/read-model";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { findLeaveTypeByCode } from "@/modules/organisation/read-model";
-import { findPersonByEmail, insertPerson, lockMember, type PersonRow, updatePerson } from "@/server/repositories/users";
+import { findPersonByEmail, insertPerson, lockMember, type PersonRow, updatePerson } from "@/modules/people/read-model";
 import { assertActiveAdmin } from "@/modules/audit/recording";
 import { writeAllowance } from "@/modules/balances";
 import { inTransaction } from "@/modules/notifications";

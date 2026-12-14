@@ -10,7 +10,7 @@ import { type ChangeSourceKind, changeSourceLabel, recordedChangeSource } from "
 import { DomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
 import { type PageCursor, type PageRequest, isCursorInstant, readPage } from "@/domain/paging";
-import { personLabel } from "@/domain/person";
+import { personLabel } from "@/modules/people/domain";
 import { formatInstantDateTime } from "@/lib/format";
 import type { ServiceContext } from "@/server/context";
 import { listAuditPage } from "@/modules/audit/infrastructure/drizzle-audit-log.repository";
@@ -18,7 +18,7 @@ import { listDepartments } from "@/modules/organisation/read-model";
 import { listLevels } from "@/modules/organisation";
 import { findCompany } from "@/modules/organisation/read-model";
 import { listAllLeaveTypes } from "@/modules/organisation/read-model";
-import { listPeopleNames } from "@/server/repositories/users";
+import { listPeopleNames } from "@/modules/people/read-model";
 
 /** Rows per page the viewer offers; the first is the default. */
 export const AUDIT_PAGE_SIZES = [25, 50, 100] as const;

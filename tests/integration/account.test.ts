@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { getAccount, renameSelf, setColorMode } from "@/server/services/account";
+import { getAccount, renameSelf, setColorMode } from "@/modules/people";
 import { err, ok } from "@/shared/lib/result";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";

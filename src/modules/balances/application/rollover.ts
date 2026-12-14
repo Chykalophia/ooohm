@@ -9,7 +9,7 @@ import type { ServiceContext } from "@/server/context";
 import { insertMissingAllowances, listAllowances, setCarriedOverDays, sumBookedDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
 import { listCompanies } from "@/modules/calendar/read-model";
 import { listActiveLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
-import { listActiveMembers, lockMember } from "@/server/repositories/users";
+import { listActiveMembers, lockMember } from "@/modules/people/read-model";
 import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";
 import { balanceInputs, loadAllowanceDefaults } from "@/modules/balances/application/balances";
 import { inTransaction } from "@/modules/notifications";

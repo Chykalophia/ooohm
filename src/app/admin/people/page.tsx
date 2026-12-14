@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
-import { personLabel } from "@/domain/person";
-import { DELETION_GRACE_DAYS } from "@/domain/person-deletion";
+import { personLabel } from "@/modules/people/domain";
+import { DELETION_GRACE_DAYS } from "@/modules/people/domain";
 import { formatInstantDate, ROLE_LABEL } from "@/lib/format";
-import { listPeople } from "@/server/services/admin-people";
+import { listPeople } from "@/modules/people";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { requireAdminPage } from "@/app/_lib/page-context";
 import { Item, ItemList } from "@/components/ui/card";

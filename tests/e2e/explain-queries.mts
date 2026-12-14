@@ -23,7 +23,7 @@ import { unavailableSecretBox } from "../../src/lib/integration-crypto";
 import type { ServiceContext } from "../../src/server/context";
 import { createAdapterRegistry } from "../../src/server/integrations/adapter";
 import { createUuidIdGenerator } from "../../src/shared/kernel/id-generator";
-import { getPersonDetail, listPeople } from "../../src/server/services/admin-people";
+import { getPersonDetail, listPeople } from "@/modules/people";
 import { listBalancesForApi, listEventsForApi, listLeaveRequestsForApi, listUsersForApi } from "../../src/server/services/api-v1";
 import { getApprovalNav, getApprovalTriage } from "../../src/modules/approvals";
 import { getAuditLog } from "@/modules/audit";

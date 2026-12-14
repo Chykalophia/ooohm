@@ -28,7 +28,7 @@ import {
 } from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
 import { findLeaveType, listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import { findDepartment } from "@/modules/organisation/read-model";
-import { findPerson, lockMember } from "@/server/repositories/users";
+import { findPerson, lockMember } from "@/modules/people/read-model";
 import { loadApprovalContext } from "@/modules/approvals";
 import { currentApprover } from "@/modules/approvals";
 import { approveLinkFor } from "@/modules/approvals";

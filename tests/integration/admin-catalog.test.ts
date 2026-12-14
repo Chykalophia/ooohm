@@ -24,7 +24,7 @@ import {
   setLeaveTypeArchived,
   updateLeaveType,
 } from "@/modules/organisation";
-import { getPersonDetail, getPersonFormOptions, listPeople } from "@/server/services/admin-people";
+import { getPersonDetail, getPersonFormOptions, listPeople } from "@/modules/people";
 import { getBalanceSummary } from "@/modules/balances";
 import { getDashboard, submitLeaveRequest } from "@/modules/leave";
 import { isUniqueViolation } from "@/server/repositories/errors";

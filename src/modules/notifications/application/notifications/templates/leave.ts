@@ -1,6 +1,6 @@
 import "server-only";
 import type { EmailCopy } from "@/modules/notifications/domain/email-template";
-import { displayName } from "@/domain/person";
+import { displayName } from "@/modules/people/domain";
 import { formatDateSpan, formatDays, formatLeaveDates, formatRecountCause } from "@/lib/format";
 import type { RecountCause } from "@/lib/format";
 import {

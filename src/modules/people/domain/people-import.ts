@@ -19,10 +19,10 @@
  * an account, in this company or another; the reason never says which), or a problem. A
  * file with any problem is not imported at all, so a fixed file can simply be uploaded again.
  */
-import { ROLES, type Role } from "./actor";
-import { parseCsv, toCsv } from "./csv";
-import { DomainError, isDomainError } from "./errors";
-import { DEPARTMENT_NAME_MAX_LENGTH, isRole, normalizeDepartmentName, normalizeEmail, normalizePersonName } from "./people";
+import { ROLES, type Role } from "@/domain/actor";
+import { parseCsv, toCsv } from "@/domain/csv";
+import { DomainError, isDomainError } from "@/domain/errors";
+import { DEPARTMENT_NAME_MAX_LENGTH, isRole, normalizeDepartmentName, normalizeEmail, normalizePersonName } from "@/modules/people/domain/people";
 
 /** Most people one file may hold. */
 export const PEOPLE_IMPORT_MAX_ROWS = 500;

@@ -7,7 +7,7 @@ import { cancelLeaveRequest, getDashboard } from "@/modules/leave";
 import { LEAVE_ADD_REFUSED_AUDIT_ACTION } from "@/domain/events";
 import { addLeaveFor, previewLeaveFor, REFUSED_ADD_LIMIT, removeLeaveFor } from "@/modules/leave";
 import { runYearRollover } from "@/modules/balances";
-import { getTeamMember } from "@/server/services/team-member";
+import { getTeamMember } from "@/modules/people";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, allowancesOf, auditFor, companyAudit, eventsFor, requestsOf, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";

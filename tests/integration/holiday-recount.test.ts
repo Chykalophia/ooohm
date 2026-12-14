@@ -6,7 +6,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { updateCompanySettings } from "@/server/services/admin-company";
 import { addHoliday, addUsFederalHolidays, deleteHoliday } from "@/server/services/admin-holidays";
-import { decideLeaveRequest } from "@/server/services/approvals";
+import { decideLeaveRequest } from "@/modules/approvals";
 import { getBalanceSummary } from "@/server/services/balances";
 import { cancelLeaveRequest, submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";

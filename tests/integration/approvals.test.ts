@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { isDomainError } from "@/domain/errors";
 import { updateStatusIfCurrent } from "@/modules/leave/read-model";
-import { type ApprovalsView, decideLeaveRequest, getApprovalNav, getApprovalTriage } from "@/server/services/approvals";
+import { type ApprovalsView, decideLeaveRequest, getApprovalNav, getApprovalTriage } from "@/modules/approvals";
 import { cancelLeaveRequest, getDashboard, submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";
 import { auditFor, decidable, eventsFor, seedCompany } from "./fixtures";

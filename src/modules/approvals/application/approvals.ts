@@ -1,7 +1,7 @@
 import "server-only";
 import type { Transaction } from "@/db/types";
 import { type Actor, isAdmin } from "@/domain/actor";
-import { ManagerApprovalRule, reassignApprover } from "@/domain/approval-rule";
+import { ManagerApprovalRule, reassignApprover } from "@/modules/approvals/domain";
 import { isCalendarDate } from "@/domain/calendar-date";
 import { DomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
@@ -22,10 +22,10 @@ import {
 import { findCompanySettings } from "@/server/repositories/calendar";
 import { findLeaveType } from "@/server/repositories/leave-types";
 import { findMember } from "@/server/repositories/users";
-import { loadApprovalContext } from "./approval-routing";
-import { alsoOffFor } from "./also-off";
-import { activeContacts, recordLeaveChange, summarize } from "./leave-changes";
-import { commitThenNotify } from "./notify";
+import { loadApprovalContext } from "@/modules/approvals/application/approval-routing";
+import { alsoOffFor } from "@/server/services/also-off";
+import { activeContacts, recordLeaveChange, summarize } from "@/server/services/leave-changes";
+import { commitThenNotify } from "@/server/services/notify";
 
 export type Decision = "approve" | "reject";
 

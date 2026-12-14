@@ -1,7 +1,7 @@
 import "server-only";
 import type { Actor } from "@/domain/actor";
 import { addDays, isEmptyBalance, resolveAllowancePolicy } from "@/domain/allowance-policy";
-import { type ApprovalRule, approvalRuleFor, readApprovalMode } from "@/domain/approval-rule";
+import { type ApprovalRule, approvalRuleFor, readApprovalMode } from "@/modules/approvals/domain";
 import { fromEpochDay, isCalendarDate, toEpochDay } from "@/domain/calendar-date";
 import { DomainError, isDomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
@@ -29,9 +29,9 @@ import {
 import { findLeaveType, listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
 import { findDepartment } from "@/server/repositories/departments";
 import { findPerson, lockMember } from "@/server/repositories/users";
-import { loadApprovalContext } from "@/server/services/approval-routing";
-import { currentApprover } from "@/server/services/approvals";
-import { approveLinkFor } from "@/server/services/approve-link";
+import { loadApprovalContext } from "@/modules/approvals";
+import { currentApprover } from "@/modules/approvals";
+import { approveLinkFor } from "@/modules/approvals";
 import { assessLeaveRequest, draftRange, type LeaveDraft, summarizeBalances } from "@/server/services/balances";
 import { alsoOffFor, alsoOffText } from "@/server/services/also-off";
 import { activeContacts, recordLeaveChange, summarize } from "@/server/services/leave-changes";

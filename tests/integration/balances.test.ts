@@ -5,7 +5,7 @@ import * as schema from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { type BalanceShortfallDetails, isDomainError } from "@/domain/errors";
 import { getPersonDetail } from "@/server/services/admin-people";
-import { decideLeaveRequest } from "@/server/services/approvals";
+import { decideLeaveRequest } from "@/modules/approvals";
 import { getBalanceSummary, previewLeaveRequest } from "@/server/services/balances";
 import { issueCalendarFeed, shouldSuggestCalendarFeed } from "@/server/services/calendar-feeds";
 import { cancelLeaveRequest, getDashboard, submitLeaveRequest } from "@/modules/leave";

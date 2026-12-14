@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { createDepartment, listDepartmentsForAdmin, setDepartmentLimit } from "@/server/services/admin-departments";
 import { draftCoverage } from "@/server/services/also-off";
-import { getApprovalTriage } from "@/server/services/approvals";
+import { getApprovalTriage } from "@/modules/approvals";
 import { submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";

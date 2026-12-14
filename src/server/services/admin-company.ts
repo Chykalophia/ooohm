@@ -11,7 +11,7 @@ import { type AppearanceInput, normalizeAppearance, readAppearance } from "@/dom
 import { readLogoImage, readStoredLogo } from "@/domain/company-logo";
 import { assertCanAdminister } from "@/domain/admin-permissions";
 import { ALLOWANCE_POLICY_KEYS } from "@/domain/allowance-policy";
-import { readApprovalMode } from "@/domain/approval-rule";
+import { readApprovalMode } from "@/modules/approvals/domain";
 import { type CompanySettingsInput, normalizeCompanySettings, supportedTimeZones } from "@/domain/company-settings";
 import { DomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES, type CompanyEventPayload, type Unattributed } from "@/domain/events";

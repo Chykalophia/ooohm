@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { NOTE_MAX_LENGTH } from "@/modules/leave/domain";
-import { decideLeaveRequest } from "@/server/services/approvals";
+import { decideLeaveRequest } from "@/modules/approvals";
 import type { FormState } from "@/components/forms/form-state";
 import { formFields } from "@/app/_lib/form-fields";
 import { runFormAction } from "@/app/_lib/server-action";

@@ -18,7 +18,7 @@ import {
   updatePerson,
 } from "@/server/services/admin-people";
 import { createApiKey, revokeApiKey } from "@/server/services/api-keys";
-import { decideLeaveRequest } from "@/server/services/approvals";
+import { decideLeaveRequest } from "@/modules/approvals";
 import { issueCalendarFeed } from "@/server/services/calendar-feeds";
 import { submitLeaveRequest } from "@/modules/leave";
 import { createWebhookEndpoint, deleteWebhookEndpoint } from "@/server/services/webhooks";

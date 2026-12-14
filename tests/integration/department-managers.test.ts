@@ -5,7 +5,7 @@ import * as schema from "@/db/schema";
 import { createDepartment, listDepartmentsForAdmin, setDepartmentManager } from "@/server/services/admin-departments";
 import { deactivatePerson, updatePerson } from "@/server/services/admin-people";
 import { deletePerson } from "@/server/services/admin-people-deletion";
-import { decideLeaveRequest } from "@/server/services/approvals";
+import { decideLeaveRequest } from "@/modules/approvals";
 import { addLeaveFor } from "@/modules/leave";
 import { submitLeaveRequest } from "@/modules/leave";
 import { getTeamMember } from "@/server/services/team-member";

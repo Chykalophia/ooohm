@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { and, asc, eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { decideLeaveRequest } from "@/server/services/approvals";
+import { decideLeaveRequest } from "@/modules/approvals";
 import { getBalanceSummary, previewLeaveRequest } from "@/server/services/balances";
 import { cancelLeaveRequest, submitLeaveRequest } from "@/modules/leave";
 import { runYearRollover } from "@/server/services/rollover";

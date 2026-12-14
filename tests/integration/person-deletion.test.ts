@@ -28,7 +28,7 @@ import {
   getDeletionPreview,
   runDueScrubs,
 } from "@/server/services/admin-people-deletion";
-import { decideLeaveRequest } from "@/server/services/approvals";
+import { decideLeaveRequest } from "@/modules/approvals";
 import { getAuditLog } from "@/server/services/audit-log";
 import { issueCalendarFeed } from "@/server/services/calendar-feeds";
 import { getTeamCalendar } from "@/server/services/calendar";

@@ -7,7 +7,7 @@ import type { Actor } from "@/domain/actor";
 import type { ColleagueVisibility } from "@/domain/calendar-visibility";
 import { isDomainError } from "@/domain/errors";
 import { getCompanySettings, updateCompanySettings } from "@/server/services/admin-company";
-import { getApprovalTriage } from "@/server/services/approvals";
+import { getApprovalTriage } from "@/modules/approvals";
 import { getMonthCalendar, getTeamCalendar } from "@/server/services/calendar";
 import { issueCalendarFeed, renderCalendarFeed } from "@/server/services/calendar-feeds";
 import { submitLeaveRequest } from "@/modules/leave";

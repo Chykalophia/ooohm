@@ -4,7 +4,7 @@ import { z } from "zod";
 import { personLabel } from "@/domain/person";
 import { log } from "@/lib/log";
 import { serviceContext } from "@/server/runtime";
-import { approveFromEmail } from "@/server/services/email-approval";
+import { approveFromEmail } from "@/modules/approvals";
 
 /** What the page shows after the Approve button. */
 export type ApproveOutcome = { status: "idle" } | { status: "done"; state: string; message: string };

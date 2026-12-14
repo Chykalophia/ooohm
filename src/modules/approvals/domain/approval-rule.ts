@@ -1,5 +1,5 @@
-import type { Role } from "./actor";
-import { DomainError } from "./errors";
+import type { Role } from "@/domain/actor";
+import { DomainError } from "@/domain/errors";
 
 /** The requester as the approval rule sees them, read fresh from the database. */
 export interface ApprovalRequester {

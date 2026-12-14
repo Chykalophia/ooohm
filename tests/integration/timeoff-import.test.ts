@@ -12,7 +12,7 @@ import type { Database } from "@/db/types";
 import { toActor } from "@/domain/actor";
 import { byUser, CHANGE_PROCESSES } from "@/domain/change-source";
 import { readTimeOffSqlite } from "@/server/importers/timeoff/sqlite-reader";
-import { decideLeaveRequest } from "@/server/services/approvals";
+import { decideLeaveRequest } from "@/modules/approvals";
 import { getBalanceSummary } from "@/server/services/balances";
 import { cancelLeaveRequest, getDashboard } from "@/modules/leave";
 import { runYearRollover } from "@/server/services/rollover";

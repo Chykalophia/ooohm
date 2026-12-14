@@ -9,7 +9,7 @@
  * further for everyone but admins: managers and employees who could see everyone see
  * only their departments instead ({@link calendarScopeFor}).
  */
-import type { Role } from "./actor";
+import type { Role } from "@/domain/actor";
 
 /**
  * What an employee sees of their colleagues' time off, chosen by an admin for the

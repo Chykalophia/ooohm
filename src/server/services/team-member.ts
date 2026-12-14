@@ -1,8 +1,8 @@
 import "server-only";
 import type { Actor } from "@/domain/actor";
 import { isEmptyBalance } from "@/modules/balances/domain";
-import { entriesCostingDaysIn } from "@/domain/calendar";
-import { canSeeOnCalendar } from "@/domain/calendar-visibility";
+import { entriesCostingDaysIn } from "@/modules/calendar/domain";
+import { canSeeOnCalendar } from "@/modules/calendar/domain";
 import { fromEpochDay, toEpochDay } from "@/domain/calendar-date";
 import { DomainError, isDomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
@@ -13,13 +13,13 @@ import { teamLabel } from "@/domain/person";
 import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
-import { listHolidayDates, listHolidays, listPersonLeave } from "@/server/repositories/calendar";
+import { listHolidayDates, listHolidays, listPersonLeave } from "@/modules/calendar/read-model";
 import { findCompany } from "@/server/repositories/companies";
 import { findDepartment } from "@/server/repositories/departments";
 import { listActiveLeaveTypesWithAllowance, listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
 import { findPerson } from "@/server/repositories/users";
 import { summarizeBalances } from "@/modules/balances";
-import { scopeOf } from "./calendar-scope";
+import { scopeOf } from "@/modules/calendar";
 
 /** How far back "Recently" looks, and how far ahead "Coming up" does, in days. */
 const RECENT_DAYS = 60;

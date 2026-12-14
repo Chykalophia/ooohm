@@ -16,16 +16,16 @@ import {
   monthOf,
   type TeamCalendarEntry,
   type YearMonth,
-} from "@/domain/calendar";
-import { CALENDAR_FILTERS, type CalendarFilter, calendarFilterLabel, calendarFiltersFor, narrowCalendarScope } from "@/domain/calendar-visibility";
+} from "@/modules/calendar/domain/calendar";
+import { CALENDAR_FILTERS, type CalendarFilter, calendarFilterLabel, calendarFiltersFor, narrowCalendarScope } from "@/modules/calendar/domain/calendar-visibility";
 import { DomainError } from "@/domain/errors";
 import { teamLabel } from "@/domain/person";
 import { todayInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
-import { findCalendarViewer, findCompanySettings, listHolidays, listPersonalEntries, listTeamEntries } from "@/server/repositories/calendar";
+import { findCalendarViewer, findCompanySettings, listHolidays, listPersonalEntries, listTeamEntries } from "@/modules/calendar/infrastructure/drizzle-calendar.repository";
 import { listDepartments } from "@/server/repositories/departments";
 import { listActiveLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
-import { scopeOf } from "./calendar-scope";
+import { scopeOf } from "@/modules/calendar/application/calendar-scope";
 
 /** Where a month view sits and where its links go. */
 export interface MonthNav {

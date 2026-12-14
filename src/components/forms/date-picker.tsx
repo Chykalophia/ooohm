@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CalendarDate } from "@/domain/calendar-date";
-import { monthOf } from "@/domain/calendar";
+import { monthOf } from "@/modules/calendar/domain";
 import { formatShortDay } from "@/lib/format";
 import { cx, errorText, focusRing, surface } from "@/components/ui/styles";
 import {

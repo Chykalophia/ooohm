@@ -14,7 +14,7 @@ import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
 import { insertRequestDays } from "@/modules/balances/read-model";
-import { findCompanySettings, listHolidayDates } from "@/server/repositories/calendar";
+import { findCompanySettings, listHolidayDates } from "@/modules/calendar/read-model";
 import { shareLockCompany } from "@/server/repositories/companies";
 import {
   countRecentRequests,
@@ -33,7 +33,7 @@ import { loadApprovalContext } from "@/modules/approvals";
 import { currentApprover } from "@/modules/approvals";
 import { approveLinkFor } from "@/modules/approvals";
 import { assessLeaveRequest, draftRange, type LeaveDraft, summarizeBalances } from "@/modules/balances";
-import { alsoOffFor, alsoOffText } from "@/server/services/also-off";
+import { alsoOffFor, alsoOffText } from "@/modules/calendar";
 import { activeContacts, recordLeaveChange, summarize } from "@/server/services/leave-changes";
 import { commitThenNotify, type Notification } from "@/server/services/notify";
 

@@ -2,7 +2,7 @@
  * Calendar views: months, the month grid, the agenda list and the team "who's out"
  * grouping. Pure functions over `YYYY-MM-DD` dates (see `calendar-date.ts`).
  */
-import { type CalendarDate, eachDate, fromEpochDay, isoWeekday, toEpochDay } from "./calendar-date";
+import { type CalendarDate, eachDate, fromEpochDay, isoWeekday, toEpochDay } from "@/domain/calendar-date";
 import { ACTIVE_STATUSES, type DayPortion, type LeaveStatus } from "@/modules/leave/domain";
 
 /** A calendar month as `YYYY-MM`. */

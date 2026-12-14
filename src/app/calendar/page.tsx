@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { yearHasHolidays } from "@/domain/calendar";
-import type { CalendarFilter } from "@/domain/calendar-visibility";
+import { yearHasHolidays } from "@/modules/calendar/domain";
+import type { CalendarFilter } from "@/modules/calendar/domain";
 import { isHolidayYear } from "@/modules/holidays/domain";
 import { formatMonth } from "@/lib/format";
-import { getMonthCalendar, getYearCalendar } from "@/server/services/calendar";
+import { getMonthCalendar, getYearCalendar } from "@/modules/calendar";
 import { AppPage } from "@/components/layout/app-page";
 import { NoCompany } from "@/components/layout/no-company";
 import { MonthNav, YearNav } from "@/components/navigation/month-nav";

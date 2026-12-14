@@ -7,7 +7,7 @@ import { type Actor, isAdmin } from "@/domain/actor";
 import { addDays } from "@/modules/balances/domain";
 import type { CalendarDate } from "@/domain/calendar-date";
 import { eachDate, isoWeekday } from "@/domain/calendar-date";
-import { monthOf, type YearMonth } from "@/domain/calendar";
+import { monthOf, type YearMonth } from "@/modules/calendar/domain";
 import { toCsv } from "@/domain/csv";
 import type { WorkCalendar, YearDays } from "@/modules/leave/domain";
 import type { DayPortion, LeaveRange, LeaveStatus } from "@/modules/leave/domain";

@@ -1,8 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { addToCalendarLinks, FEED_KINDS, FEED_SHORT_NAMES } from "@/domain/calendar-feed";
-import { issueCalendarFeed, revokeCalendarFeed } from "@/server/services/calendar-feeds";
+import { addToCalendarLinks, FEED_KINDS, FEED_SHORT_NAMES } from "@/modules/calendar/domain";
+import { issueCalendarFeed, revokeCalendarFeed } from "@/modules/calendar";
 import { runStateAction } from "@/app/_lib/server-action";
 import type { FeedState } from "./feed-state";
 

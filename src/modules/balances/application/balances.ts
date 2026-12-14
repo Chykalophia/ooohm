@@ -21,7 +21,7 @@ import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import { listAllowanceRules, listPlacements } from "@/modules/balances/infrastructure/drizzle-allowance-rules.repository";
 import { type AllowanceRow, listAllowances, sumBookedDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
-import { findCompanySettings, listHolidayDates, listHolidays } from "@/server/repositories/calendar";
+import { findCompanySettings, listHolidayDates, listHolidays } from "@/modules/calendar/read-model";
 import { listActiveRequestsInRange } from "@/modules/leave/read-model";
 import { findActiveLeaveType, listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
 

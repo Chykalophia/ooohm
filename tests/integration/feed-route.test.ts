@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { createRateLimiter } from "@/lib/rate-limit";
-import { issueCalendarFeed, revokeCalendarFeed } from "@/server/services/calendar-feeds";
+import { issueCalendarFeed, revokeCalendarFeed } from "@/modules/calendar";
 import {
   FETCHES_PER_FEED_PER_MINUTE,
   type FeedLimits,

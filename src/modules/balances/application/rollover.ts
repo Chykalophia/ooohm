@@ -7,7 +7,7 @@ import { yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
 import { insertMissingAllowances, listAllowances, setCarriedOverDays, sumBookedDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
-import { listCompanies } from "@/server/repositories/calendar";
+import { listCompanies } from "@/modules/calendar/read-model";
 import { listActiveLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
 import { listActiveMembers, lockMember } from "@/server/repositories/users";
 import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";

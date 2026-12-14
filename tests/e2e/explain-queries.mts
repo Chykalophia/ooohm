@@ -27,7 +27,7 @@ import { getPersonDetail, listPeople } from "../../src/server/services/admin-peo
 import { listBalancesForApi, listEventsForApi, listLeaveRequestsForApi, listUsersForApi } from "../../src/server/services/api-v1";
 import { getApprovalNav, getApprovalTriage } from "../../src/modules/approvals";
 import { getAuditLog } from "../../src/server/services/audit-log";
-import { getMonthCalendar, getTeamCalendar } from "../../src/server/services/calendar";
+import { getMonthCalendar, getTeamCalendar } from "@/modules/calendar";
 import { getDashboard } from "../../src/modules/leave";
 
 const url = process.env.DATABASE_URL;

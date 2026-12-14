@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { createDepartment, listDepartmentsForAdmin, setDepartmentLimit } from "@/server/services/admin-departments";
-import { draftCoverage } from "@/server/services/also-off";
+import { draftCoverage } from "@/modules/calendar";
 import { getApprovalTriage } from "@/modules/approvals";
 import { submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";

@@ -1,7 +1,7 @@
 import "server-only";
 import type { Actor } from "@/domain/actor";
 import { addDays } from "@/modules/balances/domain";
-import { MAX_CALENDAR_YEAR, MIN_CALENDAR_YEAR } from "@/domain/calendar";
+import { MAX_CALENDAR_YEAR, MIN_CALENDAR_YEAR } from "@/modules/calendar/domain";
 import { DomainError } from "@/domain/errors";
 import type { YearDays } from "@/modules/leave/domain";
 import { teamLabel } from "@/domain/person";
@@ -17,7 +17,7 @@ import {
 } from "@/modules/reports/domain/reports";
 import { todayInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
-import { listHolidayDates } from "@/server/repositories/calendar";
+import { listHolidayDates } from "@/modules/calendar/read-model";
 import { findCompany } from "@/server/repositories/companies";
 import { listDepartments } from "@/server/repositories/departments";
 import { listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";

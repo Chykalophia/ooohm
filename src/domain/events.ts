@@ -1,5 +1,5 @@
 import type { CalendarDate } from "./calendar-date";
-import type { FeedKind } from "./calendar-feed";
+import type { FeedKind } from "@/modules/calendar/domain";
 import type { Role } from "./actor";
 import type { LogoType } from "./company-logo";
 import type { ChangeProcess, ChangeSource, PersonChangeSource } from "./change-source";

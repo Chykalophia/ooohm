@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { CALENDAR_FILTERS } from "@/domain/calendar-visibility";
-import { isYearMonth, MAX_CALENDAR_YEAR, MIN_CALENDAR_YEAR } from "@/domain/calendar";
+import { CALENDAR_FILTERS } from "@/modules/calendar/domain";
+import { isYearMonth, MAX_CALENDAR_YEAR, MIN_CALENDAR_YEAR } from "@/modules/calendar/domain";
 import { isUuid } from "@/domain/ids";
 
 /** `?month=YYYY-MM`. */

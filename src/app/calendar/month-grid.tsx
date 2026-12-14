@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { fromEpochDay, toEpochDay } from "@/domain/calendar-date";
-import type { CalendarDay, CalendarViewEntry } from "@/domain/calendar";
+import type { CalendarDay, CalendarViewEntry } from "@/modules/calendar/domain";
 import { formatLeaveDates, formatLongDate } from "@/lib/format";
 import { IDLE } from "@/components/forms/form-state";
 import { LeaveChip } from "@/components/leave/leave-chip";

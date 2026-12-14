@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, between, eq, gte, inArray, lte, or, type SQL, sql } from "drizzle-orm";
 import { companies, departments, holidays, leaveRequests, leaveTypes, user } from "@/db/schema";
 import type { Executor } from "@/db/types";
-import type { CalendarScope } from "@/domain/calendar-visibility";
+import type { CalendarScope } from "@/modules/calendar/domain/calendar-visibility";
 import { ACTIVE_STATUSES, earliestOverlappingStart } from "@/modules/leave/domain";
 
 const settingsFields = {

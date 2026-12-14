@@ -7,7 +7,7 @@ import { type BalanceShortfallDetails, isDomainError } from "@/domain/errors";
 import { getPersonDetail } from "@/server/services/admin-people";
 import { decideLeaveRequest } from "@/modules/approvals";
 import { getBalanceSummary, previewLeaveRequest } from "@/modules/balances";
-import { issueCalendarFeed, shouldSuggestCalendarFeed } from "@/server/services/calendar-feeds";
+import { issueCalendarFeed, shouldSuggestCalendarFeed } from "@/modules/calendar";
 import { cancelLeaveRequest, getDashboard, submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, eventsFor, requestDaysOf, requestsOf, seedCompany, setAllowance } from "./fixtures";

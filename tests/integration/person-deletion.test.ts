@@ -30,8 +30,8 @@ import {
 } from "@/server/services/admin-people-deletion";
 import { decideLeaveRequest } from "@/modules/approvals";
 import { getAuditLog } from "@/server/services/audit-log";
-import { issueCalendarFeed } from "@/server/services/calendar-feeds";
-import { getTeamCalendar } from "@/server/services/calendar";
+import { issueCalendarFeed } from "@/modules/calendar";
+import { getTeamCalendar } from "@/modules/calendar";
 import { submitLeaveRequest } from "@/modules/leave";
 import { dispatchOutboxBatch } from "@/server/services/outbox-dispatch";
 import { DAILY_JOBS, runDueJobs } from "@/server/services/scheduled-jobs";

@@ -6,9 +6,9 @@
  * "pending" in the title), and never a note, a decision note or a balance: entries
  * are {@link CalendarEntry}s, which carry none of them.
  */
-import type { CalendarEntry, TeamCalendarEntry } from "./calendar";
-import { type CalendarDate, fromEpochDay, toEpochDay } from "./calendar-date";
-import type { IcsCalendar, IcsEvent } from "./ics";
+import type { CalendarEntry, TeamCalendarEntry } from "@/modules/calendar/domain/calendar";
+import { type CalendarDate, fromEpochDay, toEpochDay } from "@/domain/calendar-date";
+import type { IcsCalendar, IcsEvent } from "@/modules/calendar/domain/ics";
 
 export const FEED_KINDS = ["personal", "team"] as const;
 export type FeedKind = (typeof FEED_KINDS)[number];

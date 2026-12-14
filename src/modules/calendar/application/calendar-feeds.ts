@@ -1,6 +1,6 @@
 import "server-only";
 import type { Actor } from "@/domain/actor";
-import { buildFeedCalendar, type FeedContent, feedCalendarName, type FeedKind, feedWindow, isFeedKind } from "@/domain/calendar-feed";
+import { buildFeedCalendar, type FeedContent, feedCalendarName, type FeedKind, feedWindow, isFeedKind } from "@/modules/calendar/domain/calendar-feed";
 import type { PersonChangeSource } from "@/domain/change-source";
 import { DomainError } from "@/domain/errors";
 import {
@@ -10,13 +10,13 @@ import {
   calendarFeedAuditAction,
   type Unattributed,
 } from "@/domain/events";
-import { serializeCalendar } from "@/domain/ics";
+import { serializeCalendar } from "@/modules/calendar/domain/ics";
 import { todayInTimeZone } from "@/lib/dates";
 import { feedPath, feedTokenHint, generateFeedToken, isFeedTokenShape } from "@/lib/feed-token";
 import { hashToken } from "@/lib/token-hash";
 import type { ServiceContext } from "@/server/context";
 import type { Transaction } from "@/db/types";
-import { findCompanySettings, listPersonalEntries, listTeamEntries } from "@/server/repositories/calendar";
+import { findCompanySettings, listPersonalEntries, listTeamEntries } from "@/modules/calendar/infrastructure/drizzle-calendar.repository";
 import {
   type CalendarFeedRow,
   findLiveFeedByHash,
@@ -26,13 +26,13 @@ import {
   revokeAllLiveFeeds,
   revokeLiveFeed,
   touchFeed,
-} from "@/server/repositories/calendar-feeds";
+} from "@/modules/calendar/infrastructure/drizzle-calendar-feeds.repository";
 import { recordChange } from "@/server/repositories/change-log";
 import { hasApprovedRequest } from "@/modules/leave/read-model";
 import { lockMember } from "@/server/repositories/users";
-import { toTeamEntry } from "./calendar";
-import { inTransaction } from "./notify";
-import { scopeOf } from "./calendar-scope";
+import { toTeamEntry } from "@/modules/calendar/application/calendar";
+import { inTransaction } from "@/server/services/notify";
+import { scopeOf } from "@/modules/calendar/application/calendar-scope";
 
 /** A live feed as its owner sees it. The link itself is never shown again after issue. */
 export interface FeedSummary {

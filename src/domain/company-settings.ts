@@ -5,7 +5,7 @@
  */
 import { ALLOWANCE_POLICY_KEYS } from "@/modules/balances/domain";
 import { type ApprovalMode, isApprovalMode } from "@/modules/approvals/domain";
-import { type ColleagueVisibility, isColleagueVisibility } from "./calendar-visibility";
+import { type ColleagueVisibility, isColleagueVisibility } from "@/modules/calendar/domain";
 import { DomainError } from "./errors";
 import { oneLine } from "./text";
 

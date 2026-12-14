@@ -1,15 +1,15 @@
 import "server-only";
 import type { Executor } from "@/db/types";
-import { entriesCostingDaysIn } from "@/domain/calendar";
+import { entriesCostingDaysIn } from "@/modules/calendar/domain/calendar";
 import { coverageBreach, describeCoverageBreach } from "@/modules/leave/domain";
 import { describeOverlap, overlapsFor } from "@/modules/leave/domain";
 import { formatShortDay } from "@/lib/format";
 import { teamLabel } from "@/domain/person";
-import { canSeeOnCalendar } from "@/domain/calendar-visibility";
-import { findCompanySettings, listHolidays, listTeamEntries } from "@/server/repositories/calendar";
+import { canSeeOnCalendar } from "@/modules/calendar/domain/calendar-visibility";
+import { findCompanySettings, listHolidays, listTeamEntries } from "@/modules/calendar/infrastructure/drizzle-calendar.repository";
 import { findDepartment, findDepartmentLimits } from "@/server/repositories/departments";
 import { findPerson } from "@/server/repositories/users";
-import { loadCalendarScope } from "./calendar-scope";
+import { loadCalendarScope } from "@/modules/calendar/application/calendar-scope";
 
 /** A request an approver is about to decide, with the requester's department (if any). */
 export interface AlsoOffRequest {

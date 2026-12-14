@@ -5,7 +5,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
 import type { LeaveStatus } from "@/modules/leave/domain";
-import { issueCalendarFeed, listCalendarFeeds, renderCalendarFeed, revokeCalendarFeed } from "@/server/services/calendar-feeds";
+import { issueCalendarFeed, listCalendarFeeds, renderCalendarFeed, revokeCalendarFeed } from "@/modules/calendar";
 import { only, parseIcs, unescapeText } from "../support/ics-parser";
 import { rejectsWith } from "./assertions";
 import { seedCompany } from "./fixtures";

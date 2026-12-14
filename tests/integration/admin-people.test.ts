@@ -19,7 +19,7 @@ import {
 } from "@/server/services/admin-people";
 import { createApiKey, revokeApiKey } from "@/server/services/api-keys";
 import { decideLeaveRequest } from "@/modules/approvals";
-import { issueCalendarFeed } from "@/server/services/calendar-feeds";
+import { issueCalendarFeed } from "@/modules/calendar";
 import { submitLeaveRequest } from "@/modules/leave";
 import { createWebhookEndpoint, deleteWebhookEndpoint } from "@/server/services/webhooks";
 import { rejectsWith } from "./assertions";

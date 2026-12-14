@@ -19,11 +19,11 @@ import {
   listRecentDecisions,
   updateStatusIfCurrent,
 } from "@/modules/leave/read-model";
-import { findCompanySettings } from "@/server/repositories/calendar";
+import { findCompanySettings } from "@/modules/calendar/read-model";
 import { findLeaveType } from "@/server/repositories/leave-types";
 import { findMember } from "@/server/repositories/users";
 import { loadApprovalContext } from "@/modules/approvals/application/approval-routing";
-import { alsoOffFor } from "@/server/services/also-off";
+import { alsoOffFor } from "@/modules/calendar";
 import { activeContacts, recordLeaveChange, summarize } from "@/server/services/leave-changes";
 import { commitThenNotify } from "@/server/services/notify";
 

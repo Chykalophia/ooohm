@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { MAX_CALENDAR_YEAR, MIN_CALENDAR_YEAR } from "@/domain/calendar";
+import { MAX_CALENDAR_YEAR, MIN_CALENDAR_YEAR } from "@/modules/calendar/domain";
 import { formatCount, formatDays, formatMonth, formatWait } from "@/lib/format";
 import { BarList } from "@/components/charts/bar-list";
 import { MonthColumns } from "@/components/charts/month-columns";

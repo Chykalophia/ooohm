@@ -7,7 +7,7 @@ import type { Database } from "@/db/types";
 import type { Actor } from "@/domain/actor";
 import type { LeaveStatus } from "@/modules/leave/domain";
 import { violatedConstraint } from "@/server/repositories/errors";
-import { getMonthCalendar, getTeamCalendar, getYearCalendar } from "@/server/services/calendar";
+import { getMonthCalendar, getTeamCalendar, getYearCalendar } from "@/modules/calendar";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 

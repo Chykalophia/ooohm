@@ -6,7 +6,7 @@
  * without splitting a character, so Google Calendar, Apple Calendar and Outlook all
  * accept it. Text values are escaped here; callers pass plain strings.
  */
-import { type CalendarDate, fromEpochDay, isCalendarDate, toEpochDay } from "./calendar-date";
+import { type CalendarDate, fromEpochDay, isCalendarDate, toEpochDay } from "@/domain/calendar-date";
 
 const CRLF = "\r\n";
 /** RFC 5545 §3.1: lines SHOULD NOT be longer than 75 octets, excluding the line break. */

@@ -25,7 +25,7 @@ import {
   updateLeaveType,
 } from "@/server/services/admin-leave-types";
 import { getPersonDetail, getPersonFormOptions, listPeople } from "@/server/services/admin-people";
-import { getBalanceSummary } from "@/server/services/balances";
+import { getBalanceSummary } from "@/modules/balances";
 import { getDashboard, submitLeaveRequest } from "@/modules/leave";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { rejectsWith } from "./assertions";

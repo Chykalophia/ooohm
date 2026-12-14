@@ -11,7 +11,7 @@
 import { resolveDatabaseConfig } from "../src/db/config";
 import { openDatabase } from "../src/db/connect";
 import { nonEmptyEnv } from "../src/lib/integration-env";
-import { runYearRollover } from "../src/server/services/rollover";
+import { runYearRollover } from "@/modules/balances";
 import { scriptContext } from "./script-context.mts";
 
 const config = resolveDatabaseConfig(nonEmptyEnv(process.env));

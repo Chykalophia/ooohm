@@ -15,7 +15,7 @@ import { databaseErrorCode } from "@/server/repositories/errors";
 import { claimJob, finishJob } from "@/server/repositories/scheduled-jobs";
 import { runDueScrubs } from "./admin-people-deletion";
 import { pruneExpiredSignIns, pruneIntegrationData } from "./retention";
-import { runYearRollover } from "./rollover";
+import { runYearRollover } from "@/modules/balances";
 
 const HOUR = 3_600_000;
 export const JOB_INTERVAL_MS = 24 * HOUR;

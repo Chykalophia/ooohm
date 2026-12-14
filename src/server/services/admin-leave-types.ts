@@ -14,7 +14,7 @@ import { assertCanAdminister } from "@/domain/admin-permissions";
 import { DomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES, type AdminEventType, type LeaveTypeEventPayload, type Unattributed } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
-import { type LeaveTypeSettings, normalizeLeaveTypeSettings } from "@/domain/leave-type-settings";
+import { type LeaveTypeSettings, normalizeLeaveTypeSettings } from "@/modules/balances/domain";
 import type { Transaction } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
 import { lockCompany } from "@/server/repositories/companies";

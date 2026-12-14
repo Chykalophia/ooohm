@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { sql } from "drizzle-orm";
-import { setAllowanceOverride } from "@/server/services/admin-allowances";
+import { setAllowanceOverride } from "@/modules/balances";
 import { getPersonDetail } from "@/server/services/admin-people";
 import { submitLeaveRequest } from "@/modules/leave";
-import { runYearRollover } from "@/server/services/rollover";
+import { runYearRollover } from "@/modules/balances";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, allowancesOf, companyAudit, companyEvents, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";

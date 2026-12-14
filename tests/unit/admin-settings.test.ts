@@ -13,7 +13,7 @@ import {
   normalizeLeaveTypeCode,
   normalizeLeaveTypeColor,
   normalizeLeaveTypeSettings,
-} from "@/domain/leave-type-settings";
+} from "@/modules/balances/domain";
 
 function throwsCode(fn: () => unknown, code: DomainErrorCode) {
   assert.throws(fn, (err) => isDomainError(err, code));

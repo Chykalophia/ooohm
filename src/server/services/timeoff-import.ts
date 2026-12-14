@@ -42,7 +42,7 @@ import "server-only";
  */
 import type { Transaction } from "@/db/types";
 import type { Role } from "@/domain/actor";
-import { addDays, resolveAllowancePolicy } from "@/domain/allowance-policy";
+import { addDays, resolveAllowancePolicy } from "@/modules/balances/domain";
 import { ManagerApprovalRule, reassignApprover } from "@/modules/approvals/domain";
 import { type CalendarDate } from "@/domain/calendar-date";
 import { byUser, CHANGE_PROCESSES, type UserChangeSource } from "@/domain/change-source";
@@ -92,9 +92,9 @@ import {
 import { insertLeaveType, type LeaveTypeRow, listAllLeaveTypes, updateLeaveType } from "@/server/repositories/leave-types";
 import { findMembers, lockMember } from "@/server/repositories/users";
 import { loadApprovalContexts } from "@/modules/approvals";
-import { loadBalances } from "./balances";
+import { loadBalances } from "@/modules/balances";
 import { inTransaction } from "./notify";
-import { recarryMemberLeaveType } from "./rollover";
+import { recarryMemberLeaveType } from "@/modules/balances";
 
 /** `audit_log.after.source` and `import_runs.source` of this importer. */
 export const TIMEOFF_IMPORT_SOURCE = "timeoff";

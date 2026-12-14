@@ -24,7 +24,7 @@ import {
 import { countLevelMembers } from "@/server/repositories/users";
 import { lockCompany } from "@/server/repositories/companies";
 import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
-import { removeRulesOf } from "@/server/services/allowance-rule-removal";
+import { removeRulesOf } from "@/modules/balances";
 import { inTransaction } from "@/server/services/notify";
 
 function payload(row: LevelRow): Unattributed<LevelEventPayload> {

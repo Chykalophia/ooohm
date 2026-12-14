@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { allowanceRules, user } from "@/db/schema";
 import type { Executor, Transaction } from "@/db/types";
-import type { Placement } from "@/domain/allowance-rules";
+import type { Placement } from "@/modules/balances/domain/allowance-rules";
 
 const fields = {
   id: allowanceRules.id,

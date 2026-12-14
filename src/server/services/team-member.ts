@@ -1,6 +1,6 @@
 import "server-only";
 import type { Actor } from "@/domain/actor";
-import { isEmptyBalance } from "@/domain/allowance-policy";
+import { isEmptyBalance } from "@/modules/balances/domain";
 import { entriesCostingDaysIn } from "@/domain/calendar";
 import { canSeeOnCalendar } from "@/domain/calendar-visibility";
 import { fromEpochDay, toEpochDay } from "@/domain/calendar-date";
@@ -18,7 +18,7 @@ import { findCompany } from "@/server/repositories/companies";
 import { findDepartment } from "@/server/repositories/departments";
 import { listActiveLeaveTypesWithAllowance, listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
 import { findPerson } from "@/server/repositories/users";
-import { summarizeBalances } from "./balances";
+import { summarizeBalances } from "@/modules/balances";
 import { scopeOf } from "./calendar-scope";
 
 /** How far back "Recently" looks, and how far ahead "Coming up" does, in days. */

@@ -6,7 +6,7 @@ import * as schema from "@/db/schema";
 import type { EventEnvelope } from "@/domain/integrations";
 import type { WebhookFetch } from "@/lib/safe-fetch";
 import { runTick } from "@/server/services/background-tick";
-import { setAllowanceOverride } from "@/server/services/admin-allowances";
+import { setAllowanceOverride } from "@/modules/balances";
 import { cancelLeaveRequest, submitLeaveRequest } from "@/modules/leave";
 import { runDueJobs } from "@/server/services/scheduled-jobs";
 import { createWebhookEndpoint } from "@/server/services/webhooks";

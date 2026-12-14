@@ -12,15 +12,15 @@ import {
   type RequestCost,
   remainingAfter,
   resolveAllowancePolicy,
-} from "@/domain/allowance-policy";
-import { defaultAllowanceFor } from "@/domain/allowance-rules";
+} from "@/modules/balances/domain/allowance-policy";
+import { defaultAllowanceFor } from "@/modules/balances/domain/allowance-rules";
 import { DomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
 import { assertValidRange, type DayPortion, type LeaveRange, rangesOverlap } from "@/modules/leave/domain";
 import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
-import { listAllowanceRules, listPlacements } from "@/server/repositories/allowance-rules";
-import { type AllowanceRow, listAllowances, sumBookedDays } from "@/server/repositories/balances";
+import { listAllowanceRules, listPlacements } from "@/modules/balances/infrastructure/drizzle-allowance-rules.repository";
+import { type AllowanceRow, listAllowances, sumBookedDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
 import { findCompanySettings, listHolidayDates, listHolidays } from "@/server/repositories/calendar";
 import { listActiveRequestsInRange } from "@/modules/leave/read-model";
 import { findActiveLeaveType, listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";

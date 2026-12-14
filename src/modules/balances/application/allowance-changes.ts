@@ -8,7 +8,7 @@ import {
   type BalanceChangeReason,
   type Unattributed,
 } from "@/domain/events";
-import type { AllowanceRow } from "@/server/repositories/balances";
+import type { AllowanceRow } from "@/modules/balances/infrastructure/drizzle-balances.repository";
 import { recordChange } from "@/server/repositories/change-log";
 
 /** The audited view of an allowance row. */

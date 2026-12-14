@@ -29,7 +29,7 @@ import { isUniqueViolation } from "@/server/repositories/errors";
 import { listPendingRequestsInDepartment } from "@/modules/leave/read-model";
 import { countDepartmentMembers, findMember, listPeopleNames } from "@/server/repositories/users";
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
-import { removeRulesOf } from "./allowance-rule-removal";
+import { removeRulesOf } from "@/modules/balances";
 import { rerouteApprovals } from "@/modules/approvals";
 import { commitThenNotify, inTransaction } from "./notify";
 

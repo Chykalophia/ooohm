@@ -13,7 +13,7 @@ import "server-only";
 import type { Transaction } from "@/db/types";
 import type { Actor } from "@/domain/actor";
 import { assertCanAdminister } from "@/domain/admin-permissions";
-import { normalizeAllowanceRule, type Placement } from "@/domain/allowance-rules";
+import { normalizeAllowanceRule, type Placement } from "@/modules/balances/domain/allowance-rules";
 import { DomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES, type AllowanceRuleEventPayload, type Unattributed } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
@@ -28,19 +28,19 @@ import {
   listAllowanceRules,
   listMembersAt,
   updateAllowanceRuleDays,
-} from "@/server/repositories/allowance-rules";
-import { lockAllowancesFrom, setAllowanceDays } from "@/server/repositories/balances";
+} from "@/modules/balances/infrastructure/drizzle-allowance-rules.repository";
+import { lockAllowancesFrom, setAllowanceDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
 import { lockCompany } from "@/server/repositories/companies";
 import { findDepartment, listDepartments } from "@/server/repositories/departments";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { findLeaveType, listAllLeaveTypes } from "@/server/repositories/leave-types";
-import { findLevel, listLevels } from "@/modules/organisation";
+import { findLevel, listLevels } from "@/modules/organisation/read-model";
 import { lockMembers } from "@/server/repositories/users";
-import { assertActiveAdmin, recordAdminChange } from "./admin-access";
-import { recordAllowanceChange } from "./allowance-changes";
-import { type AllowanceDefaults, loadAllowanceDefaults } from "./balances";
-import { inTransaction } from "./notify";
-import { payload, snapshot } from "./allowance-rule-removal";
+import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
+import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";
+import { type AllowanceDefaults, loadAllowanceDefaults } from "@/modules/balances/application/balances";
+import { inTransaction } from "@/server/services/notify";
+import { payload, snapshot } from "@/modules/balances/application/allowance-rule-removal";
 
 export interface AllowanceRuleInput extends Placement {
   leaveTypeId: string;

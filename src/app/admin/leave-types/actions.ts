@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { LEAVE_TYPE_CODE_MAX_LENGTH, LEAVE_TYPE_NAME_MAX_LENGTH } from "@/domain/leave-type-settings";
+import { LEAVE_TYPE_CODE_MAX_LENGTH, LEAVE_TYPE_NAME_MAX_LENGTH } from "@/modules/balances/domain";
 import { createLeaveType, REORDER_MAX, reorderLeaveTypes, setLeaveTypeArchived, updateLeaveType } from "@/server/services/admin-leave-types";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";

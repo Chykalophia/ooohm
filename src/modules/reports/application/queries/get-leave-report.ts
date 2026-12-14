@@ -1,6 +1,6 @@
 import "server-only";
 import type { Actor } from "@/domain/actor";
-import { addDays } from "@/domain/allowance-policy";
+import { addDays } from "@/modules/balances/domain";
 import { MAX_CALENDAR_YEAR, MIN_CALENDAR_YEAR } from "@/domain/calendar";
 import { DomainError } from "@/domain/errors";
 import type { YearDays } from "@/modules/leave/domain";
@@ -22,7 +22,7 @@ import { findCompany } from "@/server/repositories/companies";
 import { listDepartments } from "@/server/repositories/departments";
 import { listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
 import { listReportPeople, listReportRequestDays } from "@/modules/reports/infrastructure/drizzle-reports.repository";
-import { loadBalances } from "@/server/services/balances";
+import { loadBalances } from "@/modules/balances";
 
 /** Which slice of the leave a report shows. */
 export interface LeaveReportQuery {

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Actor } from "@/domain/actor";
-import { remainingAfter, resolveAllowancePolicy, type RequestCost } from "@/domain/allowance-policy";
+import { remainingAfter, resolveAllowancePolicy, type RequestCost } from "@/modules/balances/domain";
 import { DomainError, isDomainError } from "@/domain/errors";
 import { LEAVE_ADD_REFUSED_AUDIT_ACTION } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
@@ -11,7 +11,7 @@ import { assertRemovableOn, assertTransition } from "@/modules/leave/domain";
 import { todayInTimeZone } from "@/lib/dates";
 import type { Executor } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
-import { insertRequestDays } from "@/server/repositories/balances";
+import { insertRequestDays } from "@/modules/balances/read-model";
 import { countRecentActions } from "@/server/repositories/audit-log";
 import { recordAuditOnly } from "@/server/repositories/change-log";
 import { findCompany, shareLockCompany } from "@/server/repositories/companies";
@@ -19,11 +19,11 @@ import { findDepartment } from "@/server/repositories/departments";
 import { countRecentRequests, findLeaveRequest, insertLeaveRequest, lockLeaveRequest, type LeaveRequestRow, updateStatusIfCurrent } from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
 import { findLeaveTypeForAdmin } from "@/server/repositories/leave-types";
 import { findPerson, lockPerson, type PersonRow } from "@/server/repositories/users";
-import { assessLeaveRequest, draftRange, type LeaveDraft } from "@/server/services/balances";
+import { assessLeaveRequest, draftRange, type LeaveDraft } from "@/modules/balances";
 import { activeContacts, recordLeaveChange, summarize } from "@/server/services/leave-changes";
 import { SUBMIT_LIMIT, SUBMIT_WINDOW_MINUTES, type SubmitLeaveInput } from "@/modules/leave/application/leave-requests";
 import { commitThenNotify, type Notification } from "@/server/services/notify";
-import { recarryMemberLeaveType } from "@/server/services/rollover";
+import { recarryMemberLeaveType } from "@/modules/balances";
 
 /**
  * The facts about `person` that decide who manages them ({@link PersonOwnership}):

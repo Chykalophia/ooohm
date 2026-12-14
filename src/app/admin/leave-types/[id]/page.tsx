@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getAllowanceRulesForm } from "@/server/services/admin-allowance-rules";
+import { getAllowanceRulesForm } from "@/modules/balances";
 import { getLeaveTypeForAdmin } from "@/server/services/admin-leave-types";
 import { AllowanceRules } from "@/app/admin/leave-types/allowance-rules";
 import { AdminShell } from "@/app/admin/admin-shell";

@@ -4,9 +4,9 @@
  * whole tenths of a day.
  */
 import { addDays } from "./allowance-policy";
-import { DomainError } from "./errors";
+import { DomainError } from "@/domain/errors";
 import { NOTE_MAX_LENGTH } from "@/modules/leave/domain";
-import { oneLine } from "./text";
+import { oneLine } from "@/domain/text";
 
 export const LEAVE_TYPE_NAME_MAX_LENGTH = 60;
 export const LEAVE_TYPE_CODE_MAX_LENGTH = 12;

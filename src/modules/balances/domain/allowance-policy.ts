@@ -7,7 +7,7 @@
  * policy, {@link AnnualCalendarYearPolicy}. Balance periods are identified by a year
  * number, which is also how per-request costs are stored (`leave_request_days.year`).
  */
-import { DomainError, type BalanceShortfallDetails } from "./errors";
+import { DomainError, type BalanceShortfallDetails } from "@/domain/errors";
 import { splitLeaveDaysByYear, type WorkCalendar, type YearDays } from "@/modules/leave/domain";
 import type { LeaveRange } from "@/modules/leave/domain";
 

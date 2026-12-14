@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { type AppearanceInput, normalizeAppearance, readAppearance } from "@/domain/appearance";
 import { readLogoImage, readStoredLogo } from "@/domain/company-logo";
 import { assertCanAdminister } from "@/domain/admin-permissions";
-import { ALLOWANCE_POLICY_KEYS } from "@/domain/allowance-policy";
+import { ALLOWANCE_POLICY_KEYS } from "@/modules/balances/domain";
 import { readApprovalMode } from "@/modules/approvals/domain";
 import { type CompanySettingsInput, normalizeCompanySettings, supportedTimeZones } from "@/domain/company-settings";
 import { DomainError } from "@/domain/errors";

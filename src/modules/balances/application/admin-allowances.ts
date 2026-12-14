@@ -13,21 +13,21 @@ import "server-only";
 import type { Transaction } from "@/db/types";
 import type { Actor } from "@/domain/actor";
 import { assertCanAdminister } from "@/domain/admin-permissions";
-import { resolveAllowancePolicy } from "@/domain/allowance-policy";
+import { resolveAllowancePolicy } from "@/modules/balances/domain/allowance-policy";
 import type { ChangeSource } from "@/domain/change-source";
 import { DomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
-import { type AllowanceEdit, assertAllowanceYear, normalizeAllowanceEdit } from "@/domain/leave-type-settings";
+import { type AllowanceEdit, assertAllowanceYear, normalizeAllowanceEdit } from "@/modules/balances/domain/leave-type-settings";
 import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
-import { type AllowanceRow, findAllowance, writeAllowanceOverride } from "@/server/repositories/balances";
+import { type AllowanceRow, findAllowance, writeAllowanceOverride } from "@/modules/balances/infrastructure/drizzle-balances.repository";
 import { type CompanyRow, findCompany } from "@/server/repositories/companies";
 import { findLeaveTypeForAdmin, type LeaveTypeRow } from "@/server/repositories/leave-types";
 import { lockMember } from "@/server/repositories/users";
-import { assertActiveAdmin } from "./admin-access";
-import { recordAllowanceChange } from "./allowance-changes";
-import { recarryMemberLeaveType } from "./rollover";
-import { inTransaction } from "./notify";
+import { assertActiveAdmin } from "@/server/services/admin-access";
+import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";
+import { recarryMemberLeaveType } from "@/modules/balances/application/rollover";
+import { inTransaction } from "@/server/services/notify";
 
 export interface AllowanceOverrideInput extends AllowanceEdit {
   userId: string;

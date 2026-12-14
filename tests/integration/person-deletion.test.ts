@@ -12,7 +12,7 @@ import { updateCompanySettings } from "@/server/services/admin-company";
 import { createDepartment } from "@/server/services/admin-departments";
 import { createApiKey } from "@/server/services/api-keys";
 import { listBalancesForApi } from "@/server/services/api-v1";
-import { setAllowanceOverride } from "@/server/services/admin-allowances";
+import { setAllowanceOverride } from "@/modules/balances";
 import {
   deactivatePerson,
   getPersonFormOptions,

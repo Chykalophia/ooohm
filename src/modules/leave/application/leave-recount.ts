@@ -32,7 +32,7 @@ import "server-only";
  */
 import type { Transaction } from "@/db/types";
 import type { Actor } from "@/domain/actor";
-import { type AllowancePolicy, addDays, resolveAllowancePolicy } from "@/domain/allowance-policy";
+import { type AllowancePolicy, addDays, resolveAllowancePolicy } from "@/modules/balances/domain";
 import { CHANGE_PROCESSES, through } from "@/domain/change-source";
 import { DomainError } from "@/domain/errors";
 import { applyCalendarChange, sameSplit, type YearDays } from "@/modules/leave/domain";
@@ -40,12 +40,12 @@ import { personLabel } from "@/domain/person";
 import { yearInTimeZone } from "@/lib/dates";
 import { formatDays, type RecountCause } from "@/lib/format";
 import type { ServiceContext } from "@/server/context";
-import { listAllowances, listRequestDays, replaceRequestDays, sumBookedDays } from "@/server/repositories/balances";
+import { listAllowances, listRequestDays, replaceRequestDays, sumBookedDays } from "@/modules/balances/read-model";
 import { findCompanySettings, listHolidayDates } from "@/server/repositories/calendar";
 import { type LeaveRequestRow, lockActiveRequestsOnDates, updateRequestDays } from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
 import { listLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
 import { findContacts } from "@/server/repositories/users";
-import { allowanceYearsFor, balanceInputs, loadAllowanceDefaults } from "@/server/services/balances";
+import { allowanceYearsFor, balanceInputs, loadAllowanceDefaults } from "@/modules/balances";
 import { recordRecount, summarize } from "@/server/services/leave-changes";
 import type { Notification } from "@/server/services/notify";
 

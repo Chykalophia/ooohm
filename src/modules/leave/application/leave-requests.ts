@@ -1,6 +1,6 @@
 import "server-only";
 import type { Actor } from "@/domain/actor";
-import { addDays, isEmptyBalance, resolveAllowancePolicy } from "@/domain/allowance-policy";
+import { addDays, isEmptyBalance, resolveAllowancePolicy } from "@/modules/balances/domain";
 import { type ApprovalRule, approvalRuleFor, readApprovalMode } from "@/modules/approvals/domain";
 import { fromEpochDay, isCalendarDate, toEpochDay } from "@/domain/calendar-date";
 import { DomainError, isDomainError } from "@/domain/errors";
@@ -13,7 +13,7 @@ import { assertCancellableOn, assertTransition, canCancelOn } from "@/modules/le
 import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
-import { insertRequestDays } from "@/server/repositories/balances";
+import { insertRequestDays } from "@/modules/balances/read-model";
 import { findCompanySettings, listHolidayDates } from "@/server/repositories/calendar";
 import { shareLockCompany } from "@/server/repositories/companies";
 import {
@@ -32,7 +32,7 @@ import { findPerson, lockMember } from "@/server/repositories/users";
 import { loadApprovalContext } from "@/modules/approvals";
 import { currentApprover } from "@/modules/approvals";
 import { approveLinkFor } from "@/modules/approvals";
-import { assessLeaveRequest, draftRange, type LeaveDraft, summarizeBalances } from "@/server/services/balances";
+import { assessLeaveRequest, draftRange, type LeaveDraft, summarizeBalances } from "@/modules/balances";
 import { alsoOffFor, alsoOffText } from "@/server/services/also-off";
 import { activeContacts, recordLeaveChange, summarize } from "@/server/services/leave-changes";
 import { commitThenNotify, type Notification } from "@/server/services/notify";

@@ -24,7 +24,7 @@
  * - Types without `use_allowance` import untracked, or, when TimeOff caps them with a
  *   yearly `limit`, as a tracked type whose default allowance is that limit.
  */
-import { addDays } from "@/domain/allowance-policy";
+import { addDays } from "@/modules/balances/domain";
 import type { Role } from "@/domain/actor";
 import { type CalendarDate, fromEpochDay, isCalendarDate, toEpochDay } from "@/domain/calendar-date";
 import { isSupportedTimeZone } from "@/domain/company-settings";
@@ -37,7 +37,7 @@ import {
   LEAVE_TYPE_NAME_MAX_LENGTH,
   MAX_ALLOWANCE_DAYS,
   normalizeLeaveTypeColor,
-} from "@/domain/leave-type-settings";
+} from "@/modules/balances/domain";
 import { normalizeDepartmentName, normalizeEmail, normalizePersonName, PERSON_NAME_MAX_LENGTH } from "@/domain/people";
 import { oneLine } from "@/domain/text";
 import {

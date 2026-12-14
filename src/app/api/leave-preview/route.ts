@@ -6,7 +6,7 @@ import { formatRequestCost } from "@/lib/format";
 import { log } from "@/lib/log";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { serviceContext } from "@/server/runtime";
-import { previewLeaveRequest } from "@/server/services/balances";
+import { previewLeaveRequest } from "@/modules/balances";
 import { previewLeaveFor } from "@/modules/leave";
 import { draftCoverage } from "@/server/services/also-off";
 import { type LeavePreviewResponse, leaveDraftSchema, readDraftFields } from "@/app/_lib/leave-input";

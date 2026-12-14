@@ -3,7 +3,7 @@
  * policy. Changing working days or the time zone affects future day counting only:
  * submitted requests keep the per-year split stored with them (`leave_request_days`).
  */
-import { ALLOWANCE_POLICY_KEYS } from "./allowance-policy";
+import { ALLOWANCE_POLICY_KEYS } from "@/modules/balances/domain";
 import { type ApprovalMode, isApprovalMode } from "@/modules/approvals/domain";
 import { type ColleagueVisibility, isColleagueVisibility } from "./calendar-visibility";
 import { DomainError } from "./errors";

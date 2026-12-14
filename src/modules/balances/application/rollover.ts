@@ -1,18 +1,18 @@
 import "server-only";
 import type { Transaction } from "@/db/types";
-import { type AllowancePolicy, type LeaveTypeAllowanceSettings, resolveAllowancePolicy } from "@/domain/allowance-policy";
+import { type AllowancePolicy, type LeaveTypeAllowanceSettings, resolveAllowancePolicy } from "@/modules/balances/domain/allowance-policy";
 import { bySystem, CHANGE_PROCESSES, type ChangeSource } from "@/domain/change-source";
 import { DomainError } from "@/domain/errors";
 import { yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
-import { insertMissingAllowances, listAllowances, setCarriedOverDays, sumBookedDays } from "@/server/repositories/balances";
+import { insertMissingAllowances, listAllowances, setCarriedOverDays, sumBookedDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
 import { listCompanies } from "@/server/repositories/calendar";
 import { listActiveLeaveTypesWithAllowance } from "@/server/repositories/leave-types";
 import { listActiveMembers, lockMember } from "@/server/repositories/users";
-import { recordAllowanceChange } from "./allowance-changes";
-import { balanceInputs, loadAllowanceDefaults } from "./balances";
-import { inTransaction } from "./notify";
+import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";
+import { balanceInputs, loadAllowanceDefaults } from "@/modules/balances/application/balances";
+import { inTransaction } from "@/server/services/notify";
 
 /** What one run changed. A second run over the same data reports zeros. */
 export interface RolloverResult {

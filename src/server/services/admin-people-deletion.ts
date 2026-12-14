@@ -105,7 +105,7 @@ import { clearDepartmentsManagedBy } from "@/server/repositories/departments";
 import { findPerson, listActiveAdmins, lockPerson, type PersonRow } from "@/server/repositories/users";
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
 import { listAuditEntriesAbout } from "./audit-log";
-import { loadBalances } from "./balances";
+import { loadBalances } from "@/modules/balances";
 import { inTransaction } from "./notify";
 
 /** Most scheduled scrubs one daily run carries out; the rest wait for the next run. */

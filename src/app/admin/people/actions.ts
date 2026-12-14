@@ -6,7 +6,7 @@ import { NOTE_MAX_LENGTH } from "@/modules/leave/domain";
 import { EMAIL_MAX_LENGTH, PERSON_NAME_MAX_LENGTH } from "@/domain/people";
 import { isDomainError } from "@/domain/errors";
 import { DELETION_MODES, type DeletionBlockers, type DeletionMode, deletionBlockersOf } from "@/domain/person-deletion";
-import { setAllowanceOverride } from "@/server/services/admin-allowances";
+import { setAllowanceOverride } from "@/modules/balances";
 import { deactivatePerson, invitePerson, reactivatePerson, resendInvite, updatePerson } from "@/server/services/admin-people";
 import { cancelScheduledDeletion, deletePerson } from "@/server/services/admin-people-deletion";
 import type { FormState } from "@/components/forms/form-state";

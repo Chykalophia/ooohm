@@ -17,7 +17,7 @@ import { DomainError, isDomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES, type Unattributed, type UserEventPayload } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
 import { type PageCursor, readPage, textPart } from "@/domain/paging";
-import { firstEditableAllowanceYear } from "@/domain/leave-type-settings";
+import { firstEditableAllowanceYear } from "@/modules/balances/domain";
 import {
   assertKeepsAnActiveAdmin,
   assertNotSelfDeactivation,
@@ -38,7 +38,7 @@ import { countRecentActions } from "@/server/repositories/audit-log";
 import { findCompany, lockCompany } from "@/server/repositories/companies";
 import { findDepartment, listDepartments } from "@/server/repositories/departments";
 import { findLevel, listLevels } from "@/modules/organisation";
-import { followDefaults } from "./admin-allowance-rules";
+import { followDefaults } from "@/modules/balances";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { countLiveEndpoints } from "@/server/repositories/webhooks";
 import {
@@ -63,7 +63,7 @@ import {
 } from "@/server/repositories/users";
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
 import { cancelScheduledScrubIn } from "./admin-people-deletion";
-import { type BalanceSummary, loadAllowanceDefaults, summarizeBalances } from "./balances";
+import { type BalanceSummary, loadAllowanceDefaults, summarizeBalances } from "@/modules/balances";
 import { revokeFeedsOnDeactivation } from "./calendar-feeds";
 import { commitThenNotify, type Notification } from "./notify";
 

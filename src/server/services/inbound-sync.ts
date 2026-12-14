@@ -21,19 +21,19 @@ import type { Actor } from "@/domain/actor";
 import { adapterSyncProcess, bySystem, type ChangeSource, through } from "@/domain/change-source";
 import { DomainError, isDomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES, type Unattributed, type UserEventPayload } from "@/domain/events";
-import { assertAllowanceYear, MAX_ALLOWANCE_DAYS, normalizeDayAmount } from "@/domain/leave-type-settings";
+import { assertAllowanceYear, MAX_ALLOWANCE_DAYS, normalizeDayAmount } from "@/modules/balances/domain";
 import { normalizeEmail, normalizePersonName } from "@/domain/people";
 import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import type { InboundBalance, InboundUser } from "@/server/integrations/adapter";
-import { findAllowance } from "@/server/repositories/balances";
+import { findAllowance } from "@/modules/balances/read-model";
 import { recordChange } from "@/server/repositories/change-log";
 import { findCompany, lockCompany } from "@/server/repositories/companies";
 import { isUniqueViolation } from "@/server/repositories/errors";
 import { findLeaveTypeByCode } from "@/server/repositories/leave-types";
 import { findPersonByEmail, insertPerson, lockMember, type PersonRow, updatePerson } from "@/server/repositories/users";
 import { assertActiveAdmin } from "./admin-access";
-import { writeAllowance } from "./admin-allowances";
+import { writeAllowance } from "@/modules/balances";
 import { inTransaction } from "./notify";
 
 /**

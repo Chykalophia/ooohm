@@ -25,7 +25,7 @@ import { findMember } from "@/server/repositories/users";
 import { loadApprovalContext } from "@/modules/approvals/application/approval-routing";
 import { alsoOffFor } from "@/modules/calendar";
 import { activeContacts, recordLeaveChange, summarize } from "@/server/services/leave-changes";
-import { commitThenNotify } from "@/server/services/notify";
+import { commitThenNotify } from "@/modules/notifications";
 
 export type Decision = "approve" | "reject";
 

@@ -106,7 +106,7 @@ import { findPerson, listActiveAdmins, lockPerson, type PersonRow } from "@/serv
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
 import { listAuditEntriesAbout } from "./audit-log";
 import { loadBalances } from "@/modules/balances";
-import { inTransaction } from "./notify";
+import { inTransaction } from "@/modules/notifications";
 
 /** Most scheduled scrubs one daily run carries out; the rest wait for the next run. */
 export const SCRUBS_PER_RUN = 50;

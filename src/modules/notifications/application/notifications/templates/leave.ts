@@ -1,5 +1,5 @@
 import "server-only";
-import type { EmailCopy } from "@/domain/email-template";
+import type { EmailCopy } from "@/modules/notifications/domain/email-template";
 import { displayName } from "@/domain/person";
 import { formatDateSpan, formatDays, formatLeaveDates, formatRecountCause } from "@/lib/format";
 import type { RecountCause } from "@/lib/format";
@@ -16,8 +16,8 @@ import {
   MUTED,
   paragraph,
 } from "@/lib/email-layout";
-import type { EmailContent } from "./content";
-import { type CopyTemplate, type CopyVariable, fillMessage, fillSubject, resolveCopy } from "./copy";
+import type { EmailContent } from "@/modules/notifications/application/notifications/templates/content";
+import { type CopyTemplate, type CopyVariable, fillMessage, fillSubject, resolveCopy } from "@/modules/notifications/application/notifications/templates/copy";
 
 /**
  * Leave notification emails: calm plain text plus an HTML twin in the shared layout

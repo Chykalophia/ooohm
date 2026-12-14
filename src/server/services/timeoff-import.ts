@@ -93,7 +93,7 @@ import { insertLeaveType, type LeaveTypeRow, listAllLeaveTypes, updateLeaveType 
 import { findMembers, lockMember } from "@/server/repositories/users";
 import { loadApprovalContexts } from "@/modules/approvals";
 import { loadBalances } from "@/modules/balances";
-import { inTransaction } from "./notify";
+import { inTransaction } from "@/modules/notifications";
 import { recarryMemberLeaveType } from "@/modules/balances";
 
 /** `audit_log.after.source` and `import_runs.source` of this importer. */

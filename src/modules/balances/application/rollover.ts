@@ -12,7 +12,7 @@ import { listActiveLeaveTypesWithAllowance } from "@/modules/organisation/read-m
 import { listActiveMembers, lockMember } from "@/server/repositories/users";
 import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";
 import { balanceInputs, loadAllowanceDefaults } from "@/modules/balances/application/balances";
-import { inTransaction } from "@/server/services/notify";
+import { inTransaction } from "@/modules/notifications";
 
 /** What one run changed. A second run over the same data reports zeros. */
 export interface RolloverResult {

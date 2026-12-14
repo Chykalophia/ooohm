@@ -1,9 +1,9 @@
 import "server-only";
-import { type EmailCopy, unknownVariables } from "@/domain/email-template";
+import { type EmailCopy, unknownVariables } from "@/modules/notifications/domain/email-template";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
-import { listEmailTemplates } from "@/server/repositories/email-templates";
-import { isNotificationKind, NOTIFICATION_TYPES, type NotificationKind } from "./catalog";
+import { listEmailTemplates } from "@/modules/notifications/infrastructure/drizzle-email-templates.repository";
+import { isNotificationKind, NOTIFICATION_TYPES, type NotificationKind } from "@/modules/notifications/application/notifications/catalog";
 
 /** The variable names a type's copy may use. */
 export function variableNames(kind: NotificationKind): string[] {

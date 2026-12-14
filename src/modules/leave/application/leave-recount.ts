@@ -47,7 +47,7 @@ import { listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import { findContacts } from "@/server/repositories/users";
 import { allowanceYearsFor, balanceInputs, loadAllowanceDefaults } from "@/modules/balances";
 import { recordRecount, summarize } from "@/server/services/leave-changes";
-import type { Notification } from "@/server/services/notify";
+import type { Notification } from "@/modules/notifications";
 
 /** A company holiday as a recount describes it. */
 export interface HolidayFact {

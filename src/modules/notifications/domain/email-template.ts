@@ -1,4 +1,4 @@
-import { DomainError } from "./errors";
+import { DomainError } from "@/domain/errors";
 
 /**
  * The words of an email an admin can change: its subject and its message, written with

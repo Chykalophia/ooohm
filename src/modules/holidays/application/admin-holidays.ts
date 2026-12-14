@@ -36,7 +36,7 @@ import {
 } from "@/modules/holidays/infrastructure/drizzle-holidays.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
 import { type HolidayFact, type RecountOutcome, recountLeave } from "@/modules/leave";
-import { commitThenNotify, inTransaction } from "@/server/services/notify";
+import { commitThenNotify, inTransaction } from "@/modules/notifications";
 
 function payload(row: HolidayRow): Unattributed<HolidayEventPayload> {
   return { holidayId: row.id, date: row.date, name: row.name };

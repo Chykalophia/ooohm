@@ -19,7 +19,7 @@ import type { ServiceContext } from "@/server/context";
 import { type CompanyRow, findCompany, lockCompany, updateCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
 import { NOTHING_RECOUNTED, type RecountOutcome, recountLeave } from "@/modules/leave";
-import { commitThenNotify, inTransaction } from "@/server/services/notify";
+import { commitThenNotify, inTransaction } from "@/modules/notifications";
 
 function snapshot(row: CompanyRow) {
   return {

@@ -1,10 +1,10 @@
 import "server-only";
-import type { EmailCopy } from "@/domain/email-template";
+import type { EmailCopy } from "@/modules/notifications/domain/email-template";
 import type { EmailAccent } from "@/lib/email-layout";
-import type { EmailContent } from "./templates/content";
-import type { CopyTemplate, CopyVariable } from "./templates/copy";
+import type { EmailContent } from "@/modules/notifications/application/notifications/templates/content";
+import type { CopyTemplate, CopyVariable } from "@/modules/notifications/application/notifications/templates/copy";
 
-export type { EmailContent } from "./templates/content";
+export type { EmailContent } from "@/modules/notifications/application/notifications/templates/content";
 
 /** What a notification type may use to build its email, at send time (after commit). */
 export interface BuildEnv {

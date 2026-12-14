@@ -35,7 +35,7 @@ import { approveLinkFor } from "@/modules/approvals";
 import { assessLeaveRequest, draftRange, type LeaveDraft, summarizeBalances } from "@/modules/balances";
 import { alsoOffFor, alsoOffText } from "@/modules/calendar";
 import { activeContacts, recordLeaveChange, summarize } from "@/server/services/leave-changes";
-import { commitThenNotify, type Notification } from "@/server/services/notify";
+import { commitThenNotify, type Notification } from "@/modules/notifications";
 
 /** What a person fills in to ask for time off. */
 export interface SubmitLeaveInput extends LeaveDraft {

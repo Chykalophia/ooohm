@@ -14,7 +14,7 @@ import { insertPerson } from "@/server/repositories/users";
 import { recordAdminChange } from "./admin-access";
 import { recordLeaveTypeChange } from "@/modules/organisation";
 import { personPayload, personSnapshot } from "./admin-people";
-import { inTransaction } from "./notify";
+import { inTransaction } from "@/modules/notifications";
 
 /**
  * Where this install stands: `installed`, or empty with the web setup `open` (a

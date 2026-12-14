@@ -31,7 +31,7 @@ import { countDepartmentMembers, findMember, listPeopleNames } from "@/server/re
 import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
 import { removeRulesOf } from "@/modules/balances";
 import { rerouteApprovals } from "@/modules/approvals";
-import { commitThenNotify, inTransaction } from "@/server/services/notify";
+import { commitThenNotify, inTransaction } from "@/modules/notifications";
 
 function payload(row: DepartmentRow): Unattributed<DepartmentEventPayload> {
   return { departmentId: row.id, name: row.name, managerId: row.managerId, maxOff: row.maxOff };

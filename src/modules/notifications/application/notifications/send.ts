@@ -1,10 +1,10 @@
 import "server-only";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
-import { emailAccentFor } from "./accent";
-import { NOTIFICATION_TYPES, type Notification } from "./catalog";
-import { emailCopyFor } from "./copy";
-import type { NotificationType } from "./types";
+import { emailAccentFor } from "@/modules/notifications/application/notifications/accent";
+import { NOTIFICATION_TYPES, type Notification } from "@/modules/notifications/application/notifications/catalog";
+import { emailCopyFor } from "@/modules/notifications/application/notifications/copy";
+import type { NotificationType } from "@/modules/notifications/application/notifications/types";
 
 /**
  * Queues `notifications` (all from one change in `companyId`) to send through

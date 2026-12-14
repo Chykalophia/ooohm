@@ -1,7 +1,7 @@
 import "server-only";
-import { type InviteEmail, INVITE_COPY, renderInviteEmail } from "./templates/invite";
-import { LEAVE_KINDS, type LeaveEmail, type LeaveKind, type LeaveSummary, leaveVariables, renderLeaveEmail } from "./templates/leave";
-import { notificationType, type NotificationType } from "./types";
+import { type InviteEmail, INVITE_COPY, renderInviteEmail } from "@/modules/notifications/application/notifications/templates/invite";
+import { LEAVE_KINDS, type LeaveEmail, type LeaveKind, type LeaveSummary, leaveVariables, renderLeaveEmail } from "@/modules/notifications/application/notifications/templates/leave";
+import { notificationType, type NotificationType } from "@/modules/notifications/application/notifications/types";
 
 /** A leave email's data: the email without its kind, plus the request it is about (for logs). */
 export type LeaveNotificationData<K extends LeaveKind> = Omit<Extract<LeaveEmail, { kind: K }>, "kind"> & { requestId: string };

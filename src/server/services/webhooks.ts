@@ -47,7 +47,7 @@ import {
   type WebhookEndpointRow,
 } from "@/server/repositories/webhooks";
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
-import { inTransaction } from "./notify";
+import { inTransaction } from "@/modules/notifications";
 
 /** Deliveries shown on an endpoint's page. */
 export const DELIVERIES_PAGE_SIZE = 25;

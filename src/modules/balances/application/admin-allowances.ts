@@ -27,7 +27,7 @@ import { lockMember } from "@/server/repositories/users";
 import { assertActiveAdmin } from "@/server/services/admin-access";
 import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";
 import { recarryMemberLeaveType } from "@/modules/balances/application/rollover";
-import { inTransaction } from "@/server/services/notify";
+import { inTransaction } from "@/modules/notifications";
 
 export interface AllowanceOverrideInput extends AllowanceEdit {
   userId: string;

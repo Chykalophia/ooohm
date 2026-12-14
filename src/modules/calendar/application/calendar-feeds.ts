@@ -31,7 +31,7 @@ import { recordChange } from "@/server/repositories/change-log";
 import { hasApprovedRequest } from "@/modules/leave/read-model";
 import { lockMember } from "@/server/repositories/users";
 import { toTeamEntry } from "@/modules/calendar/application/calendar";
-import { inTransaction } from "@/server/services/notify";
+import { inTransaction } from "@/modules/notifications";
 import { scopeOf } from "@/modules/calendar/application/calendar-scope";
 
 /** A live feed as its owner sees it. The link itself is never shown again after issue. */

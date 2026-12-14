@@ -11,7 +11,7 @@ import {
   leaveEventPayload,
 } from "@/domain/events";
 import { personLabel } from "@/domain/person";
-import type { LeaveSummary } from "@/server/notifications/templates/leave";
+import type { LeaveSummary } from "@/modules/notifications";
 import { recordChange } from "@/server/repositories/change-log";
 import type { LeaveRequestRow } from "@/modules/leave/read-model";
 import { findContacts } from "@/server/repositories/users";

@@ -32,7 +32,7 @@ import { emailsInUse, insertPerson, listPeopleNames, type PersonRow } from "@/se
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
 import { beginAdminChange, inviteEmail, inviterName, personPayload, personSnapshot } from "./admin-people";
 import { rerouteApprovals } from "@/modules/approvals";
-import { commitThenNotify, type Notification } from "./notify";
+import { commitThenNotify, type Notification } from "@/modules/notifications";
 
 /** Most people one admin may add by import in {@link PEOPLE_IMPORT_WINDOW_MINUTES}. */
 export const PEOPLE_IMPORT_HOURLY_LIMIT = 500;

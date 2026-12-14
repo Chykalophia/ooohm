@@ -39,7 +39,7 @@ import { lockMembers } from "@/server/repositories/users";
 import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
 import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";
 import { type AllowanceDefaults, loadAllowanceDefaults } from "@/modules/balances/application/balances";
-import { inTransaction } from "@/server/services/notify";
+import { inTransaction } from "@/modules/notifications";
 import { payload, snapshot } from "@/modules/balances/application/allowance-rule-removal";
 
 export interface AllowanceRuleInput extends Placement {

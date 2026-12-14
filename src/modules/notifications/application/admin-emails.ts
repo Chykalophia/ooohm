@@ -1,19 +1,19 @@
 import "server-only";
 import type { Actor } from "@/domain/actor";
 import { assertCanAdminister } from "@/domain/admin-permissions";
-import { type EmailCopy, normalizeEmailCopy } from "@/domain/email-template";
+import { type EmailCopy, normalizeEmailCopy } from "@/modules/notifications/domain/email-template";
 import { ADMIN_EVENT_TYPES, type AdminEventType, type EmailTemplateEventPayload, type Unattributed } from "@/domain/events";
 import { DomainError } from "@/domain/errors";
 import type { ServiceContext } from "@/server/context";
-import { emailAccentFor } from "@/server/notifications/accent";
-import { isNotificationKind, NOTIFICATION_TYPES, type NotificationKind } from "@/server/notifications/catalog";
-import { usableCopy, variableNames } from "@/server/notifications/copy";
-import { previewNotification } from "@/server/notifications/preview";
-import type { EmailContent } from "@/server/notifications/types";
+import { emailAccentFor } from "@/modules/notifications/application/notifications/accent";
+import { isNotificationKind, NOTIFICATION_TYPES, type NotificationKind } from "@/modules/notifications/application/notifications/catalog";
+import { usableCopy, variableNames } from "@/modules/notifications/application/notifications/copy";
+import { previewNotification } from "@/modules/notifications/application/notifications/preview";
+import type { EmailContent } from "@/modules/notifications/application/notifications/types";
 import { lockCompany } from "@/modules/organisation/read-model";
-import { deleteEmailTemplate, findEmailTemplate, listEmailTemplates, upsertEmailTemplate } from "@/server/repositories/email-templates";
-import { assertActiveAdmin, recordAdminChange } from "./admin-access";
-import { inTransaction } from "./notify";
+import { deleteEmailTemplate, findEmailTemplate, listEmailTemplates, upsertEmailTemplate } from "@/modules/notifications/infrastructure/drizzle-email-templates.repository";
+import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
+import { inTransaction } from "@/modules/notifications/application/notify";
 
 /**
  * The email editor (Admin → Emails): each email's subject and message, in the company's

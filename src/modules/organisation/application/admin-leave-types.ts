@@ -29,7 +29,7 @@ import {
   updateLeaveType as updateLeaveTypeRow,
 } from "@/modules/organisation/infrastructure/drizzle-leave-types.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
-import { inTransaction } from "@/server/services/notify";
+import { inTransaction } from "@/modules/notifications";
 
 export type { LeaveTypeRow };
 

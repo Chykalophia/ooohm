@@ -34,7 +34,7 @@ import { findLeaveTypeByCode } from "@/modules/organisation/read-model";
 import { findPersonByEmail, insertPerson, lockMember, type PersonRow, updatePerson } from "@/server/repositories/users";
 import { assertActiveAdmin } from "./admin-access";
 import { writeAllowance } from "@/modules/balances";
-import { inTransaction } from "./notify";
+import { inTransaction } from "@/modules/notifications";
 
 /**
  * Who started a sync, which decides both its authorization and what every change it

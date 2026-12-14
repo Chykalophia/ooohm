@@ -30,7 +30,7 @@ import {
 } from "@/server/repositories/api-keys";
 import { findCompany, lockCompany } from "@/modules/organisation/read-model";
 import { assertActiveAdmin, recordAdminChange } from "./admin-access";
-import { inTransaction } from "./notify";
+import { inTransaction } from "@/modules/notifications";
 
 /** `last_used_at` is written at most once per this window per key. */
 export const KEY_USE_STAMP_MS = 60_000;

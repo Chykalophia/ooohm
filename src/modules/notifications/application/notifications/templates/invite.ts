@@ -1,9 +1,9 @@
 import "server-only";
-import type { EmailCopy } from "@/domain/email-template";
+import type { EmailCopy } from "@/modules/notifications/domain/email-template";
 import { displayName } from "@/domain/person";
 import { buttons, DEFAULT_EMAIL_ACCENT, type EmailAccent, emailDocument, escapeHtml, heading, link, paragraph } from "@/lib/email-layout";
-import type { EmailContent } from "./content";
-import { type CopyTemplate, type CopyVariable, fillMessage, fillSubject, resolveCopy } from "./copy";
+import type { EmailContent } from "@/modules/notifications/application/notifications/templates/content";
+import { type CopyTemplate, type CopyVariable, fillMessage, fillSubject, resolveCopy } from "@/modules/notifications/application/notifications/templates/copy";
 
 /**
  * The invite an admin's "Invite" or "Resend invite" sends: who added the person, and a

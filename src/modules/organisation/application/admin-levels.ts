@@ -25,7 +25,7 @@ import { countLevelMembers } from "@/server/repositories/users";
 import { lockCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/server/services/admin-access";
 import { removeRulesOf } from "@/modules/balances";
-import { inTransaction } from "@/server/services/notify";
+import { inTransaction } from "@/modules/notifications";
 
 function payload(row: LevelRow): Unattributed<LevelEventPayload> {
   return { levelId: row.id, name: row.name };

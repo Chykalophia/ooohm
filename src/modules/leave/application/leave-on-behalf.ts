@@ -22,7 +22,7 @@ import { findPerson, lockPerson, type PersonRow } from "@/server/repositories/us
 import { assessLeaveRequest, draftRange, type LeaveDraft } from "@/modules/balances";
 import { activeContacts, recordLeaveChange, summarize } from "@/server/services/leave-changes";
 import { SUBMIT_LIMIT, SUBMIT_WINDOW_MINUTES, type SubmitLeaveInput } from "@/modules/leave/application/leave-requests";
-import { commitThenNotify, type Notification } from "@/server/services/notify";
+import { commitThenNotify, type Notification } from "@/modules/notifications";
 import { recarryMemberLeaveType } from "@/modules/balances";
 
 /**

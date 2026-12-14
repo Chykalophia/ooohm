@@ -1,11 +1,11 @@
 import "server-only";
 import type { Transaction } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
-import type { Notification } from "@/server/notifications/catalog";
-import { sendAfterCommit } from "@/server/notifications/send";
+import type { Notification } from "@/modules/notifications/application/notifications/catalog";
+import { sendAfterCommit } from "@/modules/notifications/application/notifications/send";
 import { wroteOutboxEvents } from "@/server/repositories/change-log";
 
-export type { Notification } from "@/server/notifications/catalog";
+export type { Notification } from "@/modules/notifications/application/notifications/catalog";
 
 /**
  * Runs `work` in a transaction and, once it has committed, wakes the background work

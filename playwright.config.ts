@@ -44,6 +44,7 @@ export default defineConfig({
       SMTP_SECURE: "false",
       SMTP_REQUIRE_TLS: "false",
       MAIL_FROM: "OOOhm <no-reply@example.com>",
+      OOOHM_TAINT_PROBE: "1",
       LOG_LEVEL: "warn",
     },
   },

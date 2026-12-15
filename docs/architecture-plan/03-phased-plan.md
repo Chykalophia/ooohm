@@ -357,3 +357,9 @@ exports only use cases, queries, DTO types and policies (ADR-0009), never a row 
 
 A4 and A5 can run in parallel after A3. A6 modules that don't touch leave (holidays, organisation, notifications,
 audit) can start right after A2.
+
+> **A7 note (taint):** `server/identity` was never created, so the user object is tainted where it is loaded for every
+> page and action: `currentUser()` in `src/lib/auth.ts`, through `src/lib/taint.ts`. It needs `experimental.taint` in
+> `next.config.ts`, which moves the app directory to React's experimental channel. The test is the e2e journey
+> `tests/e2e/taint.spec.ts`, against `src/app/taint-probe` (a 404 unless `OOOHM_TAINT_PROBE=1`). Rows loaded by
+> repositories (`findPerson` and the like) are not tainted: they are copied into DTOs before pages see them.

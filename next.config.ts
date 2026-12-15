@@ -11,6 +11,9 @@ const nextConfig: NextConfig = {
   // compressing here too would only spend the app's CPU on bytes Caddy then passes through.
   compress: false,
   poweredByHeader: false,
+  // React's taint APIs (src/lib/taint.ts): the signed-in user object cannot be passed whole to a
+  // Client Component. Also puts the app directory on React's experimental channel.
+  experimental: { taint: true },
   // Embedded mode loads PGlite and drizzle's PGlite driver at run time from node_modules
   // (src/db/connect.ts, `webpackIgnore`), so neither is bundled nor traced into the
   // Docker image or Vercel functions. drizzle-orm stays external too, so the app and that

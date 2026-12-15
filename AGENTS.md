@@ -50,6 +50,7 @@ pnpm import:timeoff -- --file <x.sqlite> --company <id> --actor <admin email> [-
 pnpm test           # unit and architecture fitness tests (no database)
 pnpm test:coverage  # the same, with Node's coverage report (no threshold)
 pnpm test:components # React component tests (jsdom, no database)
+pnpm test:e2e       # Playwright journeys on the built app + embedded PGlite (after pnpm build; first: pnpm exec playwright install chromium)
 pnpm madge          # independent circular-dependency check (must report zero)
 pnpm test:integration  # service tests; set TEST_DATABASE_URL (see docs/architecture.md#testing)
 pnpm test:integration:embedded  # the same on embedded PGlite (no server); keep both green
@@ -85,7 +86,7 @@ Layered; dependencies point downward only. Full rules in `docs/architecture.md`.
 - `site/`: the marketing landing page, a static site deployed apart from the app (no build step). `site/demo/` records its videos from the real app with demo data. See `site/README.md`.
 - `docs/guide/`: the product guide, screen by screen, with every setting and email; `site/docs/` is built from it (`node site/demo/build-docs.mjs`) and its screenshots come from `site/demo/docs-screens.mjs`. Update the page (and its shot) with any change to a screen, a setting or an email. See `site/README.md`.
 - `docs/api.md`: the public integration reference (auth, endpoints, events and payloads, webhooks, signatures). Update it with any event or API change.
-- `tests/unit/**` and `tests/architecture/**` (`pnpm test`) and `tests/integration/**` (`pnpm test:integration`, needs `TEST_DATABASE_URL`; fresh database per file). `tests/components/**` (`pnpm test:components`) are React Testing Library tests on jsdom. `pnpm test:coverage` reports coverage for the unit and architecture suites without a threshold. All run under `--conditions=react-server` so `server-only` modules load.
+- `tests/unit/**` and `tests/architecture/**` (`pnpm test`) and `tests/integration/**` (`pnpm test:integration`, needs `TEST_DATABASE_URL`; fresh database per file). `tests/components/**` (`pnpm test:components`) are React Testing Library tests on jsdom. `tests/e2e/**` (`pnpm test:e2e`) are Playwright journeys, one per role plus a tenant-isolation one; `prepare.mts` seeds a fresh embedded database and `smtp-sink.ts` catches the emails (sign-in and approval links). `pnpm test:coverage` reports coverage for the unit and architecture suites without a threshold. All run under `--conditions=react-server` so `server-only` modules load.
 
 ## License
 

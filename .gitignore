@@ -53,3 +53,9 @@ site/demo/.docs-frames/
 
 # Claude Code's local state: agent worktrees are full copies of the repo
 .claude/
+
+# end-to-end runs
+/.e2e-data/
+/test-results/
+/playwright-report/
+/.e2e-data.lock

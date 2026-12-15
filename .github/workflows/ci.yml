@@ -64,6 +64,10 @@ jobs:
           BETTER_AUTH_SECRET: ci-auth-secret-placeholder-only-00000000000000000000000000000000
           WEBHOOK_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           CRON_SECRET: ci-cron-secret-placeholder-only-00000000000000000000000000000000
+      - name: Install the end-to-end browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: End-to-end journeys (embedded database, built app)
+        run: pnpm test:e2e
       - name: Check client bundle for build sentinels
         shell: bash
         run: |

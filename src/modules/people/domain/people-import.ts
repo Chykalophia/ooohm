@@ -182,66 +182,97 @@ const ALREADY_HERE = "Already has an account, so left as is.";
  *   that loop back on themselves are a problem on every row of the loop.
  */
 export function planPeopleImport(rows: readonly PeopleCsvRow[], facts: ImportFacts): PeopleImportPlan {
-  type Draft = { line: number; email: string; rawName: string; problems: string[]; skip: boolean; person: PlannedPerson; managerEmail: string | null };
-  const firstLine = new Map<string, number>();
-  const newDepartments = new Map<string, string>();
-
-  const drafts: Draft[] = rows.map((row) => {
-    const problems: string[] = [];
-    let email = row.email.trim().toLowerCase();
-    const emailProblem = refusal(() => (email = normalizeEmail(row.email)), "That isn't an email address.");
-    if (emailProblem) problems.push(row.email === "" ? "The email is missing." : `“${row.email}” isn't an email address.`);
-    else if (firstLine.has(email)) problems.push(`This email is also on line ${firstLine.get(email)}.`);
-    else firstLine.set(email, row.line);
-
-    let name = "";
-    const nameProblem = refusal(() => (name = normalizePersonName(row.name)), "The name is missing.");
-    if (nameProblem) problems.push(row.name.trim() === "" ? "The name is missing." : nameProblem);
-
-    const roleText = row.role.trim().toLowerCase();
-    const role: Role = roleText === "" ? "employee" : isRole(roleText) ? roleText : "employee";
-    if (roleText !== "" && !isRole(roleText)) problems.push(`Role must be ${ROLES.join(", ").replace(/, (\w+)$/, " or $1")}, not “${row.role}”.`);
-
-    const approval = row.canSelfApprove.trim().toLowerCase();
-    if (!YES.has(approval) && !NO.has(approval)) problems.push(`can_self_approve must be yes or no, not “${row.canSelfApprove}”.`);
-
-    // Someone already here is left as is, so the rest of their row does not matter.
-    const skip = !emailProblem && firstLine.get(email) === row.line && facts.takenEmails.has(email);
-
-    let department: PlannedPerson["department"] = null;
-    if (row.department.trim() !== "") {
-      let deptName = "";
-      const deptProblem = refusal(() => (deptName = normalizeDepartmentName(row.department)), "");
-      if (deptProblem) problems.push(`Department names are up to ${DEPARTMENT_NAME_MAX_LENGTH} characters.`);
-      else {
-        const key = deptName.toLowerCase();
-        const existing = facts.departments.get(key);
-        department = existing ? { id: existing.id, name: existing.name } : { id: null, name: newDepartments.get(key) ?? deptName };
-        if (!existing && !skip && !newDepartments.has(key)) newDepartments.set(key, deptName);
-      }
-    }
-
-    let managerEmail: string | null = null;
-    if (row.managerEmail.trim() !== "") {
-      const managerProblem = refusal(() => (managerEmail = normalizeEmail(row.managerEmail)), "");
-      if (managerProblem) problems.push(`The manager's email “${row.managerEmail}” isn't an email address.`);
-      else if (managerEmail === email) problems.push("Someone can't be their own manager.");
-    }
-
-    return {
-      line: row.line,
-      email,
-      problems: skip ? [] : problems,
-      skip,
-      managerEmail,
-      rawName: name || row.name.trim(),
-      person: { email, name, role, department, manager: null, canSelfApprove: YES.has(approval) },
-    };
-  });
+  const scan: RowScan = { firstLine: new Map(), newDepartments: new Map() };
+  const drafts: Draft[] = rows.map((row) => draftRow(row, facts, scan));
 
   // Only rows that are to be added can be another row's manager: the first row of each email.
-  const byEmail = new Map(drafts.filter((d) => firstLine.get(d.email) === d.line && !d.skip).map((d) => [d.email, d]));
+  const byEmail = new Map(drafts.filter((d) => scan.firstLine.get(d.email) === d.line && !d.skip).map((d) => [d.email, d]));
+  resolveManagers(drafts, facts, byEmail);
+  flagManagerLoops(drafts, byEmail);
+  flagFailedManagerRows(drafts, byEmail);
 
+  const planned: PlannedRow[] = drafts.map((d) =>
+    d.problems.length > 0
+      ? { line: d.line, email: d.email, status: "error", problems: d.problems, name: d.rawName }
+      : d.skip
+        ? { line: d.line, email: d.email, status: "skip", reason: ALREADY_HERE }
+        : { line: d.line, email: d.email, status: "add", person: d.person },
+  );
+  const errors = planned.filter((r) => r.status === "error").length;
+  const adds = planned.filter((r) => r.status === "add").length;
+  // A department only an erroring row names is still listed: nothing is created until every row is fine.
+  return { rows: planned, newDepartments: [...scan.newDepartments.values()], adds, skips: planned.length - adds - errors, errors };
+}
+
+type Draft = { line: number; email: string; rawName: string; problems: string[]; skip: boolean; person: PlannedPerson; managerEmail: string | null };
+
+/** What is learned while reading the rows in order. */
+interface RowScan {
+  firstLine: Map<string, number>;
+  newDepartments: Map<string, string>;
+}
+
+/** The department a row names: an existing one, or one to create; a problem is pushed when its name is refused. */
+function resolveDepartment(row: PeopleCsvRow, facts: ImportFacts, scan: RowScan, skip: boolean, problems: string[]): PlannedPerson["department"] {
+  if (row.department.trim() === "") return null;
+  let deptName = "";
+  const deptProblem = refusal(() => (deptName = normalizeDepartmentName(row.department)), "");
+  if (deptProblem) {
+    problems.push(`Department names are up to ${DEPARTMENT_NAME_MAX_LENGTH} characters.`);
+    return null;
+  }
+  const key = deptName.toLowerCase();
+  const existing = facts.departments.get(key);
+  const department = existing ? { id: existing.id, name: existing.name } : { id: null, name: scan.newDepartments.get(key) ?? deptName };
+  if (!existing && !skip && !scan.newDepartments.has(key)) scan.newDepartments.set(key, deptName);
+  return department;
+}
+
+/** One row's own checks: email, name, role, self-approval, department and the manager's email. */
+function draftRow(row: PeopleCsvRow, facts: ImportFacts, scan: RowScan): Draft {
+  const { firstLine } = scan;
+  const problems: string[] = [];
+  let email = row.email.trim().toLowerCase();
+  const emailProblem = refusal(() => (email = normalizeEmail(row.email)), "That isn't an email address.");
+  if (emailProblem) problems.push(row.email === "" ? "The email is missing." : `“${row.email}” isn't an email address.`);
+  else if (firstLine.has(email)) problems.push(`This email is also on line ${firstLine.get(email)}.`);
+  else firstLine.set(email, row.line);
+
+  let name = "";
+  const nameProblem = refusal(() => (name = normalizePersonName(row.name)), "The name is missing.");
+  if (nameProblem) problems.push(row.name.trim() === "" ? "The name is missing." : nameProblem);
+
+  const roleText = row.role.trim().toLowerCase();
+  const role: Role = roleText === "" ? "employee" : isRole(roleText) ? roleText : "employee";
+  if (roleText !== "" && !isRole(roleText)) problems.push(`Role must be ${ROLES.join(", ").replace(/, (\w+)$/, " or $1")}, not “${row.role}”.`);
+
+  const approval = row.canSelfApprove.trim().toLowerCase();
+  if (!YES.has(approval) && !NO.has(approval)) problems.push(`can_self_approve must be yes or no, not “${row.canSelfApprove}”.`);
+
+  // Someone already here is left as is, so the rest of their row does not matter.
+  const skip = !emailProblem && firstLine.get(email) === row.line && facts.takenEmails.has(email);
+  const department = resolveDepartment(row, facts, scan, skip, problems);
+
+  let managerEmail: string | null = null;
+  if (row.managerEmail.trim() !== "") {
+    const managerProblem = refusal(() => (managerEmail = normalizeEmail(row.managerEmail)), "");
+    if (managerProblem) problems.push(`The manager's email “${row.managerEmail}” isn't an email address.`);
+    else if (managerEmail === email) problems.push("Someone can't be their own manager.");
+  }
+
+  return {
+    line: row.line,
+    email,
+    problems: skip ? [] : problems,
+    skip,
+    managerEmail,
+    rawName: name || row.name.trim(),
+    person: { email, name, role, department, manager: null, canSelfApprove: YES.has(approval) },
+  };
+}
+
+/** Looks each row's manager up among the company's people, then among the rows being added. */
+function resolveManagers(drafts: Draft[], facts: ImportFacts, byEmail: ReadonlyMap<string, Draft>): void {
   for (const d of drafts) {
     if (d.skip || d.managerEmail === null) continue;
     const member = facts.members.get(d.managerEmail);
@@ -251,8 +282,10 @@ export function planPeopleImport(rows: readonly PeopleCsvRow[], facts: ImportFac
     } else if (byEmail.has(d.managerEmail)) d.person.manager = { kind: "row", email: d.managerEmail };
     else d.problems.push(`Nobody with the manager's email (${d.managerEmail}) is in OOOhm or in this file.`);
   }
+}
 
-  // Loops among the rows: walk up from each row; a walk that returns to its start is a loop.
+/** Loops among the rows: walk up from each row; a walk that returns to its start is a loop. */
+function flagManagerLoops(drafts: Draft[], byEmail: ReadonlyMap<string, Draft>): void {
   for (const d of drafts) {
     if (d.problems.length > 0 || d.person.manager?.kind !== "row") continue;
     const seen = new Set<string>();
@@ -265,8 +298,10 @@ export function planPeopleImport(rows: readonly PeopleCsvRow[], facts: ImportFac
       }
     }
   }
+}
 
-  // A row whose manager's row fails fails too, until nothing changes.
+/** A row whose manager's row fails fails too, until nothing changes. */
+function flagFailedManagerRows(drafts: Draft[], byEmail: ReadonlyMap<string, Draft>): void {
   for (let changed = true; changed; ) {
     changed = false;
     for (const d of drafts) {
@@ -278,18 +313,6 @@ export function planPeopleImport(rows: readonly PeopleCsvRow[], facts: ImportFac
       }
     }
   }
-
-  const planned: PlannedRow[] = drafts.map((d) =>
-    d.problems.length > 0
-      ? { line: d.line, email: d.email, status: "error", problems: d.problems, name: d.rawName }
-      : d.skip
-        ? { line: d.line, email: d.email, status: "skip", reason: ALREADY_HERE }
-        : { line: d.line, email: d.email, status: "add", person: d.person },
-  );
-  const errors = planned.filter((r) => r.status === "error").length;
-  const adds = planned.filter((r) => r.status === "add").length;
-  // A department only an erroring row names is still listed: nothing is created until every row is fine.
-  return { rows: planned, newDepartments: [...newDepartments.values()], adds, skips: planned.length - adds - errors, errors };
 }
 
 /**

@@ -45,6 +45,13 @@ const WEEKDAYS = [
   ["Sun", "Sunday"],
 ] as const;
 
+const POPUP_CLASS = cx(
+  "absolute top-full z-30 mt-2.5 block w-[min(20rem,calc(100vw-2rem))] max-sm:w-[calc(100vw-2rem)]",
+  surface,
+  "p-4 pb-3 shadow-lg max-sm:p-3 max-sm:pb-2",
+  "text-left text-base leading-normal font-normal tracking-normal whitespace-normal text-foreground",
+);
+
 /** Space kept between the popup and the viewport's edges, in CSS px (1rem). */
 const EDGE = 16;
 
@@ -93,9 +100,8 @@ export function DatePicker({
   const [focus, setFocus] = useState<CalendarDate>("");
   const [today, setToday] = useState<CalendarDate>("");
   const [typed, setTyped] = useState("");
-  const root = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const popup = useRef<HTMLSpanElement>(null);
+  const { root, popup } = usePopupPlacement(open);
   const typedField = useRef<HTMLInputElement>(null);
   const prevButton = useRef<HTMLButtonElement>(null);
   const nextButton = useRef<HTMLButtonElement>(null);
@@ -108,48 +114,13 @@ export function DatePicker({
   const typedInvalid = typed.length > 0 && !(typedDate && isSelectable(typedDate, min));
   const todayAllowed = today !== "" && isSelectable(today, min);
 
-  // A pointer-down anywhere else closes it, leaving the value as it was.
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (root.current?.contains(e.target as Node)) return;
-      setOpen(false);
-      trigger.current?.focus();
-    };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [open]);
+  useCloseOnPointerAway(open, root, trigger, setOpen);
 
   useEffect(() => {
     if (!open || !focusGrid.current) return;
     focusGrid.current = false;
     popup.current?.querySelector<HTMLElement>(`[data-date="${focus}"]`)?.focus();
-  }, [open, focus]);
-
-  // Under the trigger, kept inside the viewport; on phones, the sentence card's width and left edge.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const wrap = root.current;
-      const panel = popup.current;
-      if (!wrap || !panel) return;
-      const viewport = document.documentElement.clientWidth;
-      const anchor = wrap.getBoundingClientRect().left;
-      const phone = !window.matchMedia("(min-width: 40rem)").matches;
-      // Phones: exactly the card's box (the nearest section), never wider than the viewport.
-      const card = phone ? (wrap.closest("section") ?? wrap.closest("form")) : null;
-      const box = card?.getBoundingClientRect();
-      const width = box ? Math.min(box.width, viewport) : 0;
-      panel.style.width = box ? `${width}px` : "";
-      const left = box
-        ? Math.max(0, Math.min(box.left, viewport - width))
-        : Math.max(EDGE, Math.min(anchor, viewport - EDGE - panel.offsetWidth));
-      panel.style.left = `${left - anchor}px`;
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [open]);
+  }, [open, focus, popup]);
 
   function show() {
     const now = localToday();
@@ -232,16 +203,7 @@ export function DatePicker({
         {value ? formatShortDay(value) : "pick a date"}
         {adornment}
       </button>
-      {/* The posted value. A real (invisible) input, so `required` still blocks an empty submit. */}
-      <input
-        name={name}
-        value={value}
-        required
-        tabIndex={-1}
-        aria-hidden
-        onChange={() => {}}
-        className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
-      />
+      <PostedValue name={name} value={value} />
       {open && month && (
         <span
           ref={popup}
@@ -251,101 +213,254 @@ export function DatePicker({
           aria-label={`Choose ${pickerLabel.toLowerCase()}`}
           onKeyDown={onDialogKey}
           style={{ fontFamily: "var(--app-font)" }}
-          className={cx(
-            "absolute top-full z-30 mt-2.5 block w-[min(20rem,calc(100vw-2rem))] max-sm:w-[calc(100vw-2rem)]",
-            surface,
-            "p-4 pb-3 shadow-lg max-sm:p-3 max-sm:pb-2",
-            "text-left text-base leading-normal font-normal tracking-normal whitespace-normal text-foreground",
-          )}
+          className={POPUP_CLASS}
         >
-          <span className="mb-3 flex flex-wrap items-baseline gap-x-2">
-            <label htmlFor={`${id}-typed`} className="text-xs tracking-[0.06em] text-muted uppercase">
-              {pickerLabel}
-            </label>
-            <input
-              ref={typedField}
-              id={`${id}-typed`}
-              value={typed}
-              onChange={(e) => onType(e.target.value)}
-              placeholder="YYYY-MM-DD"
-              autoComplete="off"
-              spellCheck={false}
-              aria-invalid={typedInvalid || undefined}
-              aria-describedby={typedInvalid ? `${id}-error` : undefined}
-              className={cx(
-                "min-w-0 flex-1 rounded-none border-0 border-b border-field bg-transparent px-0 py-0.5 text-base tabular-nums outline-none sm:text-sm",
-                "focus:border-b-2 focus:border-accent-ink aria-[invalid=true]:border-danger",
-              )}
-            />
-            {typedInvalid && (
-              <span id={`${id}-error`} className={cx("basis-full text-xs", errorText)}>
-                Use YYYY-MM-DD{min ? `, on or after ${formatShortDay(min)}` : ""}.
-              </span>
-            )}
-          </span>
+          <TypedDate
+            id={id}
+            label={pickerLabel}
+            typed={typed}
+            invalid={typedInvalid}
+            min={min}
+            fieldRef={typedField}
+            onType={onType}
+          />
 
-          <span className="mb-2 flex items-center justify-between">
-            <span
-              aria-live="polite"
-              style={{ fontFamily: "var(--display-font)" }}
-              className="text-2xl leading-tight font-semibold tracking-[-0.01em] max-sm:text-xl"
-            >
-              {monthName(month)} <span className="font-normal text-muted">{year}</span>
-            </span>
-            <span className="flex">
-              <NavButton ref={prevButton} label="Previous month" onClick={() => turnMonth(-1)} direction={-1} />
-              <NavButton ref={nextButton} label="Next month" onClick={() => turnMonth(1)} direction={1} />
-            </span>
-          </span>
+          <MonthHeader month={month} year={year} prevButton={prevButton} nextButton={nextButton} turnMonth={turnMonth} />
 
-          <span role="grid" aria-label={`${monthName(month)} ${year}`} onKeyDown={onGridKey} className="block">
-            <span role="row" className="grid grid-cols-7 py-1 text-center text-[0.6875rem] tracking-[0.06em] text-muted uppercase">
-              {WEEKDAYS.map(([short, full]) => (
-                <span key={short} role="columnheader" aria-label={full}>
-                  <abbr title={full} className="no-underline">
-                    {short}
-                  </abbr>
-                </span>
-              ))}
-            </span>
-            {Array.from({ length: 6 }, (_, row) => (
-              <span key={row} role="row" className="grid grid-cols-7">
-                {days
-                  .slice(row * 7, row * 7 + 7)
-                  .map((day) => (
-                    <DayCell
-                      key={day.date}
-                      date={day.date}
-                      inMonth={day.inMonth}
-                      selected={day.date === value}
-                      isToday={day.date === today}
-                      disabled={!isSelectable(day.date, min)}
-                      focused={day.date === focus}
-                      onPick={() => pick(day.date)}
-                    />
-                  ))}
-              </span>
-            ))}
-          </span>
+          <PickerGrid month={month} year={year} days={days} value={value} today={today} focus={focus} min={min} onKeyDown={onGridKey} onPick={pick} />
 
           <span className="mt-2 flex border-t border-dashed border-border pt-2">
-            <button
-              ref={todayButton}
-              type="button"
-              disabled={!todayAllowed}
-              onClick={() => pick(today)}
-              className={cx(
-                "-ml-1.5 cursor-pointer rounded-md px-1.5 py-1 text-sm font-medium text-accent-ink underline-offset-4 hover:underline",
-                "disabled:cursor-default disabled:no-underline disabled:opacity-60",
-                focusRing,
-              )}
-            >
-              Today <span className="text-muted">· {formatShortDay(today)}</span>
-            </button>
+            <TodayButton buttonRef={todayButton} today={today} allowed={todayAllowed} onPick={() => pick(today)} />
           </span>
         </span>
       )}
     </span>
+  );
+}
+
+/** The posted value. A real (invisible) input, so `required` still blocks an empty submit. */
+function PostedValue({ name, value }: { name: string; value: string }) {
+  return (
+    <input
+      name={name}
+      value={value}
+      required
+      tabIndex={-1}
+      aria-hidden
+      onChange={() => {}}
+      className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+    />
+  );
+}
+
+/** A pointer-down anywhere else closes the popup, leaving the value as it was. */
+function useCloseOnPointerAway(
+  open: boolean,
+  root: React.RefObject<HTMLSpanElement | null>,
+  trigger: React.RefObject<HTMLButtonElement | null>,
+  setOpen: (open: boolean) => void,
+) {
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (root.current?.contains(e.target as Node)) return;
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open, root, trigger, setOpen]);
+}
+
+/** Under the trigger, kept inside the viewport; on phones, the sentence card's width and left edge. */
+function usePopupPlacement(open: boolean) {
+  const root = useRef<HTMLSpanElement>(null);
+  const popup = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const wrap = root.current;
+      const panel = popup.current;
+      if (!wrap || !panel) return;
+      const viewport = document.documentElement.clientWidth;
+      const anchor = wrap.getBoundingClientRect().left;
+      const phone = !window.matchMedia("(min-width: 40rem)").matches;
+      // Phones: exactly the card's box (the nearest section), never wider than the viewport.
+      const card = phone ? (wrap.closest("section") ?? wrap.closest("form")) : null;
+      const box = card?.getBoundingClientRect();
+      const width = box ? Math.min(box.width, viewport) : 0;
+      panel.style.width = box ? `${width}px` : "";
+      const left = box
+        ? Math.max(0, Math.min(box.left, viewport - width))
+        : Math.max(EDGE, Math.min(anchor, viewport - EDGE - panel.offsetWidth));
+      panel.style.left = `${left - anchor}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
+  return { root, popup };
+}
+
+/** The typed `YYYY-MM-DD` field at the top of the popup, with its error line. */
+function TypedDate({
+  id,
+  label,
+  typed,
+  invalid,
+  min,
+  fieldRef,
+  onType,
+}: {
+  id: string;
+  label: string;
+  typed: string;
+  invalid: boolean;
+  min: CalendarDate | undefined;
+  fieldRef: React.Ref<HTMLInputElement>;
+  onType: (text: string) => void;
+}) {
+  return (
+    <span className="mb-3 flex flex-wrap items-baseline gap-x-2">
+      <label htmlFor={`${id}-typed`} className="text-xs tracking-[0.06em] text-muted uppercase">
+        {label}
+      </label>
+      <input
+        ref={fieldRef}
+        id={`${id}-typed`}
+        value={typed}
+        onChange={(e) => onType(e.target.value)}
+        placeholder="YYYY-MM-DD"
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : undefined}
+        className={cx(
+          "min-w-0 flex-1 rounded-none border-0 border-b border-field bg-transparent px-0 py-0.5 text-base tabular-nums outline-none sm:text-sm",
+          "focus:border-b-2 focus:border-accent-ink aria-[invalid=true]:border-danger",
+        )}
+      />
+      {invalid && (
+        <span id={`${id}-error`} className={cx("basis-full text-xs", errorText)}>
+          Use YYYY-MM-DD{min ? `, on or after ${formatShortDay(min)}` : ""}.
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** The month and year, with the previous and next month buttons. */
+function MonthHeader({
+  month,
+  year,
+  prevButton,
+  nextButton,
+  turnMonth,
+}: {
+  month: string;
+  year: string;
+  prevButton: React.Ref<HTMLButtonElement>;
+  nextButton: React.Ref<HTMLButtonElement>;
+  turnMonth: (step: 1 | -1) => void;
+}) {
+  return (
+    <span className="mb-2 flex items-center justify-between">
+      <span
+        aria-live="polite"
+        style={{ fontFamily: "var(--display-font)" }}
+        className="text-2xl leading-tight font-semibold tracking-[-0.01em] max-sm:text-xl"
+      >
+        {monthName(month)} <span className="font-normal text-muted">{year}</span>
+      </span>
+      <span className="flex">
+        <NavButton ref={prevButton} label="Previous month" onClick={() => turnMonth(-1)} direction={-1} />
+        <NavButton ref={nextButton} label="Next month" onClick={() => turnMonth(1)} direction={1} />
+      </span>
+    </span>
+  );
+}
+
+/** The weekday header and six weeks of days. */
+function PickerGrid({
+  month,
+  year,
+  days,
+  value,
+  today,
+  focus,
+  min,
+  onKeyDown,
+  onPick,
+}: {
+  month: string;
+  year: string;
+  days: ReturnType<typeof pickerGrid>;
+  value: CalendarDate | "";
+  today: CalendarDate;
+  focus: CalendarDate;
+  min: CalendarDate | undefined;
+  onKeyDown: (e: React.KeyboardEvent) => void;
+  onPick: (date: CalendarDate) => void;
+}) {
+  return (
+    <span role="grid" aria-label={`${monthName(month)} ${year}`} onKeyDown={onKeyDown} className="block">
+      <span role="row" className="grid grid-cols-7 py-1 text-center text-[0.6875rem] tracking-[0.06em] text-muted uppercase">
+        {WEEKDAYS.map(([short, full]) => (
+          <span key={short} role="columnheader" aria-label={full}>
+            <abbr title={full} className="no-underline">
+              {short}
+            </abbr>
+          </span>
+        ))}
+      </span>
+      {Array.from({ length: 6 }, (_, row) => (
+        <span key={row} role="row" className="grid grid-cols-7">
+          {days
+            .slice(row * 7, row * 7 + 7)
+            .map((day) => (
+              <DayCell
+                key={day.date}
+                date={day.date}
+                inMonth={day.inMonth}
+                selected={day.date === value}
+                isToday={day.date === today}
+                disabled={!isSelectable(day.date, min)}
+                focused={day.date === focus}
+                onPick={() => onPick(day.date)}
+              />
+            ))}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** "Today · date": picks today when the picker allows it. */
+function TodayButton({
+  buttonRef,
+  today,
+  allowed,
+  onPick,
+}: {
+  buttonRef: React.Ref<HTMLButtonElement>;
+  today: CalendarDate;
+  allowed: boolean;
+  onPick: () => void;
+}) {
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      disabled={!allowed}
+      onClick={onPick}
+      className={cx(
+        "-ml-1.5 cursor-pointer rounded-md px-1.5 py-1 text-sm font-medium text-accent-ink underline-offset-4 hover:underline",
+        "disabled:cursor-default disabled:no-underline disabled:opacity-60",
+        focusRing,
+      )}
+    >
+      Today <span className="text-muted">· {formatShortDay(today)}</span>
+    </button>
   );
 }
 

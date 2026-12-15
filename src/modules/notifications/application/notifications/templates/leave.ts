@@ -227,6 +227,44 @@ function valuesFor(email: LeaveEmail): Record<string, string> {
   };
 }
 
+/** The plain-text body: the message's lead, then the details, the rest of the message and the links. */
+function leaveText(message: { text: string[] }, p: Details, actions: EmailButton[], link: string, approveLink: string | null, approveNote: string | null): string {
+  const extra = p.extra && `${p.extra.label}: ${p.extra.quoted ? quoted(p.extra.value) : p.extra.value}`;
+  const [lead, ...more] = message.text;
+  return [
+    lead,
+    ...(p.quote ? ["", quoted(p.quote)] : []),
+    ...(p.overlap ? ["", p.overlap] : []),
+    ...(extra ? ["", extra] : []),
+    ...more.flatMap((paragraph) => ["", paragraph]),
+    "",
+    ...(approveLink
+      ? [`Approve: ${approveLink}`, `Decline or look closer in OOOhm: ${link}`]
+      : [`${actions[0]!.label}: ${link}`]),
+    ...(approveNote ? ["", approveNote] : []),
+    "",
+  ].join("\n");
+}
+
+/** The HTML inside the email's frame: heading, details, the rest of the message, then the buttons. */
+function leaveBody(message: { html: string[] }, p: Details, actions: EmailButton[], accent: EmailAccent): string {
+  const [leadHtml, ...moreHtml] = message.html;
+  return (
+    heading(leadHtml!) +
+    (p.quote ? paragraph(escapeHtml(quoted(p.quote)), `color:${BODY};white-space:pre-wrap`) : "") +
+    (p.overlap ? paragraph(dot(accent) + escapeHtml(p.overlap), `color:${BODY};font-size:15px`) : "") +
+    (p.extra
+      ? paragraph(
+          `<span style="color:${MUTED}">${escapeHtml(p.extra.label)}:</span> ` +
+            escapeHtml(p.extra.quoted ? quoted(p.extra.value) : p.extra.value),
+          `color:${BODY};white-space:pre-wrap`,
+        )
+      : "") +
+    moreHtml.map((html) => paragraph(html)).join("") +
+    buttons(actions, accent)
+  );
+}
+
 /**
  * Subject, text and HTML for one leave notification, laid out like the request email on
  * the OOOhm site: the message (its first paragraph says it all), the requester's note in
@@ -254,7 +292,6 @@ export function renderLeaveEmail(input: LeaveEmail, accent: EmailAccent = DEFAUL
   const message = fillMessage(copy.message, values, ["leave_type"]);
   const p = spec.details?.(email) ?? {};
   const approveLink = email.kind === "requested" ? (email.approveLink ?? null) : null;
-  const extra = p.extra && `${p.extra.label}: ${p.extra.quoted ? quoted(p.extra.value) : p.extra.value}`;
 
   const actions: EmailButton[] = approveLink
     ? [
@@ -266,35 +303,8 @@ export function renderLeaveEmail(input: LeaveEmail, accent: EmailAccent = DEFAUL
   const approveNote = approveLink
     ? "The Approve link is for you alone and stops working once the request is decided. To decline, open the request in OOOhm."
     : null;
-  const [lead, ...more] = message.text;
-  const text = [
-    lead,
-    ...(p.quote ? ["", quoted(p.quote)] : []),
-    ...(p.overlap ? ["", p.overlap] : []),
-    ...(extra ? ["", extra] : []),
-    ...more.flatMap((paragraph) => ["", paragraph]),
-    "",
-    ...(approveLink
-      ? [`Approve: ${approveLink}`, `Decline or look closer in OOOhm: ${link}`]
-      : [`${actions[0]!.label}: ${link}`]),
-    ...(approveNote ? ["", approveNote] : []),
-    "",
-  ].join("\n");
-
-  const [leadHtml, ...moreHtml] = message.html;
-  const body =
-    heading(leadHtml!) +
-    (p.quote ? paragraph(escapeHtml(quoted(p.quote)), `color:${BODY};white-space:pre-wrap`) : "") +
-    (p.overlap ? paragraph(dot(accent) + escapeHtml(p.overlap), `color:${BODY};font-size:15px`) : "") +
-    (p.extra
-      ? paragraph(
-          `<span style="color:${MUTED}">${escapeHtml(p.extra.label)}:</span> ` +
-            escapeHtml(p.extra.quoted ? quoted(p.extra.value) : p.extra.value),
-          `color:${BODY};white-space:pre-wrap`,
-        )
-      : "") +
-    moreHtml.map((html) => paragraph(html)).join("") +
-    buttons(actions, accent);
+  const text = leaveText(message, p, actions, link, approveLink, approveNote);
+  const body = leaveBody(message, p, actions, accent);
 
   return { subject, text, html: emailDocument(body, accent, approveNote ? escapeHtml(approveNote) : undefined, subject) };
 }

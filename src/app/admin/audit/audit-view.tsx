@@ -152,34 +152,7 @@ export function AuditView({ log, nav, number }: { log: Log; nav: Nav; number: nu
                 href={(size) => href({ size: size === AUDIT_PAGE_SIZE ? undefined : String(size) })}
               />
             }
-            filters={
-              <>
-                <SelectField
-                  size="sm"
-                  label="What"
-                  className="col-span-2 sm:col-span-1"
-                  name="action"
-                  defaultValue={filters.action ?? ""}
-                  options={[{ value: "", label: "Any change" }, ...log.actions]}
-                />
-                <SelectField
-                  size="sm"
-                  label="Done by"
-                  name="actor"
-                  defaultValue={filters.actorId ?? ""}
-                  options={[ANYONE, ...peopleOptions]}
-                />
-                <SelectField
-                  size="sm"
-                  label="About"
-                  name="person"
-                  defaultValue={filters.subjectUserId ?? ""}
-                  options={[ANYONE, ...peopleOptions]}
-                />
-                <TextField size="sm" label="From" type="date" name="from" defaultValue={filters.from ?? ""} />
-                <TextField size="sm" label="To" type="date" name="to" defaultValue={filters.to ?? ""} />
-              </>
-            }
+            filters={<AuditFilterFields filters={filters} actions={log.actions} peopleOptions={peopleOptions} />}
           />
         }
         empty={
@@ -194,6 +167,34 @@ export function AuditView({ log, nav, number }: { log: Log; nav: Nav; number: nu
 
       <Pager label="Audit log pages" links={pager} />
     </AdminShell>
+  );
+}
+
+/** The filter fields in the toolbar: what, done by, about, from and to. */
+function AuditFilterFields({
+  filters,
+  actions,
+  peopleOptions,
+}: {
+  filters: Log["filters"];
+  actions: Log["actions"];
+  peopleOptions: { value: string; label: string }[];
+}) {
+  return (
+    <>
+      <SelectField
+        size="sm"
+        label="What"
+        className="col-span-2 sm:col-span-1"
+        name="action"
+        defaultValue={filters.action ?? ""}
+        options={[{ value: "", label: "Any change" }, ...actions]}
+      />
+      <SelectField size="sm" label="Done by" name="actor" defaultValue={filters.actorId ?? ""} options={[ANYONE, ...peopleOptions]} />
+      <SelectField size="sm" label="About" name="person" defaultValue={filters.subjectUserId ?? ""} options={[ANYONE, ...peopleOptions]} />
+      <TextField size="sm" label="From" type="date" name="from" defaultValue={filters.from ?? ""} />
+      <TextField size="sm" label="To" type="date" name="to" defaultValue={filters.to ?? ""} />
+    </>
   );
 }
 

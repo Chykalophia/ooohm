@@ -15,34 +15,108 @@ type Drag = { id: string; by: "pointer" | "keyboard"; from: string[] };
 /** How long a row takes to slide into its new place while another is dragged past it. */
 const SLIDE_MS = 150;
 
-/**
- * A list whose order is changed by dragging, saved on drop with `reorder(ids)`. The
- * page renders each row's `content` (links and actions included); this list adds a
- * drag handle in front of each and keeps the order.
- *
- * - Pointer (mouse, pen or touch): drag a row by its handle. It follows the pointer, and
- *   the others slide out of its way as it passes their middles. Releasing saves.
- * - Keyboard: focus a handle and press Space or Enter to pick the row up, the arrow keys
- *   (Home, End) to move it, Space or Enter to drop it and save, Escape to put it back.
- *   Each step is announced, and focus stays on the handle.
- *
- * While a save runs the handles are inert. A refused save puts the order back as the
- * server has it, says why, and refreshes the page; a saved one is announced, and the
- * server's order (refreshed with it) takes over.
- *
- * @param label Names the list for screen readers ("Leave types, in the order of the request form").
- */
-export function SortableList({
-  items,
-  label,
-  reorder,
+/** Shifts the dragged row so it sits under the pointer, wherever its place in the list now is. */
+function placeRowUnderPointer(row: HTMLLIElement | undefined, pointer: { y: number; grab: number; shift: number }) {
+  if (!row) return;
+  const slotTop = row.getBoundingClientRect().top - pointer.shift;
+  pointer.shift = pointer.y - pointer.grab - slotTop;
+  row.style.transform = `translateY(${pointer.shift}px)`;
+}
+
+/** Puts a dropped row back in its slot, with no transform or transition left on it. */
+function releaseRow(row: HTMLLIElement | undefined) {
+  if (!row) return;
+  row.style.transform = "";
+  row.style.transition = "";
+}
+
+/** The vertical middle of a row on screen. */
+function middleOf(row: HTMLLIElement): number {
+  const r = row.getBoundingClientRect();
+  return r.top + r.height / 2;
+}
+
+/** Slides every row but the dragged one from where it was before the move to where it is now. */
+function slideOthers(rows: Map<string, HTMLLIElement>, tops: Map<string, number>, dragId: string) {
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  for (const [id, row] of rows) {
+    const before = tops.get(id);
+    if (id === dragId || before === undefined || still) continue;
+    const dy = before - row.getBoundingClientRect().top;
+    if (dy === 0) continue;
+    row.style.transition = "none";
+    row.style.transform = `translateY(${dy}px)`;
+    requestAnimationFrame(() => {
+      row.style.transition = `transform ${SLIDE_MS}ms ease`;
+      row.style.transform = "";
+    });
+  }
+}
+
+/** One row: its drag handle in front of the page's content. */
+function SortableRow({
+  item,
+  lifted,
+  saving,
+  instructionsId,
+  registerRow,
+  registerHandle,
+  onPointerDown,
+  onPointerMove,
+  onPointerEnd,
+  onKeyDown,
+  onBlur,
 }: {
-  items: readonly SortableItem[];
-  label: string;
-  reorder: (ids: string[]) => Promise<FormState>;
+  item: SortableItem;
+  lifted: boolean;
+  saving: boolean;
+  instructionsId: string;
+  registerRow: (el: HTMLLIElement | null) => void;
+  registerHandle: (el: HTMLButtonElement | null) => void;
+  onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => void;
+  onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => void;
+  onPointerEnd: (e: React.PointerEvent<HTMLButtonElement>, cancelled: boolean) => void;
+  onKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
+  onBlur: () => void;
 }) {
+  return (
+    <li
+      ref={registerRow}
+      className={cx(
+        "relative flex items-center gap-3 bg-surface py-4 pr-4 pl-2 first:rounded-t-2xl last:rounded-b-2xl",
+        lifted && "z-10 rounded-2xl shadow-lg ring-1 ring-border",
+      )}
+    >
+      <button
+        type="button"
+        ref={registerHandle}
+        aria-label={`Move ${item.label}`}
+        aria-describedby={instructionsId}
+        aria-disabled={saving}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={(e) => onPointerEnd(e, false)}
+        onPointerCancel={(e) => onPointerEnd(e, true)}
+        onKeyDown={onKeyDown}
+        onBlur={onBlur}
+        className={cx(
+          "shrink-0 touch-none rounded-md p-1.5 text-muted hover:text-foreground aria-disabled:opacity-60",
+          lifted ? "cursor-grabbing text-foreground" : "cursor-grab",
+          focusRing,
+        )}
+      >
+        <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor">
+          {[6, 10, 14].flatMap((y) => [7, 13].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.5" />))}
+        </svg>
+      </button>
+      <div className="min-w-0 flex-1">{item.content}</div>
+    </li>
+  );
+}
+
+/** The list's state and handlers: the order shown, the drag, the save, and what to announce. */
+function useSortableList(items: readonly SortableItem[], reorder: (ids: string[]) => Promise<FormState>) {
   const router = useRouter();
-  const instructionsId = useId();
   const byId = new Map(items.map((item) => [item.id, item]));
   const serverOrder = items.map((item) => item.id);
 
@@ -86,14 +160,7 @@ export function SortableList({
     return next;
   }
 
-  /** Shifts the dragged row so it sits under the pointer, wherever its place in the list now is. */
-  function placeUnderPointer(id: string) {
-    const row = rows.current.get(id);
-    if (!row) return;
-    const slotTop = row.getBoundingClientRect().top - pointer.current.shift;
-    pointer.current.shift = pointer.current.y - pointer.current.grab - slotTop;
-    row.style.transform = `translateY(${pointer.current.shift}px)`;
-  }
+  const placeUnderPointer = (id: string) => placeRowUnderPointer(rows.current.get(id), pointer.current);
 
   // After a move: the dragged row is put back under the pointer (its place changed), the
   // keyboard's handle keeps focus (moving a node can blur it), and the others slide from
@@ -102,30 +169,14 @@ export function SortableList({
     if (!drag) return;
     if (drag.by === "pointer") placeUnderPointer(drag.id);
     else if (document.activeElement !== handles.current.get(drag.id)) handles.current.get(drag.id)?.focus();
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    for (const [id, row] of rows.current) {
-      const before = tops.current.get(id);
-      if (id === drag.id || before === undefined || still) continue;
-      const dy = before - row.getBoundingClientRect().top;
-      if (dy === 0) continue;
-      row.style.transition = "none";
-      row.style.transform = `translateY(${dy}px)`;
-      requestAnimationFrame(() => {
-        row.style.transition = `transform ${SLIDE_MS}ms ease`;
-        row.style.transform = "";
-      });
-    }
+    slideOthers(rows.current, tops.current, drag.id);
     tops.current.clear();
     // Runs after each move; `drag` is read, not a trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order]);
 
   function release(id: string) {
-    const row = rows.current.get(id);
-    if (row) {
-      row.style.transform = "";
-      row.style.transition = "";
-    }
+    releaseRow(rows.current.get(id));
     pointer.current.shift = 0;
   }
 
@@ -177,12 +228,7 @@ export function SortableList({
     const row = rows.current.get(drag.id);
     if (!row) return;
     const rect = row.getBoundingClientRect();
-    const others = order
-      .filter((id) => id !== drag.id)
-      .map((id) => {
-        const r = rows.current.get(id)!.getBoundingClientRect();
-        return r.top + r.height / 2;
-      });
+    const others = order.filter((id) => id !== drag.id).map((id) => middleOf(rows.current.get(id)!));
     move(drag.id, slotFor(rect.top + rect.height / 2, others));
   }
 
@@ -231,6 +277,39 @@ export function SortableList({
     });
   }
 
+  return { byId, order, drag, saving, error, announcement, rows, handles, onPointerDown, onPointerMove, onPointerEnd, onKeyDown, onBlur };
+}
+
+/**
+ * A list whose order is changed by dragging, saved on drop with `reorder(ids)`. The
+ * page renders each row's `content` (links and actions included); this list adds a
+ * drag handle in front of each and keeps the order.
+ *
+ * - Pointer (mouse, pen or touch): drag a row by its handle. It follows the pointer, and
+ *   the others slide out of its way as it passes their middles. Releasing saves.
+ * - Keyboard: focus a handle and press Space or Enter to pick the row up, the arrow keys
+ *   (Home, End) to move it, Space or Enter to drop it and save, Escape to put it back.
+ *   Each step is announced, and focus stays on the handle.
+ *
+ * While a save runs the handles are inert. A refused save puts the order back as the
+ * server has it, says why, and refreshes the page; a saved one is announced, and the
+ * server's order (refreshed with it) takes over.
+ *
+ * @param label Names the list for screen readers ("Leave types, in the order of the request form").
+ */
+export function SortableList({
+  items,
+  label,
+  reorder,
+}: {
+  items: readonly SortableItem[];
+  label: string;
+  reorder: (ids: string[]) => Promise<FormState>;
+}) {
+  const instructionsId = useId();
+  const { byId, order, drag, saving, error, announcement, rows, handles, onPointerDown, onPointerMove, onPointerEnd, onKeyDown, onBlur } =
+    useSortableList(items, reorder);
+
   return (
     <div className="space-y-2">
       <p id={instructionsId} className="sr-only">
@@ -240,46 +319,27 @@ export function SortableList({
         {order.map((id) => {
           const item = byId.get(id);
           if (!item) return null;
-          const lifted = drag?.id === id;
           return (
-            <li
+            <SortableRow
               key={id}
-              ref={(el) => {
+              item={item}
+              lifted={drag?.id === id}
+              saving={saving}
+              instructionsId={instructionsId}
+              registerRow={(el) => {
                 if (el) rows.current.set(id, el);
                 else rows.current.delete(id);
               }}
-              className={cx(
-                "relative flex items-center gap-3 bg-surface py-4 pr-4 pl-2 first:rounded-t-2xl last:rounded-b-2xl",
-                lifted && "z-10 rounded-2xl shadow-lg ring-1 ring-border",
-              )}
-            >
-              <button
-                type="button"
-                ref={(el) => {
-                  if (el) handles.current.set(id, el);
-                  else handles.current.delete(id);
-                }}
-                aria-label={`Move ${item.label}`}
-                aria-describedby={instructionsId}
-                aria-disabled={saving}
-                onPointerDown={(e) => onPointerDown(e, id)}
-                onPointerMove={onPointerMove}
-                onPointerUp={(e) => onPointerEnd(e, false)}
-                onPointerCancel={(e) => onPointerEnd(e, true)}
-                onKeyDown={(e) => onKeyDown(e, id)}
-                onBlur={() => onBlur(id)}
-                className={cx(
-                  "shrink-0 touch-none rounded-md p-1.5 text-muted hover:text-foreground aria-disabled:opacity-60",
-                  lifted ? "cursor-grabbing text-foreground" : "cursor-grab",
-                  focusRing,
-                )}
-              >
-                <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor">
-                  {[6, 10, 14].flatMap((y) => [7, 13].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.5" />))}
-                </svg>
-              </button>
-              <div className="min-w-0 flex-1">{item.content}</div>
-            </li>
+              registerHandle={(el) => {
+                if (el) handles.current.set(id, el);
+                else handles.current.delete(id);
+              }}
+              onPointerDown={(e) => onPointerDown(e, id)}
+              onPointerMove={onPointerMove}
+              onPointerEnd={onPointerEnd}
+              onKeyDown={(e) => onKeyDown(e, id)}
+              onBlur={() => onBlur(id)}
+            />
           );
         })}
       </ol>

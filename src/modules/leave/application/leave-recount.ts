@@ -125,16 +125,7 @@ export async function recountLeave(
   const then = calendarBefore(change, now);
   const source = through(actor.source, change.kind === "holidays" ? CHANGE_PROCESSES.holidayChange : CHANGE_PROCESSES.workingDaysChange);
 
-  const changed: { before: LeaveRequestRow; after: LeaveRequestRow; grew: YearDays[] }[] = [];
-  for (const row of touched) {
-    const kept = stored.get(row.id) ?? [];
-    const next = applyCalendarChange(kept, policy.periodsFor(row, then), policy.periodsFor(row, now), firstOpenYear);
-    if (sameSplit(kept, next)) continue;
-    await replaceRequestDays(tx, row.id, next);
-    const after = await updateRequestDays(tx, actor.companyId, row.id, addDays(...next.map((y) => y.days)));
-    await recordRecount(tx, { before: row, after, source });
-    changed.push({ before: row, after, grew: next.filter((y) => y.days > (kept.find((k) => k.year === y.year)?.days ?? 0)) });
-  }
+  const changed = await applyRecounts(tx, actor, { touched, stored, policy, then, now, firstOpenYear, source });
   if (changed.length === 0) return { outcome: NOTHING_RECOUNTED, notify: [] };
 
   const typeById = new Map(types.map((t) => [t.id, t]));
@@ -144,6 +135,54 @@ export async function recountLeave(
   );
   const overdrawn = await findOverdrawn(tx, actor.companyId, policy, typeById, changed, people);
 
+  const notify = recountNotifications(ctx, change, changed, typeById, people, overdrawn);
+
+  return {
+    outcome: { recounted: changed.length, nowFree: changed.filter((c) => c.after.days === 0).length, overdrawn },
+    notify,
+  };
+}
+
+type Calendar = { workingDays: readonly number[]; holidays: readonly string[] };
+type ChangedRequest = { before: LeaveRequestRow; after: LeaveRequestRow; grew: YearDays[] };
+
+/** Recounts each touched request under both calendars and saves the ones whose split moved. */
+async function applyRecounts(
+  tx: Transaction,
+  actor: Actor,
+  input: {
+    touched: readonly LeaveRequestRow[];
+    stored: Map<string, YearDays[]>;
+    policy: AllowancePolicy;
+    then: Calendar;
+    now: Calendar;
+    firstOpenYear: number;
+    source: Actor["source"];
+  },
+): Promise<ChangedRequest[]> {
+  const { touched, stored, policy, then, now, firstOpenYear, source } = input;
+  const changed: ChangedRequest[] = [];
+  for (const row of touched) {
+    const kept = stored.get(row.id) ?? [];
+    const next = applyCalendarChange(kept, policy.periodsFor(row, then), policy.periodsFor(row, now), firstOpenYear);
+    if (sameSplit(kept, next)) continue;
+    await replaceRequestDays(tx, row.id, next);
+    const after = await updateRequestDays(tx, actor.companyId, row.id, addDays(...next.map((y) => y.days)));
+    await recordRecount(tx, { before: row, after, source });
+    changed.push({ before: row, after, grew: next.filter((y) => y.days > (kept.find((k) => k.year === y.year)?.days ?? 0)) });
+  }
+  return changed;
+}
+
+/** The "your leave was recounted" emails: active people whose total changed or who are now over a balance. */
+function recountNotifications(
+  ctx: ServiceContext,
+  change: CalendarChange,
+  changed: readonly ChangedRequest[],
+  typeById: Map<string, { name: string }>,
+  people: Map<string, { name: string; email: string; isActive: boolean }>,
+  overdrawn: readonly OverdrawnBalance[],
+): Notification[] {
   const notify: Notification[] = [];
   for (const { before, after, grew } of changed) {
     const person = people.get(after.userId);
@@ -171,11 +210,7 @@ export async function recountLeave(
       },
     });
   }
-
-  return {
-    outcome: { recounted: changed.length, nowFree: changed.filter((c) => c.after.days === 0).length, overdrawn },
-    notify,
-  };
+  return notify;
 }
 
 /** The calendar as it was before `change`, given the one in force now. */

@@ -62,6 +62,55 @@ function addInto<T extends object>(total: T, part: T): void {
   }
 }
 
+function emptySummary(): TickSummary {
+  return {
+    events: 0,
+    webhookDeliveriesCreated: 0,
+    adapterDeliveriesCreated: 0,
+    webhooks: { attempted: 0, delivered: 0, retried: 0, failed: 0 },
+    adapters: { attempted: 0, delivered: 0, retried: 0, failed: 0 },
+    jobs: 0,
+    stoppedEarly: false,
+    durationMs: 0,
+  };
+}
+
+interface DeliverRun {
+  fetch: TickDeps["fetch"];
+  signal: AbortSignal;
+  steps: ReadonlySet<string>;
+  remains: () => boolean;
+  summary: TickSummary;
+}
+
+/** The dispatch, webhook and adapter steps, each repeating while it finds work and the budget lasts. */
+async function deliverSteps(ctx: ServiceContext, run: DeliverRun): Promise<void> {
+  const { steps, remains, summary, signal } = run;
+  if (steps.has("dispatch")) {
+    while (remains()) {
+      const r = await dispatchOutboxBatch(ctx);
+      summary.events += r.events;
+      summary.webhookDeliveriesCreated += r.webhookDeliveries;
+      summary.adapterDeliveriesCreated += r.adapterDeliveries;
+      if (r.events === 0) break;
+    }
+  }
+  if (steps.has("webhooks")) {
+    while (remains()) {
+      const r = await deliverDueWebhooks(ctx, { fetch: run.fetch, signal });
+      addInto(summary.webhooks, r);
+      if (r.attempted === 0) break;
+    }
+  }
+  if (steps.has("adapters")) {
+    while (remains()) {
+      const r = await deliverDueAdapterEvents(ctx, { signal });
+      addInto(summary.adapters, r);
+      if (r.attempted === 0) break;
+    }
+  }
+}
+
 /**
  * Runs one bounded pass. Each step repeats while it finds work and the budget lasts, so
  * one tick clears a burst of events, not just one batch. Never throws for a single
@@ -79,42 +128,8 @@ export async function runTick(ctx: ServiceContext, deps: TickDeps): Promise<Tick
   const steps = new Set(deps.steps ?? TICK_STEPS);
   const remains = () => !signal.aborted && clock() - started < budget;
 
-  const summary: TickSummary = {
-    events: 0,
-    webhookDeliveriesCreated: 0,
-    adapterDeliveriesCreated: 0,
-    webhooks: { attempted: 0, delivered: 0, retried: 0, failed: 0 },
-    adapters: { attempted: 0, delivered: 0, retried: 0, failed: 0 },
-    jobs: 0,
-    stoppedEarly: false,
-    durationMs: 0,
-  };
-
-  const deliver = async () => {
-    if (steps.has("dispatch")) {
-      while (remains()) {
-        const r = await dispatchOutboxBatch(ctx);
-        summary.events += r.events;
-        summary.webhookDeliveriesCreated += r.webhookDeliveries;
-        summary.adapterDeliveriesCreated += r.adapterDeliveries;
-        if (r.events === 0) break;
-      }
-    }
-    if (steps.has("webhooks")) {
-      while (remains()) {
-        const r = await deliverDueWebhooks(ctx, { fetch: deps.fetch, signal });
-        addInto(summary.webhooks, r);
-        if (r.attempted === 0) break;
-      }
-    }
-    if (steps.has("adapters")) {
-      while (remains()) {
-        const r = await deliverDueAdapterEvents(ctx, { signal });
-        addInto(summary.adapters, r);
-        if (r.attempted === 0) break;
-      }
-    }
-  };
+  const summary = emptySummary();
+  const deliver = () => deliverSteps(ctx, { fetch: deps.fetch, signal, steps, remains, summary });
 
   try {
     await deliver();

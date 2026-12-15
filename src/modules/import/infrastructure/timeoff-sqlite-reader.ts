@@ -122,6 +122,226 @@ export function parseTimeOffDate(value: unknown): CalendarDate | null {
   return iso === null ? null : iso.slice(0, 10);
 }
 
+/** A {@link Loader} over the tables `db` has. */
+function tableLoader(db: DatabaseSync): Loader {
+  const tableNames = (db.prepare("select name from sqlite_master where type = 'table'").all() as Row[]).map((r) => str(r.name));
+  const byLower = new Map(tableNames.map((n) => [n.toLowerCase(), n]));
+  return (candidates, required) => {
+    const name = candidates.map((c) => byLower.get(c.toLowerCase())).find((n) => n !== undefined);
+    if (!name) {
+      if (required) fail(`This does not look like a TimeOff.Management database: no table ${candidates.map((c) => `"${c}"`).join(" or ")}. Tables found: ${tableNames.join(", ") || "none"}.`);
+      return undefined;
+    }
+    const quoted = `"${name.replaceAll('"', '""')}"`;
+    const columns = (db.prepare(`pragma table_info(${quoted})`).all() as Row[]).map((r) => str(r.name));
+    return new Table(name, db.prepare(`select * from ${quoted}`).all() as Row[], columns);
+  };
+}
+
+/** Finds a table by any of its known spellings; `undefined` when an optional one is absent. */
+type Loader = (candidates: readonly string[], required: boolean) => Table | undefined;
+
+/** The `companies` records. */
+function readCompanies(load: Loader): TimeOffCompany[] {
+  return load(TABLES.companies, true)!.map(
+    {
+      id: { names: ["id"], required: true },
+      name: { names: ["name"], required: true },
+      country: { names: ["country"] },
+      timezone: { names: ["timezone", "time_zone"] },
+      startOfNewYear: { names: ["start_of_new_year"] },
+      carryOver: { names: ["carry_over", "carryOver"] },
+    },
+    (get): TimeOffCompany => ({
+      id: num(get("id"), 0),
+      name: str(get("name")),
+      country: get("country") == null ? null : str(get("country")),
+      timezone: get("timezone") == null ? null : str(get("timezone")),
+      startOfNewYear: optionalId(get("startOfNewYear")),
+      carryOver: num(get("carryOver"), 0),
+    }),
+  );
+}
+
+/** The `departments` records. */
+function readDepartments(load: Loader): TimeOffDepartment[] {
+  return load(TABLES.departments, true)!.map(
+    {
+      id: { names: ["id"], required: true },
+      name: { names: ["name"], required: true },
+      allowance: { names: ["allowance", "allowence"], required: true },
+      companyId: { names: ["companyId", "company_id", "CompanyId"], required: true },
+      bossId: { names: ["bossId", "boss_id", "BossId"] },
+      includePublicHolidays: { names: ["include_public_holidays"] },
+      isAccruedAllowance: { names: ["is_accrued_allowance"] },
+    },
+    (get): TimeOffDepartment => ({
+      id: num(get("id"), 0),
+      companyId: num(get("companyId"), 0),
+      name: str(get("name")),
+      allowance: num(get("allowance"), 0),
+      bossId: optionalId(get("bossId")),
+      includePublicHolidays: bool(get("includePublicHolidays"), true),
+      isAccruedAllowance: bool(get("isAccruedAllowance"), false),
+    }),
+  );
+}
+
+/** The `users` records. */
+function readUsers(load: Loader): TimeOffUser[] {
+  return load(TABLES.users, true)!.map(
+    {
+      id: { names: ["id"], required: true },
+      email: { names: ["email"], required: true },
+      name: { names: ["name"], required: true },
+      lastname: { names: ["lastname", "last_name"] },
+      admin: { names: ["admin"] },
+      activated: { names: ["activated"] },
+      autoApprove: { names: ["auto_approve", "autoApprove"] },
+      startDate: { names: ["start_date"] },
+      endDate: { names: ["end_date"] },
+      companyId: { names: ["companyId", "company_id", "CompanyId"], required: true },
+      departmentId: { names: ["DepartmentId", "departmentId", "department_id"] },
+      createdAt: { names: ["createdAt", "created_at"] },
+    },
+    (get): TimeOffUser => ({
+      id: num(get("id"), 0),
+      companyId: num(get("companyId"), 0),
+      departmentId: optionalId(get("departmentId")),
+      email: str(get("email")),
+      name: str(get("name")),
+      lastname: str(get("lastname")),
+      admin: bool(get("admin"), false),
+      activated: bool(get("activated"), true),
+      autoApprove: bool(get("autoApprove"), false),
+      startDate: parseTimeOffDate(get("startDate")),
+      endDate: parseTimeOffDate(get("endDate")),
+      createdAt: parseTimeOffTimestamp(get("createdAt")),
+    }),
+  );
+}
+
+/** The `leaveTypes` records. */
+function readLeaveTypes(load: Loader): TimeOffLeaveType[] {
+  return load(TABLES.leaveTypes, true)!.map(
+    {
+      id: { names: ["id"], required: true },
+      name: { names: ["name"], required: true },
+      color: { names: ["color", "colour"] },
+      useAllowance: { names: ["use_allowance", "useAllowance"] },
+      limit: { names: ["limit"] },
+      sortOrder: { names: ["sort_order", "sortOrder"] },
+      autoApprove: { names: ["auto_approve", "autoApprove"] },
+      companyId: { names: ["companyId", "company_id", "CompanyId"], required: true },
+    },
+    (get): TimeOffLeaveType => ({
+      id: num(get("id"), 0),
+      companyId: num(get("companyId"), 0),
+      name: str(get("name")),
+      color: str(get("color")) || "#ffffff",
+      useAllowance: bool(get("useAllowance"), true),
+      limit: num(get("limit"), 0),
+      sortOrder: num(get("sortOrder"), 0),
+      autoApprove: bool(get("autoApprove"), false),
+    }),
+  );
+}
+
+/** The `leaves` records. */
+function readLeaves(load: Loader): TimeOffLeave[] {
+  return load(TABLES.leaves, true)!.map(
+    {
+      id: { names: ["id"], required: true },
+      status: { names: ["status"], required: true },
+      dateStart: { names: ["date_start"], required: true },
+      dateEnd: { names: ["date_end"], required: true },
+      dayPartStart: { names: ["day_part_start"] },
+      dayPartEnd: { names: ["day_part_end"] },
+      employeeComment: { names: ["employee_comment"] },
+      approverComment: { names: ["approver_comment"] },
+      decidedAt: { names: ["decided_at"] },
+      createdAt: { names: ["createdAt", "created_at"] },
+      userId: { names: ["userId", "user_id", "UserId"], required: true },
+      approverId: { names: ["approverId", "approver_id", "ApproverId"] },
+      leaveTypeId: { names: ["leaveTypeId", "leave_type_id", "LeaveTypeId"], required: true },
+    },
+    (get): TimeOffLeave => ({
+      id: num(get("id"), 0),
+      userId: num(get("userId"), 0),
+      approverId: optionalId(get("approverId")),
+      leaveTypeId: num(get("leaveTypeId"), 0),
+      status: num(get("status"), 0),
+      dateStart: parseTimeOffDate(get("dateStart")) ?? "",
+      dateEnd: parseTimeOffDate(get("dateEnd")) ?? "",
+      dayPartStart: num(get("dayPartStart"), 1),
+      dayPartEnd: num(get("dayPartEnd"), 1),
+      employeeComment: get("employeeComment") == null ? null : str(get("employeeComment")),
+      approverComment: get("approverComment") == null ? null : str(get("approverComment")),
+      createdAt: parseTimeOffTimestamp(get("createdAt")),
+      decidedAt: parseTimeOffTimestamp(get("decidedAt")),
+    }),
+  );
+}
+
+/** The `bankHolidays` records. */
+function readBankHolidays(load: Loader): TimeOffBankHoliday[] {
+  return (
+    load(TABLES.bankHolidays, false)?.map(
+      {
+        id: { names: ["id"], required: true },
+        name: { names: ["name"] },
+        date: { names: ["date"], required: true },
+        companyId: { names: ["companyId", "company_id", "CompanyId"], required: true },
+      },
+      (get): TimeOffBankHoliday => ({
+        id: num(get("id"), 0),
+        companyId: num(get("companyId"), 0),
+        name: str(get("name")),
+        date: parseTimeOffDate(get("date")) ?? "",
+      }),
+    ) ?? []
+  );
+}
+
+/** The `adjustments` records. */
+function readAdjustments(load: Loader): TimeOffAdjustment[] {
+  return (
+    load(TABLES.adjustments, false)?.map(
+      {
+        userId: { names: ["user_id", "userId", "UserId"], required: true },
+        year: { names: ["year"], required: true },
+        adjustment: { names: ["adjustment"] },
+        carriedOver: { names: ["carried_over_allowance", "carriedOverAllowance"] },
+      },
+      (get): TimeOffAdjustment => ({
+        userId: num(get("userId"), 0),
+        year: num(get("year"), 0),
+        adjustment: num(get("adjustment"), 0),
+        carriedOverAllowance: num(get("carriedOver"), 0),
+      }),
+    ) ?? []
+  );
+}
+
+/** The `schedules` records. */
+function readSchedules(load: Loader): TimeOffSchedule[] {
+  const weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+  return (
+    load(TABLES.schedules, false)?.map(
+      {
+        companyId: { names: ["company_id", "companyId", "CompanyId"] },
+        userId: { names: ["user_id", "userId", "UserId"] },
+        ...Object.fromEntries(weekdays.map((d) => [d, { names: [d], required: true }])),
+      },
+      (get): TimeOffSchedule => ({
+        companyId: optionalId(get("companyId")),
+        userId: optionalId(get("userId")),
+        days: weekdays.map((d) => num(get(d), 2)) as unknown as TimeOffSchedule["days"],
+      }),
+    ) ?? []
+  );
+}
+
 /**
  * Opens `path` read-only and reads every table the importer uses.
  *
@@ -131,193 +351,15 @@ export function parseTimeOffDate(value: unknown): CalendarDate | null {
 export function readTimeOffSqlite(path: string): TimeOffSnapshot {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
-    const tableNames = (db.prepare("select name from sqlite_master where type = 'table'").all() as Row[]).map((r) => str(r.name));
-    const byLower = new Map(tableNames.map((n) => [n.toLowerCase(), n]));
-    const load = (candidates: readonly string[], required: boolean): Table | undefined => {
-      const name = candidates.map((c) => byLower.get(c.toLowerCase())).find((n) => n !== undefined);
-      if (!name) {
-        if (required) fail(`This does not look like a TimeOff.Management database: no table ${candidates.map((c) => `"${c}"`).join(" or ")}. Tables found: ${tableNames.join(", ") || "none"}.`);
-        return undefined;
-      }
-      const quoted = `"${name.replaceAll('"', '""')}"`;
-      const columns = (db.prepare(`pragma table_info(${quoted})`).all() as Row[]).map((r) => str(r.name));
-      return new Table(name, db.prepare(`select * from ${quoted}`).all() as Row[], columns);
-    };
-
-    const companies = load(TABLES.companies, true)!.map(
-      {
-        id: { names: ["id"], required: true },
-        name: { names: ["name"], required: true },
-        country: { names: ["country"] },
-        timezone: { names: ["timezone", "time_zone"] },
-        startOfNewYear: { names: ["start_of_new_year"] },
-        carryOver: { names: ["carry_over", "carryOver"] },
-      },
-      (get): TimeOffCompany => ({
-        id: num(get("id"), 0),
-        name: str(get("name")),
-        country: get("country") == null ? null : str(get("country")),
-        timezone: get("timezone") == null ? null : str(get("timezone")),
-        startOfNewYear: optionalId(get("startOfNewYear")),
-        carryOver: num(get("carryOver"), 0),
-      }),
-    );
-
-    const departments = load(TABLES.departments, true)!.map(
-      {
-        id: { names: ["id"], required: true },
-        name: { names: ["name"], required: true },
-        allowance: { names: ["allowance", "allowence"], required: true },
-        companyId: { names: ["companyId", "company_id", "CompanyId"], required: true },
-        bossId: { names: ["bossId", "boss_id", "BossId"] },
-        includePublicHolidays: { names: ["include_public_holidays"] },
-        isAccruedAllowance: { names: ["is_accrued_allowance"] },
-      },
-      (get): TimeOffDepartment => ({
-        id: num(get("id"), 0),
-        companyId: num(get("companyId"), 0),
-        name: str(get("name")),
-        allowance: num(get("allowance"), 0),
-        bossId: optionalId(get("bossId")),
-        includePublicHolidays: bool(get("includePublicHolidays"), true),
-        isAccruedAllowance: bool(get("isAccruedAllowance"), false),
-      }),
-    );
-
-    const users = load(TABLES.users, true)!.map(
-      {
-        id: { names: ["id"], required: true },
-        email: { names: ["email"], required: true },
-        name: { names: ["name"], required: true },
-        lastname: { names: ["lastname", "last_name"] },
-        admin: { names: ["admin"] },
-        activated: { names: ["activated"] },
-        autoApprove: { names: ["auto_approve", "autoApprove"] },
-        startDate: { names: ["start_date"] },
-        endDate: { names: ["end_date"] },
-        companyId: { names: ["companyId", "company_id", "CompanyId"], required: true },
-        departmentId: { names: ["DepartmentId", "departmentId", "department_id"] },
-        createdAt: { names: ["createdAt", "created_at"] },
-      },
-      (get): TimeOffUser => ({
-        id: num(get("id"), 0),
-        companyId: num(get("companyId"), 0),
-        departmentId: optionalId(get("departmentId")),
-        email: str(get("email")),
-        name: str(get("name")),
-        lastname: str(get("lastname")),
-        admin: bool(get("admin"), false),
-        activated: bool(get("activated"), true),
-        autoApprove: bool(get("autoApprove"), false),
-        startDate: parseTimeOffDate(get("startDate")),
-        endDate: parseTimeOffDate(get("endDate")),
-        createdAt: parseTimeOffTimestamp(get("createdAt")),
-      }),
-    );
-
-    const leaveTypes = load(TABLES.leaveTypes, true)!.map(
-      {
-        id: { names: ["id"], required: true },
-        name: { names: ["name"], required: true },
-        color: { names: ["color", "colour"] },
-        useAllowance: { names: ["use_allowance", "useAllowance"] },
-        limit: { names: ["limit"] },
-        sortOrder: { names: ["sort_order", "sortOrder"] },
-        autoApprove: { names: ["auto_approve", "autoApprove"] },
-        companyId: { names: ["companyId", "company_id", "CompanyId"], required: true },
-      },
-      (get): TimeOffLeaveType => ({
-        id: num(get("id"), 0),
-        companyId: num(get("companyId"), 0),
-        name: str(get("name")),
-        color: str(get("color")) || "#ffffff",
-        useAllowance: bool(get("useAllowance"), true),
-        limit: num(get("limit"), 0),
-        sortOrder: num(get("sortOrder"), 0),
-        autoApprove: bool(get("autoApprove"), false),
-      }),
-    );
-
-    const leaves = load(TABLES.leaves, true)!.map(
-      {
-        id: { names: ["id"], required: true },
-        status: { names: ["status"], required: true },
-        dateStart: { names: ["date_start"], required: true },
-        dateEnd: { names: ["date_end"], required: true },
-        dayPartStart: { names: ["day_part_start"] },
-        dayPartEnd: { names: ["day_part_end"] },
-        employeeComment: { names: ["employee_comment"] },
-        approverComment: { names: ["approver_comment"] },
-        decidedAt: { names: ["decided_at"] },
-        createdAt: { names: ["createdAt", "created_at"] },
-        userId: { names: ["userId", "user_id", "UserId"], required: true },
-        approverId: { names: ["approverId", "approver_id", "ApproverId"] },
-        leaveTypeId: { names: ["leaveTypeId", "leave_type_id", "LeaveTypeId"], required: true },
-      },
-      (get): TimeOffLeave => ({
-        id: num(get("id"), 0),
-        userId: num(get("userId"), 0),
-        approverId: optionalId(get("approverId")),
-        leaveTypeId: num(get("leaveTypeId"), 0),
-        status: num(get("status"), 0),
-        dateStart: parseTimeOffDate(get("dateStart")) ?? "",
-        dateEnd: parseTimeOffDate(get("dateEnd")) ?? "",
-        dayPartStart: num(get("dayPartStart"), 1),
-        dayPartEnd: num(get("dayPartEnd"), 1),
-        employeeComment: get("employeeComment") == null ? null : str(get("employeeComment")),
-        approverComment: get("approverComment") == null ? null : str(get("approverComment")),
-        createdAt: parseTimeOffTimestamp(get("createdAt")),
-        decidedAt: parseTimeOffTimestamp(get("decidedAt")),
-      }),
-    );
-
-    const bankHolidays =
-      load(TABLES.bankHolidays, false)?.map(
-        {
-          id: { names: ["id"], required: true },
-          name: { names: ["name"] },
-          date: { names: ["date"], required: true },
-          companyId: { names: ["companyId", "company_id", "CompanyId"], required: true },
-        },
-        (get): TimeOffBankHoliday => ({
-          id: num(get("id"), 0),
-          companyId: num(get("companyId"), 0),
-          name: str(get("name")),
-          date: parseTimeOffDate(get("date")) ?? "",
-        }),
-      ) ?? [];
-
-    const adjustments =
-      load(TABLES.adjustments, false)?.map(
-        {
-          userId: { names: ["user_id", "userId", "UserId"], required: true },
-          year: { names: ["year"], required: true },
-          adjustment: { names: ["adjustment"] },
-          carriedOver: { names: ["carried_over_allowance", "carriedOverAllowance"] },
-        },
-        (get): TimeOffAdjustment => ({
-          userId: num(get("userId"), 0),
-          year: num(get("year"), 0),
-          adjustment: num(get("adjustment"), 0),
-          carriedOverAllowance: num(get("carriedOver"), 0),
-        }),
-      ) ?? [];
-
-    const weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
-    const schedules =
-      load(TABLES.schedules, false)?.map(
-        {
-          companyId: { names: ["company_id", "companyId", "CompanyId"] },
-          userId: { names: ["user_id", "userId", "UserId"] },
-          ...Object.fromEntries(weekdays.map((d) => [d, { names: [d], required: true }])),
-        },
-        (get): TimeOffSchedule => ({
-          companyId: optionalId(get("companyId")),
-          userId: optionalId(get("userId")),
-          days: weekdays.map((d) => num(get(d), 2)) as unknown as TimeOffSchedule["days"],
-        }),
-      ) ?? [];
-
+    const load = tableLoader(db);
+    const companies = readCompanies(load);
+    const departments = readDepartments(load);
+    const users = readUsers(load);
+    const leaveTypes = readLeaveTypes(load);
+    const leaves = readLeaves(load);
+    const bankHolidays = readBankHolidays(load);
+    const adjustments = readAdjustments(load);
+    const schedules = readSchedules(load);
     return {
       companies,
       departments,

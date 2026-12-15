@@ -49,16 +49,7 @@ const AHEAD_DAYS = 365;
  */
 export async function getTeamMember(ctx: ServiceContext, actor: Actor, userId: string) {
   if (!isUuid(userId)) throw new DomainError("not_found");
-  const [company, person, viewer] = await Promise.all([
-    findCompany(ctx.db, actor.companyId),
-    findPerson(ctx.db, actor.companyId, userId),
-    userId === actor.id ? undefined : findPerson(ctx.db, actor.companyId, actor.id),
-  ]);
-  if (!company) throw new DomainError("no_company");
-  if (!person?.isActive) throw new DomainError("not_found");
-  const me = userId === actor.id ? person : viewer;
-  const scope = await scopeOf(ctx.db, actor.companyId, { id: actor.id, role: actor.role, managerId: me?.managerId ?? null, departmentId: me?.departmentId ?? null }, company);
-  if (!canSeeOnCalendar(scope, person)) throw new DomainError("not_found");
+  const { company, person } = await findVisibleMember(ctx, actor, userId);
 
   const now = ctx.now();
   const today = todayInTimeZone(company.timezone, now);
@@ -121,6 +112,21 @@ export async function getTeamMember(ctx: ServiceContext, actor: Actor, userId: s
     /** The add-time-off form's leave types and default date, for an admin or their manager; `null` for anyone else. */
     addLeave,
   };
+}
+
+/** The company and the active person `userId`, if the actor may see them. @throws DomainError `not_found`, `no_company`. */
+async function findVisibleMember(ctx: ServiceContext, actor: Actor, userId: string) {
+  const [company, person, viewer] = await Promise.all([
+    findCompany(ctx.db, actor.companyId),
+    findPerson(ctx.db, actor.companyId, userId),
+    userId === actor.id ? undefined : findPerson(ctx.db, actor.companyId, actor.id),
+  ]);
+  if (!company) throw new DomainError("no_company");
+  if (!person?.isActive) throw new DomainError("not_found");
+  const me = userId === actor.id ? person : viewer;
+  const scope = await scopeOf(ctx.db, actor.companyId, { id: actor.id, role: actor.role, managerId: me?.managerId ?? null, departmentId: me?.departmentId ?? null }, company);
+  if (!canSeeOnCalendar(scope, person)) throw new DomainError("not_found");
+  return { company, person };
 }
 
 /** What the form to add time off for someone needs: active leave types (the first is its default) and the next working day. */

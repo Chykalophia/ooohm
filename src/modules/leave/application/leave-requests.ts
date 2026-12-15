@@ -1,5 +1,6 @@
 import "server-only";
 import type { Actor } from "@/domain/actor";
+import type { Transaction } from "@/db/types";
 import { addDays, isEmptyBalance, resolveAllowancePolicy } from "@/modules/balances/domain";
 import { type ApprovalRule, approvalRuleFor, readApprovalMode } from "@/modules/approvals/domain";
 import { fromEpochDay, isCalendarDate, toEpochDay } from "@/domain/calendar-date";
@@ -59,6 +60,102 @@ const REQUEST_KEY = [isCalendarDate, isCursorInstant, isUuid] as const;
 export const SUBMIT_LIMIT = 10;
 export const SUBMIT_WINDOW_MINUTES = 10;
 
+type Assessment = Awaited<ReturnType<typeof assessLeaveRequest>>;
+type Decision = ReturnType<ApprovalRule["resolve"]>;
+
+/** Stores the assessed request as the actor's, then approves it when the decision says so; each step is recorded. */
+async function storeSubmitted(
+  ctx: ServiceContext,
+  tx: Transaction,
+  actor: Actor,
+  input: { assessment: Assessment; decision: Decision; note: string | null },
+): Promise<LeaveRequestRow> {
+  const { assessment, decision, note } = input;
+  const created = await insertLeaveRequest(tx, {
+    companyId: actor.companyId,
+    userId: actor.id,
+    leaveTypeId: assessment.leaveType.id,
+    ...assessment.range,
+    days: assessment.days,
+    note,
+    status: "pending",
+    approverId: decision.approverId,
+  });
+  await insertRequestDays(tx, created.id, assessment.charges);
+  await recordLeaveChange(tx, { event: "requested", before: null, after: created, source: actor.source });
+
+  if (decision.kind !== "auto_approve") return created;
+  assertTransition("pending", "approved");
+  const approved = await updateStatusIfCurrent(
+    tx,
+    { companyId: actor.companyId, id: created.id, from: "pending" },
+    { status: "approved", decidedAt: ctx.now() },
+  );
+  if (!approved) throw new DomainError("conflict");
+  await recordLeaveChange(tx, { event: "approved", before: created, after: approved, source: actor.source });
+  return approved;
+}
+
+/** Who else is off on the request's dates, scoped to the requester's department as on the Approvals page. */
+async function alsoOffLineFor(tx: Transaction, actor: Actor, final: LeaveRequestRow, readerId: string) {
+  const person = await findPerson(tx, actor.companyId, actor.id);
+  const department = person?.departmentId ? await findDepartment(tx, actor.companyId, person.departmentId) : undefined;
+  const request = { ...final, userId: actor.id, departmentId: department?.id ?? null, departmentName: department?.name ?? null };
+  return alsoOffText((await alsoOffFor(tx, actor.companyId, [request], readerId)).get(final.id));
+}
+
+/** The emails a submit sends after commit: to the requester, whoever is told, or the approver asked. */
+async function submitNotifications(
+  ctx: ServiceContext,
+  tx: Transaction,
+  actor: Actor,
+  facts: { final: LeaveRequestRow; typeName: string; decision: Decision; informId: string | null; headsUp: boolean },
+): Promise<Notification[]> {
+  const { final, typeName, decision, informId, headsUp } = facts;
+  const contacts = await activeContacts(tx, actor.companyId, [actor.id, decision.approverId, ...(informId ? [informId] : [])]);
+  const me = contacts.get(actor.id);
+  const approver = contacts.get(decision.approverId);
+  const told = informId ? contacts.get(informId) : undefined;
+  const leave = summarize(final, me, typeName);
+  const mail: Notification[] = [];
+  const alsoOffLine = (readerId: string) => alsoOffLineFor(tx, actor, final, readerId);
+  if (headsUp) {
+    if (me) {
+      mail.push({ type: "leave.booked", to: me.email, data: { requestId: final.id, recipientName: me.name, leave, link: `${ctx.appUrl}/` } });
+    }
+    if (told) {
+      mail.push({
+        type: "leave.heads_up",
+        to: told.email,
+        data: { requestId: final.id, recipientName: told.name, leave, alsoOff: await alsoOffLine(told.id), link: `${ctx.appUrl}/calendar` },
+      });
+    }
+  } else if (decision.kind === "auto_approve") {
+    if (me) {
+      mail.push({
+        type: "leave.approved",
+        to: me.email,
+        data: { requestId: final.id, recipientName: me.name, leave, reason: null, link: `${ctx.appUrl}/` },
+      });
+    }
+  } else if (approver && approver.id !== actor.id) {
+    const alsoOff = await alsoOffLine(approver.id);
+    mail.push({
+      type: "leave.requested",
+      to: approver.email,
+      data: {
+        requestId: final.id,
+        recipientName: approver.name,
+        leave,
+        alsoOff,
+        link: `${ctx.appUrl}/approvals`,
+        approveLink: approveLinkFor(ctx, final.id, approver.id),
+      },
+    });
+  }
+  return mail;
+}
+
 /**
  * Submits a leave request for the actor and routes it for approval.
  *
@@ -117,79 +214,8 @@ export async function submitLeaveRequest(
     const informId = decision.kind === "auto_approve" ? (decision.informId ?? null) : null;
     const headsUp = decision.kind === "auto_approve" && decision.informId !== undefined;
 
-    const created = await insertLeaveRequest(tx, {
-      companyId: actor.companyId,
-      userId: actor.id,
-      leaveTypeId: leaveType.id,
-      ...assessment.range,
-      days: assessment.days,
-      note,
-      status: "pending",
-      approverId: decision.approverId,
-    });
-    await insertRequestDays(tx, created.id, assessment.charges);
-    await recordLeaveChange(tx, { event: "requested", before: null, after: created, source: actor.source });
-
-    let final = created;
-    if (decision.kind === "auto_approve") {
-      assertTransition("pending", "approved");
-      const approved = await updateStatusIfCurrent(
-        tx,
-        { companyId: actor.companyId, id: created.id, from: "pending" },
-        { status: "approved", decidedAt: ctx.now() },
-      );
-      if (!approved) throw new DomainError("conflict");
-      await recordLeaveChange(tx, { event: "approved", before: created, after: approved, source: actor.source });
-      final = approved;
-    }
-
-    const contacts = await activeContacts(tx, actor.companyId, [actor.id, decision.approverId, ...(informId ? [informId] : [])]);
-    const me = contacts.get(actor.id);
-    const approver = contacts.get(decision.approverId);
-    const told = informId ? contacts.get(informId) : undefined;
-    const leave = summarize(final, me, leaveType.name);
-    const mail: Notification[] = [];
-    // Who else is off, scoped to the requester's department as on the Approvals page.
-    const alsoOffLine = async (readerId: string) => {
-      const person = await findPerson(tx, actor.companyId, actor.id);
-      const department = person?.departmentId ? await findDepartment(tx, actor.companyId, person.departmentId) : undefined;
-      const request = { ...final, userId: actor.id, departmentId: department?.id ?? null, departmentName: department?.name ?? null };
-      return alsoOffText((await alsoOffFor(tx, actor.companyId, [request], readerId)).get(final.id));
-    };
-    if (headsUp) {
-      if (me) {
-        mail.push({ type: "leave.booked", to: me.email, data: { requestId: final.id, recipientName: me.name, leave, link: `${ctx.appUrl}/` } });
-      }
-      if (told) {
-        mail.push({
-          type: "leave.heads_up",
-          to: told.email,
-          data: { requestId: final.id, recipientName: told.name, leave, alsoOff: await alsoOffLine(told.id), link: `${ctx.appUrl}/calendar` },
-        });
-      }
-    } else if (decision.kind === "auto_approve") {
-      if (me) {
-        mail.push({
-          type: "leave.approved",
-          to: me.email,
-          data: { requestId: final.id, recipientName: me.name, leave, reason: null, link: `${ctx.appUrl}/` },
-        });
-      }
-    } else if (approver && approver.id !== actor.id) {
-      const alsoOff = await alsoOffLine(approver.id);
-      mail.push({
-        type: "leave.requested",
-        to: approver.email,
-        data: {
-          requestId: final.id,
-          recipientName: approver.name,
-          leave,
-          alsoOff,
-          link: `${ctx.appUrl}/approvals`,
-          approveLink: approveLinkFor(ctx, final.id, approver.id),
-        },
-      });
-    }
+    const final = await storeSubmitted(ctx, tx, actor, { assessment, decision, note });
+    const mail = await submitNotifications(ctx, tx, actor, { final, typeName: leaveType.name, decision, informId, headsUp });
     return { result: { ...final, headsUp }, notify: mail };
   });
 }
@@ -310,6 +336,33 @@ export async function getMyRequest(ctx: ServiceContext, actor: Actor, id: string
 const TYPICAL_WAIT_DAYS = 180;
 const TYPICAL_WAIT_MIN_DECISIONS = 3;
 
+type LeaveTypes = Awaited<ReturnType<typeof listLeaveTypesWithAllowance>>;
+
+/** The actor's balances for `year`, or `null` (logged) when the company's allowance policy is unknown. */
+function dashboardBalances(ctx: ServiceContext, actor: Actor, allowancePolicy: string, types: LeaveTypes, year: number) {
+  return summarizeBalances(ctx.db, actor, { allowancePolicy, types, year }).catch((err: unknown) => {
+    if (!isDomainError(err, "policy_unavailable")) throw err;
+    log.error({ err, companyId: actor.companyId }, "allowance_policy_unavailable");
+    return null;
+  });
+}
+
+/** Days of the main leave type that will not carry into next year (see `expiring` on the dashboard). */
+function expiringItems(
+  types: LeaveTypes,
+  items: NonNullable<Awaited<ReturnType<typeof dashboardBalances>>>["items"],
+  allowancePolicy: string,
+) {
+  return items.flatMap((item) => {
+    const type = types.find((t) => t.id === item.leaveTypeId);
+    const main = types.find((t) => !t.archived);
+    if (!type || type.id !== main?.id || !item.balance.tracked || item.balance.remaining <= 0) return [];
+    const carried = resolveAllowancePolicy(allowancePolicy).carryover(type, item.balance) ?? 0;
+    const days = addDays(item.balance.remaining, -Math.min(carried, item.balance.remaining));
+    return days > 0 ? [{ leaveTypeId: item.leaveTypeId, name: item.name, days }] : [];
+  });
+}
+
 /**
  * Everything the dashboard renders for the actor, in one call, in six queries
  * whatever the number of types or requests (seven while one of its latest few requests waits
@@ -339,15 +392,7 @@ export async function getDashboard(ctx: ServiceContext, actor: Actor) {
   // Who has each of my pending requests, and how long they usually take to decide.
   const waitingOn = [...new Set(shown.filter((r) => r.status === "pending" && r.approverId && r.approverId !== actor.id).map((r) => r.approverId as string))];
   const [balances, holidays, waits] = await Promise.all([
-    summarizeBalances(ctx.db, actor, {
-      allowancePolicy: settings.allowancePolicy,
-      types,
-      year: yearInTimeZone(settings.timezone, now),
-    }).catch((err: unknown) => {
-      if (!isDomainError(err, "policy_unavailable")) throw err;
-      log.error({ err, companyId: actor.companyId }, "allowance_policy_unavailable");
-      return null;
-    }),
+    dashboardBalances(ctx, actor, settings.allowancePolicy, types, yearInTimeZone(settings.timezone, now)),
     listHolidayDates(ctx.db, actor.companyId, today, lookaheadEnd),
     medianDecisionHours(ctx.db, {
       companyId: actor.companyId,
@@ -394,16 +439,6 @@ export async function getDashboard(ctx: ServiceContext, actor: Actor) {
      * Home can say so once. Only that type: nobody should be told to use up sick days.
      * Empty before November, and when nothing is left to lose.
      */
-    expiring:
-      balances && today >= `${balances.year}-${EXPIRY_NUDGE_FROM}`
-        ? balances.items.flatMap((item) => {
-            const type = types.find((t) => t.id === item.leaveTypeId);
-            const main = types.find((t) => !t.archived);
-            if (!type || type.id !== main?.id || !item.balance.tracked || item.balance.remaining <= 0) return [];
-            const carried = resolveAllowancePolicy(settings.allowancePolicy).carryover(type, item.balance) ?? 0;
-            const days = addDays(item.balance.remaining, -Math.min(carried, item.balance.remaining));
-            return days > 0 ? [{ leaveTypeId: item.leaveTypeId, name: item.name, days }] : [];
-          })
-        : [],
+    expiring: balances && today >= `${balances.year}-${EXPIRY_NUDGE_FROM}` ? expiringItems(types, balances.items, settings.allowancePolicy) : [],
   };
 }

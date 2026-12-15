@@ -54,6 +54,44 @@ interface MemberRollover {
 /** The nightly (or `pnpm job:rollover`) run has no person behind it. */
 const ROLLOVER_SOURCE = bySystem(CHANGE_PROCESSES.yearRollover);
 
+type RollTypeScope = {
+  memberId: string;
+  leaveType: LeaveTypeForRollover & { defaultAllowanceDays: number | null };
+  carryIds: ReadonlySet<string>;
+  inputs: ReturnType<typeof balanceInputs>;
+  nextYear: number;
+};
+
+/** Rolls one leave type for one person into next year; says what it wrote, if anything. */
+async function rollType(tx: Transaction, job: MemberRollover, scope: RollTypeScope): Promise<"carried" | "created" | null> {
+  const { memberId, leaveType, carryIds, inputs, nextYear } = scope;
+  const carry = carryIds.has(leaveType.id)
+    ? job.policy.carryover(leaveType, inputs.balance(job.policy, leaveType, memberId, job.closingYear))
+    : null;
+  const existing = inputs.allowanceRow(memberId, leaveType.id, nextYear);
+  if (existing) {
+    if (carry === null || existing.carriedOverDays === carry) return null;
+    const after = await setCarriedOverDays(tx, existing.id, carry);
+    await job.record(tx, { companyId: job.companyId, reason: "carryover", before: existing, after, source: job.source });
+    return "carried";
+  }
+  // With a default and nothing to carry, the default already covers next year
+  // (the current-year step below creates that row when next year is current).
+  if (!carry && leaveType.defaultAllowanceDays !== null) return null;
+  // Without a default, the person's latest row is copied forward, carry or not, so
+  // next year has a row of its own (the balance would inherit it anyway) that an
+  // admin can see and edit. Nobody who never had a row gets one.
+  const days = leaveType.defaultAllowanceDays ?? inputs.latestRow(memberId, leaveType.id, job.closingYear)?.days;
+  if (days === undefined) return null;
+  const [after] = await insertMissingAllowances(tx, [
+    { userId: memberId, leaveTypeId: leaveType.id, year: nextYear, days, carriedOverDays: carry ?? 0 },
+  ]);
+  if (!after) return null;
+  const reason = carry ? "carryover" : "allowance_created";
+  await job.record(tx, { companyId: job.companyId, reason, before: null, after, source: job.source });
+  return reason === "carryover" ? "carried" : "created";
+}
+
 /**
  * Rolls one person over, in one transaction under their member lock (the same lock
  * submit takes), so a request submitted meanwhile is either fully counted or not at all.
@@ -87,33 +125,9 @@ async function rollMember(tx: Transaction, job: MemberRollover): Promise<{ carri
     const inputs = balanceInputs(allowanceRows, bookedRows, defaults);
 
     for (const leaveType of types) {
-      const carry = carryIds.has(leaveType.id)
-        ? job.policy.carryover(leaveType, inputs.balance(job.policy, leaveType, member.id, job.closingYear))
-        : null;
-      const existing = inputs.allowanceRow(member.id, leaveType.id, nextYear);
-      if (existing) {
-        if (carry === null || existing.carriedOverDays === carry) continue;
-        const after = await setCarriedOverDays(tx, existing.id, carry);
-        await job.record(tx, { companyId: job.companyId, reason: "carryover", before: existing, after, source: job.source });
-        carried++;
-        continue;
-      }
-      // With a default and nothing to carry, the default already covers next year
-      // (the current-year step below creates that row when next year is current).
-      if (!carry && leaveType.defaultAllowanceDays !== null) continue;
-      // Without a default, the person's latest row is copied forward, carry or not, so
-      // next year has a row of its own (the balance would inherit it anyway) that an
-      // admin can see and edit. Nobody who never had a row gets one.
-      const days = leaveType.defaultAllowanceDays ?? inputs.latestRow(member.id, leaveType.id, job.closingYear)?.days;
-      if (days === undefined) continue;
-      const [after] = await insertMissingAllowances(tx, [
-        { userId: member.id, leaveTypeId: leaveType.id, year: nextYear, days, carriedOverDays: carry ?? 0 },
-      ]);
-      if (!after) continue;
-      const reason = carry ? "carryover" : "allowance_created";
-      await job.record(tx, { companyId: job.companyId, reason, before: null, after, source: job.source });
-      if (reason === "carryover") carried++;
-      else created++;
+      const outcome = await rollType(tx, job, { memberId: member.id, leaveType, carryIds, inputs, nextYear });
+      if (outcome === "carried") carried++;
+      else if (outcome === "created") created++;
     }
   }
 

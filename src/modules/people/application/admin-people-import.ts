@@ -22,7 +22,7 @@ import { assertCanAdminister } from "@/domain/admin-permissions";
 import { CHANGE_PROCESSES, through } from "@/domain/change-source";
 import { DomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES } from "@/domain/events";
-import { creationOrder, type ImportFacts, type PeopleImportPlan, planPeopleImport, readPeopleCsv } from "@/modules/people/domain/people-import";
+import { creationOrder, type ImportFacts, type PeopleImportPlan, type PlannedPerson, planPeopleImport, readPeopleCsv } from "@/modules/people/domain/people-import";
 import type { ServiceContext } from "@/server/context";
 import { countRecentActions } from "@/modules/audit/read-model";
 import { insertDepartment, listDepartments } from "@/modules/organisation/read-model";
@@ -96,6 +96,59 @@ async function assertUnderImportLimit(tx: Transaction, actor: Actor, adding: num
   if (added + adding > PEOPLE_IMPORT_HOURLY_LIMIT) throw new DomainError("rate_limited");
 }
 
+/** Creates the departments the file names, each with its audit row and event; returns their ids by lowercased name. */
+async function createDepartments(tx: Transaction, importer: Actor, names: readonly string[]): Promise<Map<string, string>> {
+  const departmentIds = new Map<string, string>();
+  for (const name of names) {
+    const row = await insertDepartment(tx, { companyId: importer.companyId, name });
+    departmentIds.set(name.toLowerCase(), row.id);
+    await recordAdminChange(tx, importer, {
+      type: ADMIN_EVENT_TYPES.departmentCreated,
+      entityType: "department",
+      entityId: row.id,
+      before: null,
+      after: { name: row.name },
+      payload: { departmentId: row.id, name: row.name },
+    });
+  }
+  return departmentIds;
+}
+
+/** Creates the people in order, each with its audit row and event. */
+async function createPeople(
+  ctx: ServiceContext,
+  tx: Transaction,
+  importer: Actor,
+  people: readonly PlannedPerson[],
+  departmentIds: ReadonlyMap<string, string>,
+): Promise<PersonRow[]> {
+  const ids = new Map(people.map((p) => [p.email, ctx.ids.next()]));
+  const created: PersonRow[] = [];
+  for (const p of people) {
+    const person = await insertPerson(tx, {
+      id: ids.get(p.email)!,
+      companyId: importer.companyId,
+      email: p.email,
+      name: p.name,
+      role: p.role,
+      departmentId: p.department ? (p.department.id ?? departmentIds.get(p.department.name.toLowerCase()) ?? null) : null,
+      managerId: p.manager === null ? null : p.manager.kind === "member" ? p.manager.id : ids.get(p.manager.email)!,
+      canSelfApprove: p.canSelfApprove,
+    });
+    await recordAdminChange(tx, importer, {
+      type: ADMIN_EVENT_TYPES.userCreated,
+      entityType: "user",
+      entityId: person.id,
+      subjectUserId: person.id,
+      before: null,
+      after: personSnapshot(person),
+      payload: personPayload(person),
+    });
+    created.push(person);
+  }
+  return created;
+}
+
 /**
  * Adds everyone the file lists who has no account yet, creating the departments it names
  * that the company does not have. Managers in the file are created before the people who
@@ -131,44 +184,8 @@ export async function importPeople(
       if (people.length === 0) return { result: { added: 0, skipped: plan.skips, departmentsCreated: 0 }, notify: [] };
       await assertUnderImportLimit(tx, actor, people.length);
 
-      const departmentIds = new Map<string, string>();
-      for (const name of plan.newDepartments) {
-        const row = await insertDepartment(tx, { companyId: actor.companyId, name });
-        departmentIds.set(name.toLowerCase(), row.id);
-        await recordAdminChange(tx, importer, {
-          type: ADMIN_EVENT_TYPES.departmentCreated,
-          entityType: "department",
-          entityId: row.id,
-          before: null,
-          after: { name: row.name },
-          payload: { departmentId: row.id, name: row.name },
-        });
-      }
-
-      const ids = new Map(people.map((p) => [p.email, ctx.ids.next()]));
-      const created: PersonRow[] = [];
-      for (const p of people) {
-        const person = await insertPerson(tx, {
-          id: ids.get(p.email)!,
-          companyId: actor.companyId,
-          email: p.email,
-          name: p.name,
-          role: p.role,
-          departmentId: p.department ? (p.department.id ?? departmentIds.get(p.department.name.toLowerCase()) ?? null) : null,
-          managerId: p.manager === null ? null : p.manager.kind === "member" ? p.manager.id : ids.get(p.manager.email)!,
-          canSelfApprove: p.canSelfApprove,
-        });
-        await recordAdminChange(tx, importer, {
-          type: ADMIN_EVENT_TYPES.userCreated,
-          entityType: "user",
-          entityId: person.id,
-          subjectUserId: person.id,
-          before: null,
-          after: personSnapshot(person),
-          payload: personPayload(person),
-        });
-        created.push(person);
-      }
+      const departmentIds = await createDepartments(tx, importer, plan.newDepartments);
+      const created = await createPeople(ctx, tx, importer, people, departmentIds);
 
       const rerouted = created.some((p) => p.role === "admin")
         ? await rerouteApprovals(ctx, tx, importer, await listPendingSelfRouted(tx, actor.companyId))

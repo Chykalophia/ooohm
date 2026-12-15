@@ -159,21 +159,7 @@ export async function getApprovalTriage(
   ]);
   const base = { view: tab, needsYouTotal, waitingTotal, settledDays: SETTLED_DAYS, timeZone: settings?.timezone ?? "UTC" };
 
-  if (tab === "settled") {
-    const since = new Date(ctx.now().getTime() - SETTLED_DAYS * 86_400_000);
-    const decisions = await readPage({
-      cursor: page,
-      size,
-      checks: SETTLED_KEY,
-      read: (request, limit) => listRecentDecisions(ctx.db, { companyId: actor.companyId, deciderId: actor.id, since }, limit, request),
-      keyOf: (d) => [d.cursor, d.auditId],
-    });
-    const settled = decisions.items.map((d) => ({
-      ...d,
-      decision: d.action === "leave_request.approved" ? ("approved" as const) : ("rejected" as const),
-    }));
-    return { ...base, items: [], previous: decisions.previous, next: decisions.next, settled };
-  }
+  if (tab === "settled") return { ...base, ...(await readSettled(ctx, actor, page, size)) };
 
   const inbox = await readPage({
     cursor: page,
@@ -182,10 +168,42 @@ export async function getApprovalTriage(
     read: (request, limit) => listInbox(ctx.db, { ...scope, part: tab }, limit, request),
     keyOf: (r) => [r.startDate, r.cursor, r.id],
   });
+  const items = await withAlsoOff(ctx, actor, inbox.items);
+  return { ...base, items, previous: inbox.previous, next: inbox.next, settled: [] };
+}
+
+/** The Settled tab: the actor's recent decisions, read from the audit log. */
+async function readSettled(ctx: ServiceContext, actor: Actor, page: PageCursor | undefined, size: number) {
+  const since = new Date(ctx.now().getTime() - SETTLED_DAYS * 86_400_000);
+  const decisions = await readPage({
+    cursor: page,
+    size,
+    checks: SETTLED_KEY,
+    read: (request, limit) => listRecentDecisions(ctx.db, { companyId: actor.companyId, deciderId: actor.id, since }, limit, request),
+    keyOf: (d) => [d.cursor, d.auditId],
+  });
+  const settled = decisions.items.map((d) => ({
+    ...d,
+    decision: d.action === "leave_request.approved" ? ("approved" as const) : ("rejected" as const),
+  }));
+  return { items: [], previous: decisions.previous, next: decisions.next, settled };
+}
+
+interface InboxLike {
+  id: string;
+  requesterId: string;
+  requesterDepartmentId: string | null;
+  requesterDepartmentName: string | null;
+  startDate: string;
+  endDate: string;
+}
+
+/** Each inbox request with who else is off on its dates. */
+async function withAlsoOff<R extends InboxLike>(ctx: ServiceContext, actor: Actor, rows: R[]) {
   const alsoOff = await alsoOffFor(
     ctx.db,
     actor.companyId,
-    inbox.items.map((r) => ({
+    rows.map((r) => ({
       id: r.id,
       userId: r.requesterId,
       departmentId: r.requesterDepartmentId,
@@ -195,8 +213,7 @@ export async function getApprovalTriage(
     })),
     actor.id,
   );
-  const items = inbox.items.map((r) => ({ ...r, alsoOff: alsoOff.get(r.id) ?? null }));
-  return { ...base, items, previous: inbox.previous, next: inbox.next, settled: [] };
+  return rows.map((r) => ({ ...r, alsoOff: alsoOff.get(r.id) ?? null }));
 }
 
 /**

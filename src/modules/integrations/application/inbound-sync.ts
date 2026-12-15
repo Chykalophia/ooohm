@@ -185,6 +185,68 @@ function dayNumber(value: unknown): number {
   return typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
 }
 
+/** An entry's email and amounts, or null when they are malformed (a domain error only; anything else propagates). */
+function parseBalance(raw: InboundBalance): { email: string; days: number; adjustment: number | undefined } | null {
+  try {
+    const email = normalizeEmail(String(raw.email ?? ""));
+    // Adapters hand over parsed JSON: a missing or blank `days` is invalid, never 0, and a
+    // null adjustment means omitted, as the contract says, never a correction to 0.
+    const days = normalizeDayAmount(dayNumber(raw.days), { min: 0, max: MAX_ALLOWANCE_DAYS });
+    const adjustment =
+      raw.adjustmentDays == null ? undefined : normalizeDayAmount(dayNumber(raw.adjustmentDays), { min: -MAX_ALLOWANCE_DAYS, max: MAX_ALLOWANCE_DAYS });
+    return { email, days, adjustment };
+  } catch (err) {
+    if (!isDomainError(err)) throw err;
+    return null;
+  }
+}
+
+function yearIsOpen(year: number, currentYear: number): boolean {
+  try {
+    assertAllowanceYear(year, currentYear);
+    return true;
+  } catch (err) {
+    if (!isDomainError(err)) throw err;
+    return false;
+  }
+}
+
+interface BalanceWrite {
+  company: NonNullable<Awaited<ReturnType<typeof findCompany>>>;
+  currentYear: number;
+  raw: InboundBalance;
+  leaveTypeCode: string;
+  email: string;
+  days: number;
+  adjustment: number | undefined;
+}
+
+/** One entry's write, inside its own transaction under the person's member lock. */
+async function writeBalance(tx: Transaction, input: InboundSyncInput, w: BalanceWrite) {
+  const admin = adminOf(input);
+  if (admin) await assertActiveAdmin(tx, admin);
+  const person = await findPersonByEmail(tx, w.email);
+  if (!person || person.companyId !== input.companyId) return "unknown_person" as const;
+  const member = await lockMember(tx, input.companyId, person.id);
+  if (!member) return "unknown_person" as const;
+  const leaveType = await findLeaveTypeByCode(tx, input.companyId, w.leaveTypeCode);
+  if (!leaveType) return "unknown_leave_type" as const;
+  const existing = await findAllowance(tx, { userId: member.id, leaveTypeId: leaveType.id, year: w.raw.year });
+  const { changed } = await writeAllowance(tx, {
+    company: w.company,
+    currentYear: w.currentYear,
+    member,
+    leaveType,
+    year: w.raw.year,
+    days: w.days,
+    adjustmentDays: w.adjustment ?? existing?.adjustmentDays ?? 0,
+    reason: "sync",
+    source: sourceOf(input),
+    note: `Synced from adapter:${input.adapterId}`,
+  });
+  return changed ? ("changed" as const) : ("unchanged" as const);
+}
+
 async function syncBalances(ctx: ServiceContext, input: InboundSyncInput, result: InboundSyncResult): Promise<void> {
   const balances = input.balances ?? [];
   if (balances.length === 0) return;
@@ -196,52 +258,20 @@ async function syncBalances(ctx: ServiceContext, input: InboundSyncInput, result
     const leaveTypeCode = String(raw.leaveTypeCode ?? "").trim().toUpperCase();
     const skip = (reason: SkippedBalance["reason"], email = String(raw.email ?? "").slice(0, 254)) =>
       result.balances.skipped.push({ email, leaveTypeCode: leaveTypeCode.slice(0, 12), year: Number(raw.year), reason });
-    let email: string;
-    let days: number;
-    let adjustment: number | undefined;
-    try {
-      email = normalizeEmail(String(raw.email ?? ""));
-      // Adapters hand over parsed JSON: a missing or blank `days` is invalid, never 0, and a
-      // null adjustment means omitted, as the contract says, never a correction to 0.
-      days = normalizeDayAmount(dayNumber(raw.days), { min: 0, max: MAX_ALLOWANCE_DAYS });
-      adjustment = raw.adjustmentDays == null ? undefined : normalizeDayAmount(dayNumber(raw.adjustmentDays), { min: -MAX_ALLOWANCE_DAYS, max: MAX_ALLOWANCE_DAYS });
-    } catch (err) {
-      if (!isDomainError(err)) throw err;
+    const parsed = parseBalance(raw);
+    if (!parsed) {
       skip("invalid");
       continue;
     }
-    try {
-      assertAllowanceYear(raw.year, currentYear);
-    } catch (err) {
-      if (!isDomainError(err)) throw err;
+    const { email, days, adjustment } = parsed;
+    if (!yearIsOpen(raw.year, currentYear)) {
       skip("closed_year", email);
       continue;
     }
 
-    const outcome = await inTransaction(ctx, input.companyId, async (tx) => {
-      const admin = adminOf(input);
-      if (admin) await assertActiveAdmin(tx, admin);
-      const person = await findPersonByEmail(tx, email);
-      if (!person || person.companyId !== input.companyId) return "unknown_person" as const;
-      const member = await lockMember(tx, input.companyId, person.id);
-      if (!member) return "unknown_person" as const;
-      const leaveType = await findLeaveTypeByCode(tx, input.companyId, leaveTypeCode);
-      if (!leaveType) return "unknown_leave_type" as const;
-      const existing = await findAllowance(tx, { userId: member.id, leaveTypeId: leaveType.id, year: raw.year });
-      const { changed } = await writeAllowance(tx, {
-        company,
-        currentYear,
-        member,
-        leaveType,
-        year: raw.year,
-        days,
-        adjustmentDays: adjustment ?? existing?.adjustmentDays ?? 0,
-        reason: "sync",
-        source: sourceOf(input),
-        note: `Synced from adapter:${input.adapterId}`,
-      });
-      return changed ? ("changed" as const) : ("unchanged" as const);
-    });
+    const outcome = await inTransaction(ctx, input.companyId, (tx) =>
+      writeBalance(tx, input, { company, currentYear, raw, leaveTypeCode, email, days, adjustment }),
+    );
     if (outcome === "changed") result.balances.changed++;
     else if (outcome === "unchanged") result.balances.unchanged++;
     else skip(outcome, email);

@@ -20,15 +20,11 @@ import "server-only";
 import type { Executor, Transaction } from "@/db/types";
 import type { Actor } from "@/domain/actor";
 import { assertCanAdminister } from "@/domain/admin-permissions";
-import { bySystem, CHANGE_PROCESSES, type ChangeSource } from "@/domain/change-source";
-import { type CsvCell, toCsv } from "@/domain/csv";
+import { bySystem, CHANGE_PROCESSES } from "@/domain/change-source";
 import { DomainError } from "@/domain/errors";
 import {
   ADMIN_EVENT_TYPES,
-  type DepartmentEventPayload,
-  RECORDS_EXPORTED_AUDIT_ACTION,
   type Unattributed,
-  type UserDeletedPayload,
   type UserDeletionScheduleEventPayload,
 } from "@/domain/events";
 import {
@@ -42,71 +38,29 @@ import {
   describeDeletion,
   isBlocked,
   isDeletionMode,
-  nameInUse,
-  currentNameIsOwnChoice,
-  formerNamesSetByOthers,
-  type PersonRedaction,
-  personRedactions,
-  redactionNeedles,
-  redactJson,
-  redactJsonText,
-  redactText,
   scrubDueAt,
-  shortStableId,
-  tombstoneEmail,
-  tombstoneName,
-  uniqueLabel,
 } from "@/modules/people/domain/person-deletion";
 import { personLabel } from "@/modules/people/domain/person";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
-import { recordAuditOnly, recordChange } from "@/modules/audit/read-model";
 import { type CompanyRow, findCompany, lockCompany } from "@/modules/organisation/read-model";
-import { listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import {
-  clearManagerOf,
   clearScrubSchedule,
   countDeletionFacts,
   countPendingAssignedTo,
-  deleteAllowancesOf,
-  deleteAuditAbout,
-  deleteLeaveRequestsOf,
-  deleteSignInOf,
   findScrubRequest,
-  listAdapterErrorsMentioning,
-  listAuditMentioning,
-  listDeliveriesMentioning,
   type DueScrubCursor,
   listDueScrubs,
-  listEventsMentioning,
-  listImportRunsMentioning,
-  listNotesMentioning,
-  listOtherNames,
-  listAccountAudit,
-  listCompanyLabels,
-  listDepartmentNamesLower,
-  listRecordYears,
   listReportsOf,
-  listRequestsForExport,
-  listSettingLabelsMentioning,
   scheduleScrub,
-  setAdapterError,
-  setAuditSnapshots,
-  setEventPayload,
-  setImportRunText,
-  setNotes,
-  setSettingLabel,
-  rewriteDelivery,
-  supersedeAdapterAttempts,
-  withdrawPendingRequestsOf,
-  writeTombstone,
 } from "@/modules/people/infrastructure/drizzle-person-deletion.repository";
-import { clearDepartmentsManagedBy } from "@/modules/organisation/read-model";
 import { findPerson, listActiveAdmins, lockPerson, type PersonRow } from "@/modules/people/infrastructure/drizzle-users.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
-import { listAuditEntriesAbout } from "@/modules/audit";
-import { loadBalances } from "@/modules/balances";
 import { inTransaction } from "@/modules/notifications";
+import { type DeletionCountsDone, executeDeletion } from "./admin-people-erasure";
+
+export type { DeletionCountsDone } from "./admin-people-erasure";
+export { exportPersonRecords } from "./admin-people-export";
 
 /** Most scheduled scrubs one daily run carries out; the rest wait for the next run. */
 export const SCRUBS_PER_RUN = 50;
@@ -174,26 +128,6 @@ export async function getDeletionPreview(ctx: ServiceContext, actor: Actor, user
   };
 }
 
-/** What one delete did, as its audit row records it (`after.counts`). Counts only: never a name or email. */
-export interface DeletionCountsDone {
-  leaveRequestsDeleted: number;
-  allowancesDeleted: number;
-  auditEntriesDeleted: number;
-  sessionsDeleted: number;
-  accountsDeleted: number;
-  verificationsDeleted: number;
-  calendarFeedsDeleted: number;
-  /** Their own requests still pending, withdrawn when records are kept (a scrub deletes them). */
-  pendingRequestsWithdrawn: number;
-  eventsRedacted: number;
-  deliveriesRedacted: number;
-  deliveriesFailed: number;
-  importRunsRedacted: number;
-  auditEntriesRedacted: number;
-  notesRedacted: number;
-  /** API key names, webhook descriptions and catalog names that mentioned them. */
-  settingsRedacted: number;
-}
 
 export type DeletionOutcome =
   | { outcome: "deleted"; userId: string; mode: DeletionMode; tombstoneName: string; counts: DeletionCountsDone }
@@ -205,211 +139,7 @@ export type DeletionOutcome =
       alreadyScheduled: boolean;
     };
 
-/**
- * Replaces the person's name and email in everything stored that mentions them: outbox
- * payloads (and so what adapters are handed), webhook bodies and response excerpts, an
- * adapter's error text, import reports, the remaining audit snapshots, leave notes, and
- * the labels admins gave company settings (API key names, webhook descriptions,
- * department, leave type and holiday names).
- *
- * A webhook delivery whose body cannot be redacted safely (not JSON, or still holding the
- * email afterwards) is rewritten as plain text and, if still pending, stopped for good
- * (`failed`, `subject_deleted`), so it never sends their data. An attempt already in
- * flight with the old body or payload loses its outcome and runs again, redacted.
- */
-async function redactStoredMentions(tx: Transaction, companyId: string, redactions: PersonRedaction, now: Date) {
-  const needles = redactionNeedles(redactions);
-  const done = {
-    eventsRedacted: 0,
-    deliveriesRedacted: 0,
-    deliveriesFailed: 0,
-    importRunsRedacted: 0,
-    auditEntriesRedacted: 0,
-    notesRedacted: 0,
-    settingsRedacted: 0,
-  };
 
-  const redactedEvents: string[] = [];
-  for (const event of await listEventsMentioning(tx, companyId, needles)) {
-    const out = redactJson(event.payload, redactions);
-    if (!out.changed) continue;
-    await setEventPayload(tx, event.id, out.value);
-    redactedEvents.push(event.id);
-    done.eventsRedacted++;
-  }
-  await supersedeAdapterAttempts(tx, redactedEvents, now);
-
-  for (const d of await listDeliveriesMentioning(tx, companyId, needles)) {
-    const excerpt = d.lastResponseExcerpt === null ? null : redactText(d.lastResponseExcerpt, redactions);
-    const body = redactJsonText(d.body, redactions);
-    if (body === null) {
-      const fail = d.status === "pending";
-      await rewriteDelivery(tx, d.id, { body: redactText(d.body, redactions), lastResponseExcerpt: excerpt, fail, at: now });
-      if (fail) done.deliveriesFailed++;
-      else done.deliveriesRedacted++;
-      continue;
-    }
-    if (!body.changed && excerpt === d.lastResponseExcerpt) continue;
-    await rewriteDelivery(tx, d.id, { body: body.text, lastResponseExcerpt: excerpt, fail: false, at: now });
-    done.deliveriesRedacted++;
-  }
-
-  for (const a of await listAdapterErrorsMentioning(tx, companyId, needles)) {
-    const lastError = redactText(a.lastError ?? "", redactions);
-    if (lastError !== a.lastError) await setAdapterError(tx, a.id, lastError);
-  }
-
-  for (const run of await listImportRunsMentioning(tx, companyId, needles)) {
-    const report = redactJson(run.report, redactions);
-    const counts = redactJson(run.counts, redactions);
-    const sourceFileName = redactText(run.sourceFileName, redactions);
-    if (!report.changed && !counts.changed && sourceFileName === run.sourceFileName) continue;
-    await setImportRunText(tx, run.id, { report: report.value, counts: counts.value, sourceFileName });
-    done.importRunsRedacted++;
-  }
-
-  for (const row of await listAuditMentioning(tx, companyId, needles)) {
-    const before = redactJson(row.before, redactions);
-    const after = redactJson(row.after, redactions);
-    if (!before.changed && !after.changed) continue;
-    await setAuditSnapshots(tx, row.id, { before: before.value, after: after.value });
-    done.auditEntriesRedacted++;
-  }
-
-  for (const r of await listNotesMentioning(tx, companyId, needles)) {
-    const note = r.note === null ? null : redactText(r.note, redactions);
-    const decisionNote = r.decisionNote === null ? null : redactText(r.decisionNote, redactions);
-    if (note === r.note && decisionNote === r.decisionNote) continue;
-    await setNotes(tx, r.id, { note, decisionNote });
-    done.notesRedacted++;
-  }
-
-  // Department names are unique per company (ignoring case): two that differ only by the
-  // names replaced ("Team Ana Lima", "Team Ana Silva") get one label, numbered, rather
-  // than a conflict that would fail the scrub every time.
-  let departmentNames: Set<string> | null = null;
-  for (const label of await listSettingLabelsMentioning(tx, companyId, needles)) {
-    let text = redactText(label.text, redactions);
-    if (text === label.text) continue;
-    if (label.kind === "department") {
-      departmentNames ??= new Set(await listDepartmentNamesLower(tx, companyId));
-      departmentNames.delete(label.text.toLowerCase());
-      text = uniqueLabel(text, departmentNames);
-      departmentNames.add(text.toLowerCase());
-    }
-    await setSettingLabel(tx, label, text);
-    done.settingsRedacted++;
-  }
-  return done;
-}
-
-/**
- * How far the person's names can be trusted for free text, from the audit rows about their
- * account: the names someone else gave them before their current one (an admin, a sync,
- * an import, the invite), most recent first, never one they chose themselves (see
- * `formerNamesSetByOthers`); and whether their current name is their own choice (see
- * `currentNameIsOwnChoice`). Read inside `tx` before a scrub removes those audit rows.
- */
-async function nameHistoryOf(tx: Transaction, companyId: string, person: PersonRow) {
-  const rows = await listAccountAudit(tx, companyId, person.id);
-  return { formerNames: formerNamesSetByOthers(rows, person), currentNameIsOwnChoice: currentNameIsOwnChoice(rows, person, person.name) };
-}
-
-/**
- * Carries out a delete inside `tx`, which must already hold the company lock and the
- * person's member lock, after the rules have passed. See the module comment for what
- * each mode removes. Writes the one `user.deleted` audit row and event last, attributed
- * to `source`.
- */
-async function executeDeletion(
-  tx: Transaction,
-  input: { companyId: string; person: PersonRow; mode: DeletionMode; source: ChangeSource; now: Date },
-): Promise<{ tombstoneName: string; counts: DeletionCountsDone }> {
-  const { companyId, person, mode, source, now } = input;
-  const signIn = await deleteSignInOf(tx, person);
-  // The rules refuse anyone who still manages people; this only keeps a race from
-  // leaving someone reporting to a tombstone.
-  await clearManagerOf(tx, companyId, person.id);
-  // A department manager is kept through deactivation (approvals skip them), but a
-  // tombstone managing a department would still be named on it, so it is cleared here.
-  // Nobody is re-routed: an inactive manager already approves nothing.
-  for (const department of await clearDepartmentsManagedBy(tx, companyId, person.id)) {
-    await recordChange(tx, {
-      source,
-      audit: {
-        companyId,
-        action: ADMIN_EVENT_TYPES.departmentManagerChanged,
-        entityType: "department",
-        entityId: department.id,
-        subjectUserId: null,
-        before: { managerId: person.id },
-        after: { managerId: null },
-      },
-      event: {
-        companyId,
-        type: ADMIN_EVENT_TYPES.departmentManagerChanged,
-        payload: { departmentId: department.id, name: department.name, managerId: null, maxOff: department.maxOff } satisfies Unattributed<DepartmentEventPayload>,
-      },
-    });
-  }
-
-  let leaveRequestsDeleted = 0;
-  let allowancesDeleted = 0;
-  let auditEntriesDeleted = 0;
-  let pendingRequestsWithdrawn = 0;
-  let formerNames: string[] = [];
-  let ownChoice = false;
-  let namesInUse: string[] = [];
-  let labels: string[] = [];
-  if (mode === "scrubbed") {
-    ({ formerNames, currentNameIsOwnChoice: ownChoice } = await nameHistoryOf(tx, companyId, person));
-    namesInUse = (await listOtherNames(tx, companyId, person.id)).map(nameInUse).filter((n): n is string => n !== null);
-    labels = await listCompanyLabels(tx, companyId);
-    leaveRequestsDeleted = await deleteLeaveRequestsOf(tx, companyId, person.id);
-    allowancesDeleted = await deleteAllowancesOf(tx, person.id);
-    auditEntriesDeleted = await deleteAuditAbout(tx, companyId, person.id);
-  } else {
-    // Their history stays, but a request still waiting would sit in Approvals for someone
-    // who is gone, and hold up deleting its approver. The one `user.deleted` row counts it.
-    pendingRequestsWithdrawn = await withdrawPendingRequestsOf(tx, companyId, person.id, now);
-  }
-  const redacted = await redactStoredMentions(
-    tx,
-    companyId,
-    personRedactions(person, mode, formerNames, namesInUse, labels, { currentNameIsOwnChoice: ownChoice }),
-    now,
-  );
-
-  const name = tombstoneName(person, mode);
-  await writeTombstone(tx, companyId, person.id, { name, email: tombstoneEmail(person.id), mode, at: now });
-
-  const counts: DeletionCountsDone = {
-    leaveRequestsDeleted,
-    allowancesDeleted,
-    auditEntriesDeleted,
-    sessionsDeleted: signIn.sessions,
-    accountsDeleted: signIn.accounts,
-    verificationsDeleted: signIn.verifications,
-    calendarFeedsDeleted: signIn.calendarFeeds,
-    pendingRequestsWithdrawn,
-    ...redacted,
-  };
-  const payload: Unattributed<UserDeletedPayload> = { userId: person.id, mode, deletedAt: now.toISOString() };
-  await recordChange(tx, {
-    source,
-    audit: {
-      companyId,
-      action: ADMIN_EVENT_TYPES.userDeleted,
-      entityType: "user",
-      entityId: person.id,
-      subjectUserId: person.id,
-      before: null,
-      after: { mode, counts },
-    },
-    event: { companyId, type: ADMIN_EVENT_TYPES.userDeleted, payload },
-  });
-  return { tombstoneName: name, counts };
-}
 
 /**
  * The context an erasing transaction runs in. Erasure deletes and rewrites `audit_log`
@@ -583,126 +313,3 @@ async function runOneDueScrub(ctx: ServiceContext, id: string, companyId: string
   }
 }
 
-const EXPORT_HEADER = [
-  "record",
-  "id",
-  "date",
-  "leave_type",
-  "start_date",
-  "end_date",
-  "part_of_day",
-  "days",
-  "status",
-  "note",
-  "approver",
-  "decided_at",
-  "decision_note",
-  "year",
-  "allowance",
-  "carried_over",
-  "adjustment",
-  "total",
-  "used",
-  "pending",
-  "carried_out",
-  "remaining",
-  "action",
-  "by",
-  "changes",
-] as const;
-
-type ExportRow = Partial<Record<(typeof EXPORT_HEADER)[number], CsvCell>>;
-
-/** Most audit entries the export holds; a person with more gets the newest ones. */
-const EXPORT_AUDIT_MAX = 10_000;
-
-/**
- * A person's records as one CSV, for an admin to keep before deleting them: their leave
- * requests (with notes), their balance per leave type for every year they have an
- * allowance or booked leave, and the audit entries about them. One `record` column says
- * which kind each row is.
- *
- * Audited as `user.records_exported` (an audit row, no event: nothing changed). Once
- * downloaded, the file is outside OOOhm.
- *
- * @returns The file name (by the person's short id, never their name) and the CSV text.
- * @throws DomainError `forbidden`, `not_found` (another company's id, or someone deleted), `no_company`.
- */
-export async function exportPersonRecords(ctx: ServiceContext, actor: Actor, userId: string): Promise<{ fileName: string; csv: string }> {
-  assertCanAdminister(actor);
-  const person = await inTransaction(ctx, actor.companyId, async (tx) => {
-    await assertActiveAdmin(tx, actor);
-    const row = await findPerson(tx, actor.companyId, userId);
-    if (!row) throw new DomainError("not_found");
-    await recordAuditOnly(tx, {
-      source: actor.source,
-      audit: {
-        companyId: actor.companyId,
-        action: RECORDS_EXPORTED_AUDIT_ACTION,
-        entityType: "user",
-        entityId: row.id,
-        subjectUserId: row.id,
-        before: null,
-        after: null,
-      },
-    });
-    return row;
-  });
-  const company = await findCompany(ctx.db, actor.companyId);
-  if (!company) throw new DomainError("no_company");
-
-  const [requests, years, types] = await Promise.all([
-    listRequestsForExport(ctx.db, actor.companyId, person.id),
-    listRecordYears(ctx.db, actor.companyId, person.id),
-    listLeaveTypesWithAllowance(ctx.db, actor.companyId),
-  ]);
-  const rows: ExportRow[] = requests.map((r) => ({
-    record: "leave_request",
-    id: r.id,
-    date: r.createdAt.toISOString(),
-    leave_type: r.leaveTypeName,
-    start_date: r.startDate,
-    end_date: r.endDate,
-    part_of_day: r.dayPortion,
-    days: r.days,
-    status: r.status,
-    note: r.note,
-    approver: r.approverName === null ? null : personLabel({ name: r.approverName, email: r.approverEmail ?? "" }),
-    decided_at: r.decidedAt?.toISOString() ?? null,
-    decision_note: r.decisionNote,
-  }));
-
-  if (years.length > 0 && types.length > 0) {
-    const balanceOf = await loadBalances(ctx.db, { companyId: actor.companyId, allowancePolicy: company.allowancePolicy, leaveTypes: types, userIds: [person.id], years }).catch(
-      (err: unknown) => {
-        log.error({ err, companyId: actor.companyId }, "allowance_policy_unavailable");
-        return null;
-      },
-    );
-    for (const year of balanceOf ? years : []) {
-      for (const type of types) {
-        const b = balanceOf!(person.id, type.id, year);
-        if (b.used === 0 && b.pending === 0 && (!b.tracked || (b.allowance === 0 && b.carriedOver === 0 && b.adjustment === 0))) continue;
-        rows.push({
-          record: "balance",
-          leave_type: type.name,
-          year,
-          used: b.used,
-          pending: b.pending,
-          ...(b.tracked
-            ? { allowance: b.allowance, carried_over: b.carriedOver, adjustment: b.adjustment, total: b.total, carried_out: b.carriedOut, remaining: b.remaining }
-            : { allowance: "unlimited" }),
-        });
-      }
-    }
-  }
-
-  for (const e of await listAuditEntriesAbout(ctx, actor, person.id, EXPORT_AUDIT_MAX)) {
-    rows.push({ record: "audit", id: e.id, date: e.at.toISOString(), action: e.label, by: e.actorLabel, changes: e.changes.join("; ") });
-  }
-
-  return {
-    fileName: `ooohm-records-${shortStableId(person.id)}.csv`,
-    csv: toCsv(EXPORT_HEADER, rows.map((r) => EXPORT_HEADER.map((h) => r[h]))),
-  };
-}

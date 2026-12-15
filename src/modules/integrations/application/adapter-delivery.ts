@@ -89,6 +89,43 @@ async function callAdapter(
   }
 }
 
+type AdapterClaim = Parameters<typeof recordAdapterOutcome>[1];
+type LogFields = Record<string, unknown>;
+
+function adapterOutcome(attempts: number, error: string | null, at: Date, random: () => number): AdapterOutcome {
+  if (error === null) return { status: "delivered", at };
+  const delay = retryDelayMs(attempts, random());
+  return { status: delay === null ? "failed" : "pending", at, nextAttemptAt: new Date(at.getTime() + (delay ?? 0)), error };
+}
+
+/** Writes the outcome; false (and logged) when it was dropped or could not be written. */
+async function recordOutcome(ctx: ServiceContext, claim: AdapterClaim, outcome: AdapterOutcome, fields: LogFields): Promise<boolean> {
+  try {
+    // Dropped: another worker took the delivery over, and its attempt is the one that counts.
+    if (!(await recordAdapterOutcome(ctx.db, claim, outcome))) {
+      log.warn(fields, "adapter_delivery_outcome_dropped");
+      return false;
+    }
+  } catch (err) {
+    log.error({ ...fields, err }, "adapter_delivery_record_failed");
+    return false;
+  }
+  return true;
+}
+
+function tally(result: AdapterRunResult, outcome: AdapterOutcome, fields: LogFields): void {
+  if (outcome.status === "delivered") {
+    result.delivered++;
+    log.info(fields, "adapter_delivered");
+  } else if (outcome.status === "failed") {
+    result.failed++;
+    log.error({ ...fields, error: outcome.error }, "adapter_delivery_failed");
+  } else {
+    result.retried++;
+    log.warn({ ...fields, error: outcome.error, nextAttemptAt: outcome.nextAttemptAt.toISOString() }, "adapter_delivery_retry_scheduled");
+  }
+}
+
 /**
  * Attempts up to `limit` due adapter deliveries, one after another. Each is claimed just
  * before its call (`SKIP LOCKED` and a lease of {@link ADAPTER_LEASE_MS}, as for
@@ -133,34 +170,9 @@ export async function deliverDueAdapterEvents(ctx: ServiceContext, deps: Adapter
       }
       break;
     }
-    const at = now();
-    let outcome: AdapterOutcome;
-    if (error === null) {
-      outcome = { status: "delivered", at };
-    } else {
-      const delay = retryDelayMs(claim.attempts, random());
-      outcome = { status: delay === null ? "failed" : "pending", at, nextAttemptAt: new Date(at.getTime() + (delay ?? 0)), error };
-    }
-    try {
-      // Dropped: another worker took the delivery over, and its attempt is the one that counts.
-      if (!(await recordAdapterOutcome(ctx.db, claim, outcome))) {
-        log.warn(fields, "adapter_delivery_outcome_dropped");
-        continue;
-      }
-    } catch (err) {
-      log.error({ ...fields, err }, "adapter_delivery_record_failed");
-      continue;
-    }
-    if (outcome.status === "delivered") {
-      result.delivered++;
-      log.info(fields, "adapter_delivered");
-    } else if (outcome.status === "failed") {
-      result.failed++;
-      log.error({ ...fields, error: outcome.error }, "adapter_delivery_failed");
-    } else {
-      result.retried++;
-      log.warn({ ...fields, error: outcome.error, nextAttemptAt: outcome.nextAttemptAt.toISOString() }, "adapter_delivery_retry_scheduled");
-    }
+    const outcome = adapterOutcome(claim.attempts, error, now(), random);
+    if (!(await recordOutcome(ctx, claim, outcome, fields))) continue;
+    tally(result, outcome, fields);
   }
   return result;
 }

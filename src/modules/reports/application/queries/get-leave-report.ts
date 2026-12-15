@@ -52,6 +52,26 @@ function toReportRequests(rows: readonly RequestDayRow[]): ReportRequest[] {
   return [...byId.values()];
 }
 
+/** Days left per person: the sum over the types they track, as on Home. */
+function remainingByPerson(
+  balanceOf: NonNullable<Awaited<ReturnType<typeof loadBalances>>>,
+  people: readonly { id: string }[],
+  types: readonly { id: string; archived: boolean }[],
+  year: number,
+) {
+  return new Map(
+    people.map((p) => {
+      const tracked = types.flatMap((t) => {
+        const b = balanceOf(p.id, t.id, year);
+        // As on Home, a retired type counts only for someone who still has days of it.
+        if (t.archived && b.used + b.pending === 0) return [];
+        return b.tracked ? [b.remaining] : [];
+      });
+      return [p.id, tracked.length > 0 ? addDays(...tracked) : null] as const;
+    }),
+  );
+}
+
 /**
  * The leave report for admins (the whole company) and managers (their direct reports):
  * days taken and pending in a year, by month, leave type, department and person, the
@@ -96,19 +116,7 @@ export async function getLeaveReport(ctx: ServiceContext, actor: Actor, query: L
   ]);
   const requests = toReportRequests(rows);
 
-  const remaining = balanceOf
-    ? new Map(
-        people.map((p) => {
-          const tracked = types.flatMap((t) => {
-            const b = balanceOf(p.id, t.id, year);
-            // As on Home, a retired type counts only for someone who still has days of it.
-            if (t.archived && b.used + b.pending === 0) return [];
-            return b.tracked ? [b.remaining] : [];
-          });
-          return [p.id, tracked.length > 0 ? addDays(...tracked) : null] as const;
-        }),
-      )
-    : null;
+  const remaining = balanceOf ? remainingByPerson(balanceOf, people, types, year) : null;
 
   // Archived types only where someone still has leave of them in the trend's years.
   const used = new Set(requests.map((r) => r.leaveTypeId));

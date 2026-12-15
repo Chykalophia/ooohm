@@ -53,6 +53,7 @@ import {
   TIMEOFF_DAY_PART,
   TIMEOFF_STATUS,
   type TimeOffCompany,
+  type TimeOffDepartment,
   type TimeOffLeave,
   type TimeOffLeaveType,
   type TimeOffSnapshot,
@@ -329,6 +330,9 @@ export function timeOffTimeZone(company: Pick<TimeOffCompany, "timezone">): stri
   return company.timezone && isSupportedTimeZone(company.timezone) ? company.timezone : null;
 }
 
+type Warn = (issue: ImportIssue) => void;
+type KeptUser = { user: TimeOffUser; email: string };
+
 /**
  * Builds the import plan for one TimeOff company.
  *
@@ -339,10 +343,62 @@ export function timeOffTimeZone(company: Pick<TimeOffCompany, "timezone">): stri
 export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOptions): ImportPlan {
   const warnings: ImportIssue[] = [];
   const conflicts: ImportIssue[] = [];
-  const warn = (issue: ImportIssue) => warnings.push(issue);
+  const warn: Warn = (issue) => {
+    warnings.push(issue);
+  };
 
-  // Company
   const company = selectTimeOffCompany(snapshot, options.timeoffCompanyId);
+  const plannedCompany = planCompany(snapshot, company, warn);
+  const { workingDays } = plannedCompany;
+
+  const { users, leaveTypes, typeById, leaves, leaveCount } = companyRecords(snapshot, company);
+
+  const holidays = planHolidays(snapshot, company, options, workingDays, warn);
+  const departments = planDepartments(snapshot, company, warn);
+  const roster = planRoster(users, departments, leaveCount, options, warn, conflicts);
+  const types = planLeaveTypes(leaveTypes, departments.source, plannedCompany, options, warn);
+  const { calendarOf, ownSchedule } = planCalendars(snapshot, roster.kept, workingDays, holidays.dates, warn);
+
+  const { typeKeyOf, poolIds, poolSource, poolKey, poolDefault } = types;
+  const { keptIds, personOf, kept, people } = roster;
+  const companyWork = { workingDays: new Set(workingDays), holidays: holidays.dates };
+  const leave = planLeaves(leaves, { typeById, poolIds, poolSourceId: poolSource?.id, typeKeyOf, typeName: leaveTypeNameOf, keptIds, personOf, holidays, calendarOf, ownSchedule, companyWork, warn });
+  const departmentById = departments.byId;
+  const money = planAllowances({ snapshot, options, kept, people, poolKey, poolDefault, departmentById, calendarOf, poolLeavesOf: leave.poolLeavesOf, warn });
+
+  return {
+    company: plannedCompany,
+    departments: departments.planned,
+    people: roster.people,
+    leaveTypes: types.plannedTypes,
+    poolTypeKey: types.poolKey,
+    holidays: holidays.planned,
+    allowances: money.allowances,
+    requests: leave.requests,
+    expected: money.expected,
+    leaveCostDifferences: leave.differences,
+    warnings,
+    conflicts,
+    skipped: { users: roster.skippedUsers, leaves: leave.skippedLeaves },
+  };
+}
+
+/** The company's own users, leave types and leave, with each user's leave count. */
+function companyRecords(snapshot: TimeOffSnapshot, company: TimeOffCompany) {
+  const users = snapshot.users.filter((u) => u.companyId === company.id);
+  const userIds = new Set(users.map((u) => u.id));
+  const leaveTypes = snapshot.leaveTypes
+    .filter((t) => t.companyId === company.id)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+  const typeById = new Map(leaveTypes.map((t) => [t.id, t]));
+  const leaves = snapshot.leaves.filter((l) => userIds.has(l.userId));
+  const leaveCount = new Map<number, number>();
+  for (const l of leaves) leaveCount.set(l.userId, (leaveCount.get(l.userId) ?? 0) + 1);
+  return { users, leaveTypes, typeById, leaves, leaveCount };
+}
+
+/** The company's name, time zone, working days and carryover, with a warning for what OOOhm cannot carry. */
+function planCompany(snapshot: TimeOffSnapshot, company: TimeOffCompany, warn: Warn): PlannedCompany {
   const companySchedule = snapshot.schedules.find((s) => s.userId === null && s.companyId === company.id);
   let workingDays = companySchedule ? scheduleWorkingDays(companySchedule) : [...TIMEOFF_DEFAULT_WORKING_DAYS];
   if (workingDays.length === 0) {
@@ -360,7 +416,7 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
     });
   }
   const carryOver = Math.max(0, company.carryOver);
-  const plannedCompany: PlannedCompany = {
+  return {
     timeoffId: company.id,
     name: company.name,
     timezone,
@@ -368,49 +424,67 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
     carryoverEnabled: carryOver > 0,
     carryoverMaxDays: carryOver > UNLIMITED_CARRY_OVER ? null : carryOver > 0 ? carryOver : null,
   };
+}
 
-  const users = snapshot.users.filter((u) => u.companyId === company.id);
-  const userIds = new Set(users.map((u) => u.id));
-  const leaveTypes = snapshot.leaveTypes
-    .filter((t) => t.companyId === company.id)
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-  const typeById = new Map(leaveTypes.map((t) => [t.id, t]));
-  const leaves = snapshot.leaves.filter((l) => userIds.has(l.userId));
-  const leaveCount = new Map<number, number>();
-  for (const l of leaves) leaveCount.set(l.userId, (leaveCount.get(l.userId) ?? 0) + 1);
+/** The company's holidays: TimeOff's, and the calendar OOOhm will have once the import is done. */
+interface PlannedHolidays {
+  planned: PlannedHoliday[];
+  /** TimeOff's own bank holiday dates. */
+  dates: Set<CalendarDate>;
+  /** OOOhm's side: the company calendar as it will be after the import. */
+  ooohm: Set<CalendarDate>;
+  /** Holidays only OOOhm has. */
+  extra: CalendarDate[];
+  /** The calendar leave is counted against in OOOhm. */
+  calendar: { workingDays: number[]; holidays: Set<CalendarDate> };
+}
 
-  // Holidays
-  const holidays: PlannedHoliday[] = [];
-  const holidayDates = new Set<CalendarDate>();
+function planHolidays(
+  snapshot: TimeOffSnapshot,
+  company: TimeOffCompany,
+  options: ImportPlanOptions,
+  workingDays: number[],
+  warn: Warn,
+): PlannedHolidays {
+  const planned: PlannedHoliday[] = [];
+  const dates = new Set<CalendarDate>();
   for (const h of snapshot.bankHolidays.filter((b) => b.companyId === company.id).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)) {
     if (!isCalendarDate(h.date)) {
       warn({ code: "holiday_invalid", message: `Bank holiday ${h.id} has no valid date; skipped.`, timeoffId: h.id });
       continue;
     }
-    if (holidayDates.has(h.date)) {
+    if (dates.has(h.date)) {
       warn({ code: "holiday_duplicate", message: `Two bank holidays on ${h.date}; kept the first.`, timeoffId: h.id });
       continue;
     }
-    holidayDates.add(h.date);
+    dates.add(h.date);
     let name: string;
     try {
       name = normalizeHolidayName(h.name);
     } catch {
       name = h.name.trim() ? h.name.trim().slice(0, 100) : "Holiday";
     }
-    holidays.push({ date: h.date, name, timeoffId: h.id });
+    planned.push({ date: h.date, name, timeoffId: h.id });
   }
-  // OOOhm's side: the company calendar as it will be after the import.
-  const ooohmHolidays = new Set<CalendarDate>([...holidayDates, ...(options.existingHolidays ?? [])]);
-  const extraHolidays = [...ooohmHolidays].filter((d) => !holidayDates.has(d));
-  const companyCalendar = { workingDays, holidays: ooohmHolidays };
+  const ooohm = new Set<CalendarDate>([...dates, ...(options.existingHolidays ?? [])]);
+  const extra = [...ooohm].filter((d) => !dates.has(d));
+  return { planned, dates, ooohm, extra, calendar: { workingDays, holidays: ooohm } };
+}
 
-  // Departments
-  const departments: PlannedDepartment[] = [];
-  const departmentKey = new Map<number, number>();
+interface PlannedDepartments {
+  planned: PlannedDepartment[];
+  /** TimeOff department id to the key of the department it became (duplicates share one). */
+  keyOf: Map<number, number>;
+  byId: Map<number, TimeOffDepartment>;
+  source: TimeOffDepartment[];
+}
+
+function planDepartments(snapshot: TimeOffSnapshot, company: TimeOffCompany, warn: Warn): PlannedDepartments {
+  const planned: PlannedDepartment[] = [];
+  const keyOf = new Map<number, number>();
   const byName = new Map<string, number>();
-  const sourceDepartments = snapshot.departments.filter((d) => d.companyId === company.id).sort((a, b) => a.id - b.id);
-  for (const d of sourceDepartments) {
+  const source = snapshot.departments.filter((d) => d.companyId === company.id).sort((a, b) => a.id - b.id);
+  for (const d of source) {
     let name: string;
     try {
       name = normalizeDepartmentName(d.name);
@@ -419,12 +493,12 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
     }
     const existing = byName.get(name.toLowerCase());
     if (existing !== undefined) {
-      departmentKey.set(d.id, existing);
+      keyOf.set(d.id, existing);
       warn({ code: "department_duplicate", message: `Departments ${existing} and ${d.id} are both named "${name}"; they become one.`, timeoffId: d.id });
     } else {
       byName.set(name.toLowerCase(), d.id);
-      departmentKey.set(d.id, d.id);
-      departments.push({ key: d.id, name });
+      keyOf.set(d.id, d.id);
+      planned.push({ key: d.id, name });
     }
     if (!d.includePublicHolidays) {
       warn({ code: "department_hides_holidays", message: `"${name}" hides bank holidays on TimeOff's calendar; OOOhm shows company holidays to everyone.`, timeoffId: d.id });
@@ -437,15 +511,33 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
       });
     }
   }
-  const departmentById = new Map(sourceDepartments.map((d) => [d.id, d]));
   if (snapshot.departmentSupervisorLinks > 0) {
     warn({
       code: "department_supervisors",
       message: `${snapshot.departmentSupervisorLinks} extra department supervisor link(s) were not imported: OOOhm has one approver per person (their manager, else an admin).`,
     });
   }
+  return { planned, keyOf, byId: new Map(source.map((d) => [d.id, d])), source };
+}
 
-  // People
+interface Roster {
+  kept: KeptUser[];
+  keptIds: Set<number>;
+  /** Every TimeOff user id to the id of the user kept for their email. */
+  personOf: Map<number, number>;
+  skippedUsers: number;
+  people: PlannedPerson[];
+}
+
+/** Who is imported: one user per email, with their department, manager and role. */
+function planRoster(
+  users: readonly TimeOffUser[],
+  departments: PlannedDepartments,
+  leaveCount: ReadonlyMap<number, number>,
+  options: ImportPlanOptions,
+  warn: Warn,
+  conflicts: ImportIssue[],
+): Roster {
   // TimeOff decides employment from `end_date` alone (still employed while it is in the
   // future). Its `activated` flag only records that the account has signed in once.
   const timeoffActive = (u: TimeOffUser) => u.endDate === null || u.endDate > options.today;
@@ -463,7 +555,7 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
     groups.set(email, [...(groups.get(email) ?? []), u]);
   }
   const personOf = new Map<number, number>();
-  const kept: { user: TimeOffUser; email: string }[] = [];
+  const kept: KeptUser[] = [];
   for (const [email, group] of groups) {
     const keep = keepOne(group, timeoffActive, (id) => leaveCount.get(id) ?? 0);
     for (const u of group) personOf.set(u.id, keep.id);
@@ -480,7 +572,18 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
   }
   kept.sort((a, b) => a.user.id - b.user.id);
   const keptIds = new Set(kept.map((k) => k.user.id));
+  const managerOf = planManagers(kept, personOf, departments.byId, warn);
+  const people = kept.map((k) => plannedPerson(k, managerOf, departments.keyOf, options, timeoffActive, warn));
+  return { kept, keptIds, personOf, skippedUsers, people };
+}
 
+/** Each kept user's manager: their department's boss, unless that boss was not imported or the chain loops. */
+function planManagers(
+  kept: readonly KeptUser[],
+  personOf: ReadonlyMap<number, number>,
+  departmentById: ReadonlyMap<number, TimeOffDepartment>,
+  warn: Warn,
+): Map<number, number | null> {
   const managerOf = new Map<number, number | null>();
   for (const { user: u, email } of kept) {
     const dept = u.departmentId !== null ? departmentById.get(u.departmentId) : undefined;
@@ -504,39 +607,60 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
       seen.add(m);
     }
   }
-  const managers = new Set([...managerOf.values()].filter((m): m is number => m !== null));
+  return managerOf;
+}
 
-  const people: PlannedPerson[] = kept.map(({ user: u, email }) => {
-    let name: string;
-    try {
-      name = normalizePersonName(`${u.name} ${u.lastname}`);
-    } catch {
-      name = email.split("@")[0]!.slice(0, PERSON_NAME_MAX_LENGTH);
-    }
-    const isActive = timeoffActive(u);
-    if (!u.activated && isActive) {
-      warn({ code: "never_signed_in", email, message: `${email} never signed in to TimeOff; imported as active, like any current employee.` });
-    }
-    const departmentId = u.departmentId !== null ? (departmentKey.get(u.departmentId) ?? null) : null;
-    // Midday UTC, so the date is the same in every company time zone the rollover reads it in.
-    const startedBy = u.startDate !== null && u.startDate <= options.today ? `${u.startDate}T12:00:00.000Z` : null;
-    // Someone not started yet joined (for the rollover) no earlier than this year: they carry nothing into it.
-    const notStartedYet = u.startDate !== null && u.startDate > options.today;
-    return {
-      key: u.id,
-      email,
-      name,
-      role: u.admin ? "admin" : managers.has(u.id) ? "manager" : "employee",
-      departmentKey: departmentId,
-      managerKey: managerOf.get(u.id) ?? null,
-      canSelfApprove: u.autoApprove,
-      isActive,
-      createdAt: startedBy ?? (notStartedYet || !u.createdAt ? `${options.today}T12:00:00.000Z` : u.createdAt),
-    };
-  });
+/** One kept user as an OOOhm person. A manager is anyone another kept user reports to. */
+function plannedPerson(
+  { user: u, email }: KeptUser,
+  managerOf: ReadonlyMap<number, number | null>,
+  departmentKey: ReadonlyMap<number, number>,
+  options: ImportPlanOptions,
+  timeoffActive: (u: TimeOffUser) => boolean,
+  warn: Warn,
+): PlannedPerson {
+  let name: string;
+  try {
+    name = normalizePersonName(`${u.name} ${u.lastname}`);
+  } catch {
+    name = email.split("@")[0]!.slice(0, PERSON_NAME_MAX_LENGTH);
+  }
+  const isActive = timeoffActive(u);
+  if (!u.activated && isActive) {
+    warn({ code: "never_signed_in", email, message: `${email} never signed in to TimeOff; imported as active, like any current employee.` });
+  }
+  const departmentId = u.departmentId !== null ? (departmentKey.get(u.departmentId) ?? null) : null;
+  // Midday UTC, so the date is the same in every company time zone the rollover reads it in.
+  const startedBy = u.startDate !== null && u.startDate <= options.today ? `${u.startDate}T12:00:00.000Z` : null;
+  // Someone not started yet joined (for the rollover) no earlier than this year: they carry nothing into it.
+  const notStartedYet = u.startDate !== null && u.startDate > options.today;
+  const isManager = [...managerOf.values()].includes(u.id);
+  return {
+    key: u.id,
+    email,
+    name,
+    role: u.admin ? "admin" : isManager ? "manager" : "employee",
+    departmentKey: departmentId,
+    managerKey: managerOf.get(u.id) ?? null,
+    canSelfApprove: u.autoApprove,
+    isActive,
+    createdAt: startedBy ?? (notStartedYet || !u.createdAt ? `${options.today}T12:00:00.000Z` : u.createdAt),
+  };
+}
 
-  // Leave types
-  const typeName = (t: TimeOffLeaveType) => oneLine(t.name).slice(0, LEAVE_TYPE_NAME_MAX_LENGTH) || `Type ${t.id}`;
+const leaveTypeNameOf = (t: TimeOffLeaveType) => oneLine(t.name).slice(0, LEAVE_TYPE_NAME_MAX_LENGTH) || `Type ${t.id}`;
+
+interface PlannedTypes {
+  plannedTypes: PlannedLeaveType[];
+  typeKeyOf: Map<number, string>;
+  poolSource: TimeOffLeaveType | undefined;
+  poolIds: Set<number>;
+  poolDefault: number | null;
+  poolKey: string | null;
+}
+
+/** Which TimeOff type becomes the pool type, and the candidates that share the pool. */
+function choosePoolType(leaveTypes: readonly TimeOffLeaveType[], options: ImportPlanOptions) {
   const poolCandidates = leaveTypes.filter((t) => t.useAllowance);
   let poolSource: TimeOffLeaveType | undefined;
   if (options.poolTypeName !== undefined) {
@@ -560,10 +684,11 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
         `Or, in TimeOff, turn "use allowance" off for the types that should not count, then export again.`,
     );
   }
-  if (!poolSource) {
-    warn({ code: "no_pool", message: "No TimeOff leave type uses the allowance: every type imports untracked and no allowance is imported." });
-  }
-  const poolIds = new Set(poolCandidates.map((t) => t.id));
+  return { poolCandidates, poolSource };
+}
+
+/** The pool type's default allowance: the departments' one allowance, when they all share it. */
+function poolDefaultAllowance(sourceDepartments: readonly TimeOffDepartment[], poolSource: TimeOffLeaveType | undefined, warn: Warn): number | null {
   // People invited after the import get the pool type's default allowance. TimeOff's
   // allowance is per department, so there is one figure to default to only when every
   // department has the same; imported people always get explicit rows either way.
@@ -574,17 +699,17 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
     warn({
       code: "pool_type_no_default",
       message:
-        `"${typeName(poolSource)}" gets no default allowance, because TimeOff's departments have different allowances ` +
+        `"${leaveTypeNameOf(poolSource)}" gets no default allowance, because TimeOff's departments have different allowances ` +
         `(${departmentAllowances.join(", ") || "none"} days). Everyone imported has their own allowance, but anyone invited later ` +
-        `would have unlimited, untracked "${typeName(poolSource)}" until an admin sets a default under Leave types or gives them an allowance.`,
+        `would have unlimited, untracked "${leaveTypeNameOf(poolSource)}" until an admin sets a default under Leave types or gives them an allowance.`,
     });
   }
+  return poolDefault;
+}
 
-  const codes = new Set<string>();
-  const plannedTypes: PlannedLeaveType[] = [];
-  const typeKeyOf = new Map<number, string>();
-  const badColors: string[] = [];
-  const colorFor = (t: TimeOffLeaveType, index: number) => {
+/** Picks a leave type's colour, falling back to a default (and noting the type) when TimeOff's is not a hex value. */
+function colorPicker(badColors: string[]): (t: TimeOffLeaveType, index: number) => string {
+  return (t, index) => {
     try {
       return normalizeLeaveTypeColor(t.color);
     } catch {
@@ -592,22 +717,36 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
       return FALLBACK_COLORS[index % FALLBACK_COLORS.length]!;
     }
   };
+}
+
+/** The OOOhm leave types: the pool type first, then the rest in TimeOff's order. */
+function layoutTypes(
+  leaveTypes: readonly TimeOffLeaveType[],
+  poolCandidates: readonly TimeOffLeaveType[],
+  poolSource: TimeOffLeaveType | undefined,
+  poolDefault: number | null,
+  plannedCompany: PlannedCompany,
+) {
+  const poolIds = new Set(poolCandidates.map((t) => t.id));
+  const plannedTypes: PlannedLeaveType[] = [];
+  const typeKeyOf = new Map<number, string>();
+  const codes = new Set<string>();
+  const badColors: string[] = [];
+  const colorFor = colorPicker(badColors);
   // The pool type leads (the request form preselects the first type); the rest keep TimeOff's order.
   const ordered = [...leaveTypes.entries()].sort(([, a], [, b]) => Number(b.id === poolSource?.id) - Number(a.id === poolSource?.id));
   for (const [index, t] of ordered) {
     if (poolIds.has(t.id) && t.id !== poolSource!.id) continue;
     const key = leaveTypeCodeFor(t.name, codes);
     codes.add(key);
+    const base = { key, name: leaveTypeNameOf(t), color: colorFor(t, index), sortOrder: plannedTypes.length };
     if (t.id === poolSource?.id) {
       plannedTypes.push({
-        key,
-        name: typeName(t),
-        color: colorFor(t, index),
+        ...base,
         countsAgainstAllowance: true,
         defaultAllowanceDays: poolDefault,
         carryoverEnabled: plannedCompany.carryoverEnabled,
         carryoverMaxDays: plannedCompany.carryoverMaxDays,
-        sortOrder: plannedTypes.length,
         pool: true,
         timeoffTypeIds: poolCandidates.map((p) => p.id),
       });
@@ -615,20 +754,42 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
     } else {
       const limit = t.limit > 0 ? Math.min(t.limit, MAX_ALLOWANCE_DAYS) : null;
       plannedTypes.push({
-        key,
-        name: typeName(t),
-        color: colorFor(t, index),
+        ...base,
         countsAgainstAllowance: limit !== null,
         defaultAllowanceDays: limit,
         carryoverEnabled: false,
         carryoverMaxDays: null,
-        sortOrder: plannedTypes.length,
         pool: false,
         timeoffTypeIds: [t.id],
       });
       typeKeyOf.set(t.id, key);
     }
   }
+  return { plannedTypes, typeKeyOf, badColors };
+}
+
+function planLeaveTypes(
+  leaveTypes: readonly TimeOffLeaveType[],
+  sourceDepartments: readonly TimeOffDepartment[],
+  plannedCompany: PlannedCompany,
+  options: ImportPlanOptions,
+  warn: Warn,
+): PlannedTypes {
+  const { poolCandidates, poolSource } = choosePoolType(leaveTypes, options);
+  if (!poolSource) {
+    warn({ code: "no_pool", message: "No TimeOff leave type uses the allowance: every type imports untracked and no allowance is imported." });
+  }
+  const poolIds = new Set(poolCandidates.map((t) => t.id));
+  const poolDefault = poolDefaultAllowance(sourceDepartments, poolSource, warn);
+
+  const { plannedTypes, typeKeyOf, badColors } = layoutTypes(leaveTypes, poolCandidates, poolSource, poolDefault, plannedCompany);
+  warnLeaveTypeQuirks(leaveTypes, poolCandidates, badColors, warn);
+  const poolKey = poolSource ? typeKeyOf.get(poolSource.id)! : null;
+  return { plannedTypes, typeKeyOf, poolSource, poolIds, poolDefault, poolKey };
+}
+
+/** Warnings for TimeOff type settings OOOhm does not carry over. */
+function warnLeaveTypeQuirks(leaveTypes: readonly TimeOffLeaveType[], poolCandidates: readonly TimeOffLeaveType[], badColors: readonly string[], warn: Warn): void {
   for (const t of poolCandidates.filter((p) => p.limit > 0)) {
     warn({ code: "pool_type_limit", message: `"${t.name}" has a yearly limit of ${t.limit} in TimeOff on top of the shared allowance; OOOhm keeps only the allowance for it.`, timeoffId: t.id });
   }
@@ -638,9 +799,16 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
   if (badColors.length > 0) {
     warn({ code: "type_color", message: `Leave type colours that are not hex values got a default colour: ${badColors.map((n) => `"${n}"`).join(", ")}.` });
   }
-  const poolKey = poolSource ? typeKeyOf.get(poolSource.id)! : null;
+}
 
-  // Working calendars per person
+/** Each kept person's working calendar, and who has a schedule of their own. */
+function planCalendars(
+  snapshot: TimeOffSnapshot,
+  kept: readonly KeptUser[],
+  workingDays: readonly number[],
+  holidayDates: ReadonlySet<CalendarDate>,
+  warn: Warn,
+): { calendarOf: Map<number, TimeOffWorkCalendar>; ownSchedule: Set<number> } {
   const calendarOf = new Map<number, TimeOffWorkCalendar>();
   const ownSchedule = new Set<number>();
   for (const { user: u, email } of kept) {
@@ -656,190 +824,252 @@ export function buildImportPlan(snapshot: TimeOffSnapshot, options: ImportPlanOp
     }
     calendarOf.set(u.id, { workingDays: new Set(days), holidays: holidayDates });
   }
-  const companyWork: TimeOffWorkCalendar = { workingDays: new Set(workingDays), holidays: holidayDates };
+  return { calendarOf, ownSchedule };
+}
 
-  // Leave
-  const requests: PlannedRequest[] = [];
-  const differences: LeaveCostDifference[] = [];
-  let skippedLeaves = 0;
-  const pended: number[] = [];
-  const poolLeavesOf = new Map<number, TimeOffLeave[]>();
-  for (const leave of [...leaves].sort((a, b) => a.dateStart.localeCompare(b.dateStart) || a.id - b.id)) {
-    if (!keptIds.has(leave.userId)) {
-      skippedLeaves++;
-      continue;
-    }
-    const type = typeById.get(leave.leaveTypeId);
-    const status = STATUS_MAP[leave.status];
-    if (!type || !status || !isCalendarDate(leave.dateStart) || !isCalendarDate(leave.dateEnd) || leave.dateEnd < leave.dateStart) {
-      skippedLeaves++;
-      warn({
-        code: "leave_invalid",
-        timeoffId: leave.id,
-        message: `Leave ${leave.id} has ${!type ? "an unknown leave type" : !status ? `an unknown status (${leave.status})` : "invalid dates"}; skipped.`,
-      });
-      continue;
-    }
-    const pooled = poolIds.has(type.id);
-    if (pooled) poolLeavesOf.set(leave.userId, [...(poolLeavesOf.get(leave.userId) ?? []), leave]);
-    if (leave.status === TIMEOFF_STATUS.pendedRevoke) pended.push(leave.id);
+/** What leave planning reads. */
+interface LeaveCtx {
+  typeById: ReadonlyMap<number, TimeOffLeaveType>;
+  poolIds: ReadonlySet<number>;
+  poolSourceId: number | undefined;
+  typeKeyOf: ReadonlyMap<number, string>;
+  typeName: (t: TimeOffLeaveType) => string;
+  keptIds: ReadonlySet<number>;
+  personOf: ReadonlyMap<number, number>;
+  holidays: PlannedHolidays;
+  calendarOf: ReadonlyMap<number, TimeOffWorkCalendar>;
+  ownSchedule: ReadonlySet<number>;
+  companyWork: TimeOffWorkCalendar;
+  warn: Warn;
+}
 
-    const parts = leaveSegments(leave).flatMap((range) => {
-      const split = splitLeaveDaysByYear(range, companyCalendar);
-      return split.length === 0 ? [] : [{ range, split, days: split.reduce((sum, s) => addDays(sum, s.days), 0) }];
-    });
+/** What leave planning produces. */
+interface LeaveOut {
+  requests: PlannedRequest[];
+  differences: LeaveCostDifference[];
+  skippedLeaves: number;
+  /** TimeOff leave ids waiting for a revoke decision. */
+  pended: number[];
+  poolLeavesOf: Map<number, TimeOffLeave[]>;
+}
 
-    if (pooled && isTimeOffApproved(leave.status)) {
-      const years = new Set([yearOf(leave.dateStart), yearOf(leave.dateEnd)]);
-      for (let y = yearOf(leave.dateStart); y <= yearOf(leave.dateEnd); y++) years.add(y);
-      for (const year of years) {
-        const timeoff = timeOffDeductedDays(leave, calendarOf.get(leave.userId)!, year);
-        const ooohm = parts.reduce((sum, p) => addDays(sum, p.split.find((s) => s.year === year)?.days ?? 0), 0);
-        if (timeoff === ooohm) continue;
-        const reason =
-          ownSchedule.has(leave.userId) && timeOffDeductedDays(leave, companyWork, year) === ooohm
-            ? "personal_schedule"
-            : extraHolidays.length > 0 && timeOffDeductedDays(leave, calendarOf.get(leave.userId)!, year) !== timeOffDeductedDays(leave, { ...calendarOf.get(leave.userId)!, holidays: ooohmHolidays }, year)
-              ? "company_holiday"
-              : "half_day_rule";
-        differences.push({ personKey: leave.userId, timeoffLeaveId: leave.id, year, timeoff, ooohm, reason });
-      }
-    }
+type LeavePart = { range: LeaveRange; split: YearDays[]; days: number };
 
-    if (parts.length === 0) {
-      skippedLeaves++;
-      if (status === "approved" || status === "pending") {
-        warn({ code: "leave_zero_days", timeoffId: leave.id, message: `Leave ${leave.id} (${leave.dateStart} to ${leave.dateEnd}) falls only on weekends or holidays; nothing to import.` });
-      }
-      continue;
-    }
-    const prefix = pooled && type.id !== poolSource!.id ? `[TimeOff: ${typeName(type)}] ` : "";
-    const comment = truncate(leave.employeeComment, NOTE_MAX_LENGTH - prefix.length);
-    const note = prefix || comment ? `${prefix}${comment ?? ""}`.trim() : null;
-    const approver = leave.approverId !== null ? (personOf.get(leave.approverId) ?? null) : null;
-    for (const [i, p] of parts.entries()) {
-      requests.push({
-        personKey: leave.userId,
-        leaveTypeKey: typeKeyOf.get(type.id)!,
-        timeoffLeaveId: leave.id,
-        part: i + 1,
-        parts: parts.length,
-        startDate: p.range.startDate,
-        endDate: p.range.endDate,
-        dayPortion: p.range.dayPortion,
-        days: p.days,
-        split: p.split,
-        status,
-        approverKey: approver !== null && keptIds.has(approver) ? approver : null,
-        note,
-        decisionNote: truncate(leave.approverComment, NOTE_MAX_LENGTH),
-        createdAt: leave.createdAt,
-        decidedAt: status === "pending" ? null : leave.decidedAt,
-      });
-    }
-  }
-  if (pended.length > 0) {
-    warn({
+function planLeaves(leaves: readonly TimeOffLeave[], ctx: LeaveCtx): LeaveOut {
+  const out: LeaveOut = { requests: [], differences: [], skippedLeaves: 0, pended: [], poolLeavesOf: new Map() };
+  for (const leave of [...leaves].sort((a, b) => a.dateStart.localeCompare(b.dateStart) || a.id - b.id)) planLeave(leave, ctx, out);
+  if (out.pended.length > 0) {
+    ctx.warn({
       code: "pended_revoke",
-      message: `${pended.length} leave(s) were waiting for a revoke decision in TimeOff (ids ${pended.join(", ")}). TimeOff still counts them as taken, so they import as approved; cancel them in OOOhm if the revoke should go ahead.`,
+      message: `${out.pended.length} leave(s) were waiting for a revoke decision in TimeOff (ids ${out.pended.join(", ")}). TimeOff still counts them as taken, so they import as approved; cancel them in OOOhm if the revoke should go ahead.`,
     });
   }
+  return out;
+}
 
-  // Allowances and TimeOff's balances
+function planLeave(leave: TimeOffLeave, ctx: LeaveCtx, out: LeaveOut): void {
+  if (!ctx.keptIds.has(leave.userId)) {
+    out.skippedLeaves++;
+    return;
+  }
+  const type = ctx.typeById.get(leave.leaveTypeId);
+  const status = STATUS_MAP[leave.status];
+  if (!type || !status || !isCalendarDate(leave.dateStart) || !isCalendarDate(leave.dateEnd) || leave.dateEnd < leave.dateStart) {
+    out.skippedLeaves++;
+    ctx.warn({
+      code: "leave_invalid",
+      timeoffId: leave.id,
+      message: `Leave ${leave.id} has ${!type ? "an unknown leave type" : !status ? `an unknown status (${leave.status})` : "invalid dates"}; skipped.`,
+    });
+    return;
+  }
+  const pooled = ctx.poolIds.has(type.id);
+  if (pooled) out.poolLeavesOf.set(leave.userId, [...(out.poolLeavesOf.get(leave.userId) ?? []), leave]);
+  if (leave.status === TIMEOFF_STATUS.pendedRevoke) out.pended.push(leave.id);
+
+  const parts: LeavePart[] = leaveSegments(leave).flatMap((range) => {
+    const split = splitLeaveDaysByYear(range, ctx.holidays.calendar);
+    return split.length === 0 ? [] : [{ range, split, days: split.reduce((sum, s) => addDays(sum, s.days), 0) }];
+  });
+  if (pooled && isTimeOffApproved(leave.status)) out.differences.push(...costDifferences(leave, parts, ctx));
+
+  if (parts.length === 0) {
+    out.skippedLeaves++;
+    if (status === "approved" || status === "pending") {
+      ctx.warn({ code: "leave_zero_days", timeoffId: leave.id, message: `Leave ${leave.id} (${leave.dateStart} to ${leave.dateEnd}) falls only on weekends or holidays; nothing to import.` });
+    }
+    return;
+  }
+  out.requests.push(...leaveRequests(leave, type, status, parts, pooled, ctx));
+}
+
+/** Where TimeOff's and OOOhm's day counts of an approved pool leave differ, per year, and why. */
+function costDifferences(leave: TimeOffLeave, parts: readonly LeavePart[], ctx: LeaveCtx): LeaveCostDifference[] {
+  const out: LeaveCostDifference[] = [];
+  const years = new Set([yearOf(leave.dateStart), yearOf(leave.dateEnd)]);
+  for (let y = yearOf(leave.dateStart); y <= yearOf(leave.dateEnd); y++) years.add(y);
+  for (const year of years) {
+    const timeoff = timeOffDeductedDays(leave, ctx.calendarOf.get(leave.userId)!, year);
+    const ooohm = parts.reduce((sum, p) => addDays(sum, p.split.find((s) => s.year === year)?.days ?? 0), 0);
+    if (timeoff === ooohm) continue;
+    const reason =
+      ctx.ownSchedule.has(leave.userId) && timeOffDeductedDays(leave, ctx.companyWork, year) === ooohm
+        ? "personal_schedule"
+        : ctx.holidays.extra.length > 0 &&
+            timeOffDeductedDays(leave, ctx.calendarOf.get(leave.userId)!, year) !==
+              timeOffDeductedDays(leave, { ...ctx.calendarOf.get(leave.userId)!, holidays: ctx.holidays.ooohm }, year)
+          ? "company_holiday"
+          : "half_day_rule";
+    out.push({ personKey: leave.userId, timeoffLeaveId: leave.id, year, timeoff, ooohm, reason });
+  }
+  return out;
+}
+
+/** The OOOhm requests one TimeOff leave becomes, one per part. */
+function leaveRequests(
+  leave: TimeOffLeave,
+  type: TimeOffLeaveType,
+  status: LeaveStatus,
+  parts: readonly LeavePart[],
+  pooled: boolean,
+  ctx: LeaveCtx,
+): PlannedRequest[] {
+  const prefix = pooled && type.id !== ctx.poolSourceId ? `[TimeOff: ${ctx.typeName(type)}] ` : "";
+  const comment = truncate(leave.employeeComment, NOTE_MAX_LENGTH - prefix.length);
+  const note = prefix || comment ? `${prefix}${comment ?? ""}`.trim() : null;
+  const approver = leave.approverId !== null ? (ctx.personOf.get(leave.approverId) ?? null) : null;
+  return parts.map((p, i) => ({
+    personKey: leave.userId,
+    leaveTypeKey: ctx.typeKeyOf.get(type.id)!,
+    timeoffLeaveId: leave.id,
+    part: i + 1,
+    parts: parts.length,
+    startDate: p.range.startDate,
+    endDate: p.range.endDate,
+    dayPortion: p.range.dayPortion,
+    days: p.days,
+    split: p.split,
+    status,
+    approverKey: approver !== null && ctx.keptIds.has(approver) ? approver : null,
+    note,
+    decisionNote: truncate(leave.approverComment, NOTE_MAX_LENGTH),
+    createdAt: leave.createdAt,
+    decidedAt: status === "pending" ? null : leave.decidedAt,
+  }));
+}
+
+/** What allowance planning reads. */
+interface AllowanceCtx {
+  snapshot: TimeOffSnapshot;
+  options: ImportPlanOptions;
+  kept: readonly KeptUser[];
+  people: readonly PlannedPerson[];
+  poolKey: string | null;
+  poolDefault: number | null;
+  departmentById: ReadonlyMap<number, TimeOffDepartment>;
+  calendarOf: ReadonlyMap<number, TimeOffWorkCalendar>;
+  poolLeavesOf: ReadonlyMap<number, TimeOffLeave[]>;
+  warn: Warn;
+}
+
+/** The allowance rows to write and TimeOff's balances they must reproduce. */
+function planAllowances(ctx: AllowanceCtx): { allowances: PlannedAllowance[]; expected: ExpectedBalance[] } {
   const allowances: PlannedAllowance[] = [];
   const expected: ExpectedBalance[] = [];
-  const adjustmentOf = new Map(snapshot.adjustments.map((a) => [`${a.userId}|${a.year}`, a]));
-  if (poolKey !== null) {
-    for (const { user: u, email } of kept) {
-      const person = people.find((p) => p.key === u.id)!;
-      const poolLeaves = poolLeavesOf.get(u.id) ?? [];
-      const years = new Set<number>();
-      for (const l of poolLeaves) for (let y = yearOf(l.dateStart); y <= yearOf(l.dateEnd); y++) years.add(y);
-      for (const a of snapshot.adjustments) if (a.userId === u.id) years.add(a.year);
-      const startYear = u.startDate !== null ? yearOf(u.startDate) : null;
-      if (person.isActive) {
-        years.add(options.currentYear);
-        // A future hire needs a row up to their start year, or the pool type would be untracked for them.
-        if (startYear !== null && startYear > options.currentYear) years.add(startYear);
-        // With a default, the rollover reads a missing closing year as the default, which is
-        // not TimeOff's figure in a start year: give that year a row of its own.
-        if (poolDefault !== null && (startYear === null || startYear < options.currentYear)) years.add(options.currentYear - 1);
-      }
-      if (years.size === 0) continue;
-
-      const dept = u.departmentId !== null ? departmentById.get(u.departmentId) : undefined;
-      if (!dept) warn({ code: "no_department", email, message: `${email} has no department in TimeOff, so no allowance (0 days).` });
-      const nominal = dept?.allowance ?? 0;
-      if (nominal < 0 || nominal > MAX_ALLOWANCE_DAYS) refuse(`Department "${dept?.name}" has an allowance of ${nominal} days; OOOhm allows 0 to ${MAX_ALLOWANCE_DAYS}.`);
-      let lo = Math.min(...years);
-      let hi = Math.max(...years);
-      // Years before the start get no row, except from the current year on for a future
-      // hire: those get a zero row (TimeOff shows 0 before someone starts).
-      if (startYear !== null) lo = Math.max(lo, Math.min(startYear, options.currentYear));
-      if (u.endDate !== null) hi = Math.min(hi, yearOf(u.endDate));
-      const allowanceYears = new Set<number>();
-      for (let year = lo; year <= hi; year++) allowanceYears.add(year);
-
-      for (const year of [...new Set([...allowanceYears, ...years])].sort((a, b) => a - b)) {
-        const adj = adjustmentOf.get(`${u.id}|${year}`);
-        const used = poolLeaves
-          .filter((l) => isTimeOffApproved(l.status))
-          .reduce((sum, l) => addDays(sum, timeOffDeductedDays(l, calendarOf.get(u.id)!, year)), 0);
-        const timeoff = timeOffYearBalance({
-          year,
-          nominal,
-          startDate: u.startDate,
-          endDate: u.endDate,
-          adjustment: adj?.adjustment ?? 0,
-          carriedOver: adj?.carriedOverAllowance ?? 0,
-          used,
-        });
-        expected.push({ personKey: u.id, year, timeoff });
-        if (!allowanceYears.has(year)) continue;
-        if (timeoff.beforeStart) {
-          allowances.push({
-            personKey: u.id,
-            leaveTypeKey: poolKey,
-            year,
-            days: nominal,
-            adjustmentDays: -nominal || 0,
-            carriedOverDays: 0,
-            timeoffAdjustment: 0,
-            employmentAdjustment: -nominal || 0,
-          });
-          continue;
-        }
-        const adjustmentDays = addDays(timeoff.adjustment, timeoff.employmentAdjustment);
-        for (const [what, value] of [["adjustment", adjustmentDays], ["carried-over allowance", timeoff.carriedOver]] as const) {
-          if (Math.abs(value) > MAX_ALLOWANCE_DAYS) refuse(`${email}'s ${what} for ${year} is ${value} days; OOOhm allows at most ${MAX_ALLOWANCE_DAYS}.`);
-        }
-        allowances.push({
-          personKey: u.id,
-          leaveTypeKey: poolKey,
-          year,
-          days: nominal,
-          adjustmentDays,
-          carriedOverDays: timeoff.carriedOver,
-          timeoffAdjustment: timeoff.adjustment,
-          employmentAdjustment: timeoff.employmentAdjustment,
-        });
-      }
-    }
+  if (ctx.poolKey === null) return { allowances, expected };
+  for (const k of ctx.kept) {
+    const person = ctx.people.find((p) => p.key === k.user.id)!;
+    const out = planPersonAllowances(k, person, ctx.poolKey, ctx);
+    allowances.push(...out.allowances);
+    expected.push(...out.expected);
   }
+  return { allowances, expected };
+}
 
+/** The years a person needs allowance rows for: those with leave or an adjustment, and the current one (plus the one before) if active. */
+function allowanceYearsOf(u: TimeOffUser, isActive: boolean, poolLeaves: readonly TimeOffLeave[], ctx: AllowanceCtx): Set<number> {
+  const { options } = ctx;
+  const years = new Set<number>();
+  for (const l of poolLeaves) for (let y = yearOf(l.dateStart); y <= yearOf(l.dateEnd); y++) years.add(y);
+  for (const a of ctx.snapshot.adjustments) if (a.userId === u.id) years.add(a.year);
+  const startYear = u.startDate !== null ? yearOf(u.startDate) : null;
+  if (isActive) {
+    years.add(options.currentYear);
+    // A future hire needs a row up to their start year, or the pool type would be untracked for them.
+    if (startYear !== null && startYear > options.currentYear) years.add(startYear);
+    // With a default, the rollover reads a missing closing year as the default, which is
+    // not TimeOff's figure in a start year: give that year a row of its own.
+    if (ctx.poolDefault !== null && (startYear === null || startYear < options.currentYear)) years.add(options.currentYear - 1);
+  }
+  return years;
+}
+
+function planPersonAllowances(
+  { user: u, email }: KeptUser,
+  person: PlannedPerson,
+  poolKey: string,
+  ctx: AllowanceCtx,
+): { allowances: PlannedAllowance[]; expected: ExpectedBalance[] } {
+  const none = { allowances: [], expected: [] };
+  const { options } = ctx;
+  const poolLeaves = ctx.poolLeavesOf.get(u.id) ?? [];
+  const years = allowanceYearsOf(u, person.isActive, poolLeaves, ctx);
+  if (years.size === 0) return none;
+
+  const dept = u.departmentId !== null ? ctx.departmentById.get(u.departmentId) : undefined;
+  if (!dept) ctx.warn({ code: "no_department", email, message: `${email} has no department in TimeOff, so no allowance (0 days).` });
+  const nominal = dept?.allowance ?? 0;
+  if (nominal < 0 || nominal > MAX_ALLOWANCE_DAYS) refuse(`Department "${dept?.name}" has an allowance of ${nominal} days; OOOhm allows 0 to ${MAX_ALLOWANCE_DAYS}.`);
+  const startYear = u.startDate !== null ? yearOf(u.startDate) : null;
+  let lo = Math.min(...years);
+  let hi = Math.max(...years);
+  // Years before the start get no row, except from the current year on for a future
+  // hire: those get a zero row (TimeOff shows 0 before someone starts).
+  if (startYear !== null) lo = Math.max(lo, Math.min(startYear, options.currentYear));
+  if (u.endDate !== null) hi = Math.min(hi, yearOf(u.endDate));
+  const allowanceYears = new Set<number>();
+  for (let year = lo; year <= hi; year++) allowanceYears.add(year);
+
+  const allowances: PlannedAllowance[] = [];
+  const expected: ExpectedBalance[] = [];
+  const adjustmentOf = new Map(ctx.snapshot.adjustments.map((a) => [`${a.userId}|${a.year}`, a]));
+  for (const year of [...new Set([...allowanceYears, ...years])].sort((a, b) => a - b)) {
+    const adj = adjustmentOf.get(`${u.id}|${year}`);
+    const used = poolLeaves
+      .filter((l) => isTimeOffApproved(l.status))
+      .reduce((sum, l) => addDays(sum, timeOffDeductedDays(l, ctx.calendarOf.get(u.id)!, year)), 0);
+    const timeoff = timeOffYearBalance({
+      year,
+      nominal,
+      startDate: u.startDate,
+      endDate: u.endDate,
+      adjustment: adj?.adjustment ?? 0,
+      carriedOver: adj?.carriedOverAllowance ?? 0,
+      used,
+    });
+    expected.push({ personKey: u.id, year, timeoff });
+    if (allowanceYears.has(year)) allowances.push(allowanceRow(u.id, email, poolKey, year, nominal, timeoff));
+  }
+  return { allowances, expected };
+}
+
+/** The allowance row that reproduces TimeOff's balance for one year. */
+function allowanceRow(personKey: number, email: string, leaveTypeKey: string, year: number, nominal: number, timeoff: TimeOffYearBalance): PlannedAllowance {
+  if (timeoff.beforeStart) {
+    return { personKey, leaveTypeKey, year, days: nominal, adjustmentDays: -nominal || 0, carriedOverDays: 0, timeoffAdjustment: 0, employmentAdjustment: -nominal || 0 };
+  }
+  const adjustmentDays = addDays(timeoff.adjustment, timeoff.employmentAdjustment);
+  for (const [what, value] of [["adjustment", adjustmentDays], ["carried-over allowance", timeoff.carriedOver]] as const) {
+    if (Math.abs(value) > MAX_ALLOWANCE_DAYS) refuse(`${email}'s ${what} for ${year} is ${value} days; OOOhm allows at most ${MAX_ALLOWANCE_DAYS}.`);
+  }
   return {
-    company: plannedCompany,
-    departments,
-    people,
-    leaveTypes: plannedTypes,
-    poolTypeKey: poolKey,
-    holidays,
-    allowances,
-    requests,
-    expected,
-    leaveCostDifferences: differences,
-    warnings,
-    conflicts,
-    skipped: { users: skippedUsers, leaves: skippedLeaves },
+    personKey,
+    leaveTypeKey,
+    year,
+    days: nominal,
+    adjustmentDays,
+    carriedOverDays: timeoff.carriedOver,
+    timeoffAdjustment: timeoff.adjustment,
+    employmentAdjustment: timeoff.employmentAdjustment,
   };
 }

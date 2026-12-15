@@ -123,6 +123,66 @@ async function attempt(ctx: ServiceContext, claim: ClaimedWebhookDelivery, deps:
   }
 }
 
+type DeliveryClaim = Parameters<typeof recordDeliveryOutcome>[1];
+type AttemptResult = Awaited<ReturnType<typeof attempt>>;
+type LogFields = Record<string, unknown>;
+
+function deliveryOutcome(claim: DeliveryClaim, outcome: AttemptResult, at: Date, random: () => number): DeliveryOutcome {
+  if (outcome.ok) return { status: "delivered", at, statusCode: outcome.statusCode, latencyMs: outcome.latencyMs, excerpt: outcome.excerpt };
+  const delay = retryDelayMs(claim.attempts, random());
+  return {
+    status: delay === null ? "failed" : "pending",
+    at,
+    nextAttemptAt: new Date(at.getTime() + (delay ?? 0)),
+    statusCode: outcome.statusCode,
+    latencyMs: outcome.latencyMs,
+    error: outcome.error,
+    excerpt: outcome.excerpt,
+  };
+}
+
+/** Writes the outcome; false (and logged) when it was dropped or could not be written. */
+async function recordOutcome(ctx: ServiceContext, claim: DeliveryClaim, recorded: DeliveryOutcome, fields: LogFields): Promise<boolean> {
+  try {
+    // Dropped: the lease ran out and another worker took the delivery over; its attempt
+    // is the one that counts, so this one is neither tallied nor logged as an outcome.
+    if (!(await recordDeliveryOutcome(ctx.db, claim, recorded))) {
+      log.warn(fields, "webhook_delivery_outcome_dropped");
+      return false;
+    }
+  } catch (err) {
+    // The lease runs out and another attempt follows: at least once, never lost.
+    log.error({ ...fields, err }, "webhook_delivery_record_failed");
+    return false;
+  }
+  return true;
+}
+
+function tally(result: DeliveryRunResult, recorded: DeliveryOutcome, fields: LogFields): void {
+  if (recorded.status === "delivered") {
+    result.delivered++;
+    log.info({ ...fields, statusCode: recorded.statusCode, latencyMs: recorded.latencyMs }, "webhook_delivered");
+    return;
+  }
+  if (recorded.status === "failed") result.failed++;
+  else result.retried++;
+  const level = recorded.status === "failed" ? log.error : log.warn;
+  level(
+    { ...fields, statusCode: recorded.statusCode, error: recorded.error, nextAttemptAt: recorded.status === "pending" ? recorded.nextAttemptAt.toISOString() : null },
+    recorded.status === "failed" ? "webhook_delivery_failed" : "webhook_delivery_retry_scheduled",
+  );
+}
+
+async function releaseUnstarted(ctx: ServiceContext, unstarted: Parameters<typeof releaseDeliveryClaims>[1], at: Date): Promise<void> {
+  try {
+    const released = await releaseDeliveryClaims(ctx.db, unstarted, at);
+    log.info({ released }, "webhook_deliveries_released");
+  } catch (err) {
+    // Their leases run out instead; each costs one attempt.
+    log.error({ count: unstarted.length, err }, "webhook_delivery_release_failed");
+  }
+}
+
 /**
  * Claims up to `limit` due deliveries (see `claimDueDeliveries`: `SKIP LOCKED` and a
  * lease, so several workers share the work without sending anything twice in normal
@@ -156,57 +216,14 @@ export async function deliverDueWebhooks(ctx: ServiceContext, deps: DeliveryDeps
 
   const unstarted = await inParallel(claims, deps.concurrency ?? DELIVERY_CONCURRENCY, async (claim) => {
     const outcome = await attempt(ctx, claim, run, now());
-    const at = now();
-    let recorded: DeliveryOutcome;
-    if (outcome.ok) {
-      recorded = { status: "delivered", at, statusCode: outcome.statusCode, latencyMs: outcome.latencyMs, excerpt: outcome.excerpt };
-    } else {
-      const delay = retryDelayMs(claim.attempts, random());
-      recorded = {
-        status: delay === null ? "failed" : "pending",
-        at,
-        nextAttemptAt: new Date(at.getTime() + (delay ?? 0)),
-        statusCode: outcome.statusCode,
-        latencyMs: outcome.latencyMs,
-        error: outcome.error,
-        excerpt: outcome.excerpt,
-      };
-    }
+    const recorded = deliveryOutcome(claim, outcome, now(), random);
     const fields = { deliveryId: claim.id, endpointId: claim.endpointId, eventId: claim.eventId, eventType: claim.eventType, attempt: claim.attempts };
-    try {
-      // Dropped: the lease ran out and another worker took the delivery over; its attempt
-      // is the one that counts, so this one is neither tallied nor logged as an outcome.
-      if (!(await recordDeliveryOutcome(ctx.db, claim, recorded))) {
-        log.warn(fields, "webhook_delivery_outcome_dropped");
-        return;
-      }
-    } catch (err) {
-      // The lease runs out and another attempt follows: at least once, never lost.
-      log.error({ ...fields, err }, "webhook_delivery_record_failed");
-      return;
-    }
-    if (recorded.status === "delivered") {
-      result.delivered++;
-      log.info({ ...fields, statusCode: recorded.statusCode, latencyMs: recorded.latencyMs }, "webhook_delivered");
-    } else {
-      if (recorded.status === "failed") result.failed++;
-      else result.retried++;
-      const level = recorded.status === "failed" ? log.error : log.warn;
-      level(
-        { ...fields, statusCode: recorded.statusCode, error: recorded.error, nextAttemptAt: recorded.status === "pending" ? recorded.nextAttemptAt.toISOString() : null },
-        recorded.status === "failed" ? "webhook_delivery_failed" : "webhook_delivery_retry_scheduled",
-      );
-    }
+    if (!(await recordOutcome(ctx, claim, recorded, fields))) return;
+    tally(result, recorded, fields);
   }, deps.signal);
   if (unstarted.length > 0) {
     result.attempted -= unstarted.length;
-    try {
-      const released = await releaseDeliveryClaims(ctx.db, unstarted, now());
-      log.info({ released }, "webhook_deliveries_released");
-    } catch (err) {
-      // Their leases run out instead; each costs one attempt.
-      log.error({ count: unstarted.length, err }, "webhook_delivery_release_failed");
-    }
+    await releaseUnstarted(ctx, unstarted, now());
   }
   return result;
 }

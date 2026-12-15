@@ -234,46 +234,31 @@ function runningSum(values: readonly number[]): number[] {
   return values.map((v) => (sum = addDays(sum, v)));
 }
 
-/**
- * Everything the reports screen and its CSV show for one year, from the people,
- * requests and balances in scope. Days come from each request's stored per-year split
- * (what balances count), never from a recount; only their spread over months uses the
- * calendar.
- */
-export function buildLeaveReport(input: LeaveReportInput): LeaveReport {
-  const { year } = input;
+/** The approved days per month and leave type (in the report's type order), flagged when ahead of today. */
+function reportMonths(input: LeaveReportInput, year: number): ReportMonth[] {
   const thisMonth = monthOf(input.today);
   const typeOrder = input.leaveTypes.map((t) => t.id);
-  const inYear = input.requests.filter((r) => daysIn(r, year) > 0);
-  const approved = inYear.filter((r) => r.status === "approved");
-
-  const months: ReportMonth[] = [...monthlyApproved(input, year)].map(([month, byTypeMap]) => {
+  return [...monthlyApproved(input, year)].map(([month, byTypeMap]) => {
     const byType = typeOrder.filter((id) => byTypeMap.has(id)).map((id) => ({ leaveTypeId: id, days: byTypeMap.get(id) ?? 0 }));
     return { month, byType, total: addDays(...byType.map((t) => t.days)), ahead: month > thisMonth };
   });
-  const previousYearMonths = [...monthlyApproved(input, year - 1).values()].map((byType) => addDays(...byType.values()));
+}
 
-  const trend = Array.from({ length: REPORT_TREND_YEARS }, (_, i) => year - REPORT_TREND_YEARS + 1 + i).map((y) => ({
-    year: y,
-    days: addDays(...input.requests.filter((r) => r.status === "approved").map((r) => daysIn(r, y))),
-  }));
-
-  const approvedOf = (userId: string) => approved.filter((r) => r.userId === userId);
-  const active = input.people.filter((p) => p.isActive);
-  const approvedDays = addDays(...approved.map((r) => daysIn(r, year)));
-  /** Per person counts only the people still here, over and under the line. */
-  const daysOf = (people: readonly ReportPerson[]) => addDays(...people.flatMap((p) => approvedOf(p.id).map((r) => daysIn(r, year))));
-
-  const byType = input.leaveTypes
+/** Approved days per leave type, most days first, leaving out types without any. */
+function reportByType(input: LeaveReportInput, approved: readonly ReportRequest[], year: number) {
+  return input.leaveTypes
     .map((t) => {
       const of = approved.filter((r) => r.leaveTypeId === t.id);
       return { ...t, leaveTypeId: t.id, days: addDays(...of.map((r) => daysIn(r, year))), requests: of.length };
     })
     .filter((t) => t.days > 0)
     .sort((a, b) => b.days - a.days);
+}
 
+/** Approved days and headcount per department (and the people without one). */
+function reportByDepartment(input: LeaveReportInput, daysOf: (people: readonly ReportPerson[]) => number) {
   const departmentGroups = [...input.departments.map((d) => ({ departmentId: d.id as string | null, name: d.name })), { departmentId: null, name: "No department" }];
-  const byDepartment = departmentGroups
+  return departmentGroups
     .map(({ departmentId, name }) => {
       const members = input.people.filter((p) => p.departmentId === departmentId);
       const headcount = members.filter((p) => p.isActive).length;
@@ -281,9 +266,12 @@ export function buildLeaveReport(input: LeaveReportInput): LeaveReport {
       return { departmentId, name, headcount, days, daysPerPerson: perPerson(daysOf(members.filter((p) => p.isActive)), headcount) };
     })
     .filter((d) => d.headcount > 0 || d.days > 0);
+}
 
+/** One row per person still here or with leave in the year, by name. */
+function reportPeople(input: LeaveReportInput, inYear: readonly ReportRequest[], year: number): ReportPersonRow[] {
   const departmentName = new Map(input.departments.map((d) => [d.id, d.name]));
-  const people = input.people
+  return input.people
     .map((p): ReportPersonRow => {
       const mine = inYear.filter((r) => r.userId === p.id);
       const byTypeDays: Record<string, number> = {};
@@ -301,19 +289,47 @@ export function buildLeaveReport(input: LeaveReportInput): LeaveReport {
     })
     .filter((p) => p.isActive || p.approvedDays > 0 || p.pendingDays > 0)
     .sort((a, b) => a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId));
+}
 
-  const waits = inYear
+/** Hours from request to decision for decided requests (not self-decided), longer than zero. */
+function decisionWaits(inYear: readonly ReportRequest[]): number[] {
+  return inYear
     .filter((r) => (r.status === "approved" || r.status === "rejected") && r.decidedAt && r.approverId !== r.userId)
     .map((r) => ((r.decidedAt as Date).getTime() - r.createdAt.getTime()) / 3_600_000)
     .filter((hours) => hours > 0);
+}
 
+/**
+ * Everything the reports screen and its CSV show for one year, from the people,
+ * requests and balances in scope. Days come from each request's stored per-year split
+ * (what balances count), never from a recount; only their spread over months uses the
+ * calendar.
+ */
+export function buildLeaveReport(input: LeaveReportInput): LeaveReport {
+  const { year } = input;
+  const inYear = input.requests.filter((r) => daysIn(r, year) > 0);
+  const approved = inYear.filter((r) => r.status === "approved");
+
+  const months = reportMonths(input, year);
+  const previousYearMonths = [...monthlyApproved(input, year - 1).values()].map((byType) => addDays(...byType.values()));
+
+  const trend = Array.from({ length: REPORT_TREND_YEARS }, (_, i) => year - REPORT_TREND_YEARS + 1 + i).map((y) => ({
+    year: y,
+    days: addDays(...input.requests.filter((r) => r.status === "approved").map((r) => daysIn(r, y))),
+  }));
+
+  const approvedOf = (userId: string) => approved.filter((r) => r.userId === userId);
+  const active = input.people.filter((p) => p.isActive);
+  /** Per person counts only the people still here, over and under the line. */
+  const daysOf = (people: readonly ReportPerson[]) => addDays(...people.flatMap((p) => approvedOf(p.id).map((r) => daysIn(r, year))));
+  const waits = decisionWaits(inYear);
   const count = (status: LeaveStatus) => inYear.filter((r) => r.status === status).length;
   return {
     year,
     showsBalances: input.remaining !== null,
     leaveTypes: input.leaveTypes,
     totals: {
-      approvedDays,
+      approvedDays: addDays(...approved.map((r) => daysIn(r, year))),
       pendingDays: addDays(...inYear.filter((r) => r.status === "pending").map((r) => daysIn(r, year))),
       peopleOff: new Set(approved.map((r) => r.userId)).size,
       headcount: active.length,
@@ -326,9 +342,9 @@ export function buildLeaveReport(input: LeaveReportInput): LeaveReport {
     previousYearMonths,
     runningTotal: { days: runningSum(months.map((m) => m.total)), previous: runningSum(previousYearMonths) },
     trend,
-    byType,
-    byDepartment,
-    people,
+    byType: reportByType(input, approved, year),
+    byDepartment: reportByDepartment(input, daysOf),
+    people: reportPeople(input, inYear, year),
   };
 }
 

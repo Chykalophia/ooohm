@@ -388,6 +388,22 @@ export interface PersonUpdateResult {
   requestsReassigned: number;
 }
 
+/** The checks an edit must pass before anything is written (department, level, manager and the last admin). */
+async function assertEditAllowed(tx: Transaction, actor: Actor, before: PersonRow, fields: ReturnType<typeof normalizePersonInput>): Promise<void> {
+  await assertDepartment(tx, actor.companyId, fields.departmentId);
+  await assertLevel(tx, actor.companyId, fields.levelId);
+  if (fields.managerId !== before.managerId) {
+    assertValidManager(before.id, fields.managerId, lineMap(await listReportingLines(tx, actor.companyId)));
+  }
+  if (fields.role !== before.role) {
+    const admins = await listActiveAdmins(tx, actor.companyId);
+    assertKeepsAnActiveAdmin(
+      { personId: before.id, before, after: { role: fields.role, isActive: before.isActive } },
+      admins.map((a) => a.id),
+    );
+  }
+}
+
 /**
  * Edits a person's name, department, manager, role and self-approval. Their email is
  * their sign-in identity and cannot be changed here.
@@ -417,18 +433,7 @@ export async function updatePerson(ctx: ServiceContext, actor: Actor, userId: st
     const company = await beginAdminChange(tx, actor);
     const before = await lockPerson(tx, actor.companyId, userId);
     if (!before) throw new DomainError("not_found");
-    await assertDepartment(tx, actor.companyId, fields.departmentId);
-    await assertLevel(tx, actor.companyId, fields.levelId);
-    if (fields.managerId !== before.managerId) {
-      assertValidManager(before.id, fields.managerId, lineMap(await listReportingLines(tx, actor.companyId)));
-    }
-    if (fields.role !== before.role) {
-      const admins = await listActiveAdmins(tx, actor.companyId);
-      assertKeepsAnActiveAdmin(
-        { personId: before.id, before, after: { role: fields.role, isActive: before.isActive } },
-        admins.map((a) => a.id),
-      );
-    }
+    await assertEditAllowed(tx, actor, before, fields);
 
     const changed = (Object.keys(fields) as (keyof typeof fields)[]).filter((k) => fields[k] !== before[k]);
     if (changed.length === 0) return { result: { person: before, requestsReassigned: 0 }, notify: [] };

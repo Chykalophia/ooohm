@@ -71,7 +71,7 @@ Nine phases, **A0 to A8**, each shipped as one or more PRs that keep the app's b
 - CI runs on every PR and is required for merge; all jobs green on `main`.
 - `pnpm arch` passes with the baseline and fails on a planted violation (the fitness test proves it).
 - ADR-0001 … 0012 accepted or amended by the owner (0013 and 0014 stay Proposed).
-- `dora-baseline.md` committed with the four numbers and the queries that produced them.
+- `dora-baseline.md` committed with the four numbers and the queries that produced them (`scripts/dora.mjs`).
 - CI prints a test-coverage report on every PR (no numeric threshold), and `docs/configuration.md` exists.
 
 **Fitness functions added:** dependency-cruiser (all rules, baseline), `no-circular: error`, server-only check,

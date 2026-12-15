@@ -1,6 +1,7 @@
 import "server-only";
 import type { Transaction } from "@/db/types";
 import { type AllowancePolicy, type LeaveTypeAllowanceSettings, resolveAllowancePolicy } from "@/modules/balances/domain/allowance-policy";
+import { planTypeRollover } from "@/modules/balances/domain/rollover-plan";
 import { bySystem, CHANGE_PROCESSES, type ChangeSource } from "@/domain/change-source";
 import { DomainError } from "@/domain/errors";
 import { yearInTimeZone } from "@/lib/dates";
@@ -69,27 +70,26 @@ async function rollType(tx: Transaction, job: MemberRollover, scope: RollTypeSco
     ? job.policy.carryover(leaveType, inputs.balance(job.policy, leaveType, memberId, job.closingYear))
     : null;
   const existing = inputs.allowanceRow(memberId, leaveType.id, nextYear);
-  if (existing) {
-    if (carry === null || existing.carriedOverDays === carry) return null;
-    const after = await setCarriedOverDays(tx, existing.id, carry);
+  const action = planTypeRollover({
+    carry,
+    existing: existing ? { id: existing.id, carriedOverDays: existing.carriedOverDays } : null,
+    defaultAllowanceDays: leaveType.defaultAllowanceDays,
+    // Without a default, the person's latest row is copied forward, carry or not, so next year
+    // has a row of its own that an admin can see and edit.
+    latestDays: leaveType.defaultAllowanceDays === null ? (inputs.latestRow(memberId, leaveType.id, job.closingYear)?.days ?? null) : null,
+  });
+  if (action.kind === "set_carry" && existing) {
+    const after = await setCarriedOverDays(tx, action.rowId, action.carry);
     await job.record(tx, { companyId: job.companyId, reason: "carryover", before: existing, after, source: job.source });
     return "carried";
   }
-  // With a default and nothing to carry, the default already covers next year
-  // (the current-year step below creates that row when next year is current).
-  if (!carry && leaveType.defaultAllowanceDays !== null) return null;
-  // Without a default, the person's latest row is copied forward, carry or not, so
-  // next year has a row of its own (the balance would inherit it anyway) that an
-  // admin can see and edit. Nobody who never had a row gets one.
-  const days = leaveType.defaultAllowanceDays ?? inputs.latestRow(memberId, leaveType.id, job.closingYear)?.days;
-  if (days === undefined) return null;
+  if (action.kind !== "create") return null;
   const [after] = await insertMissingAllowances(tx, [
-    { userId: memberId, leaveTypeId: leaveType.id, year: nextYear, days, carriedOverDays: carry ?? 0 },
+    { userId: memberId, leaveTypeId: leaveType.id, year: nextYear, days: action.days, carriedOverDays: action.carry },
   ]);
   if (!after) return null;
-  const reason = carry ? "carryover" : "allowance_created";
-  await job.record(tx, { companyId: job.companyId, reason, before: null, after, source: job.source });
-  return reason === "carryover" ? "carried" : "created";
+  await job.record(tx, { companyId: job.companyId, reason: action.reason, before: null, after, source: job.source });
+  return action.reason === "carryover" ? "carried" : "created";
 }
 
 /**

@@ -103,7 +103,7 @@ export async function createLeaveType(ctx: ServiceContext, actor: Actor, input: 
   assertCanAdminister(actor);
   const settings = normalizeLeaveTypeSettings(input);
   return uniqueCode(() =>
-    inTransaction(ctx, async (tx) => {
+    inTransaction(ctx, actor.companyId, async (tx) => {
       // Serialises creates, so two cannot take the same next sort order.
       if (!(await lockCompany(tx, actor.companyId))) throw new DomainError("no_company");
       await assertActiveAdmin(tx, actor);
@@ -128,7 +128,7 @@ export async function updateLeaveType(ctx: ServiceContext, actor: Actor, id: str
   if (!isUuid(id)) throw new DomainError("not_found");
   const settings = normalizeLeaveTypeSettings(input);
   return uniqueCode(() =>
-    inTransaction(ctx, async (tx) => {
+    inTransaction(ctx, actor.companyId, async (tx) => {
       await assertActiveAdmin(tx, actor);
       const before = await findLeaveTypeForAdmin(tx, actor.companyId, id);
       if (!before) throw new DomainError("not_found");
@@ -155,7 +155,7 @@ export async function updateLeaveType(ctx: ServiceContext, actor: Actor, id: str
 export async function setLeaveTypeArchived(ctx: ServiceContext, actor: Actor, id: string, archived: boolean): Promise<LeaveTypeRow> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
-  return inTransaction(ctx, async (tx) => {
+  return inTransaction(ctx, actor.companyId, async (tx) => {
     if (!(await lockCompany(tx, actor.companyId))) throw new DomainError("no_company");
     await assertActiveAdmin(tx, actor);
     const before = await findLeaveTypeForAdmin(tx, actor.companyId, id);
@@ -193,7 +193,7 @@ export async function reorderLeaveTypes(ctx: ServiceContext, actor: Actor, order
   if (order.length === 0 || order.length > REORDER_MAX || !order.every(isUuid) || new Set(order).size !== order.length) {
     throw new DomainError("invalid_input");
   }
-  return inTransaction(ctx, async (tx) => {
+  return inTransaction(ctx, actor.companyId, async (tx) => {
     // Serialises reorders, so two at once cannot interleave their renumbering.
     if (!(await lockCompany(tx, actor.companyId))) throw new DomainError("no_company");
     await assertActiveAdmin(tx, actor);

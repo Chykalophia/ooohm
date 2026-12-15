@@ -449,7 +449,7 @@ export async function deletePerson(
   assertCanAdminister(actor);
   const mode = input.mode;
   if (!isDeletionMode(mode)) throw new DomainError("invalid_input", "Unknown delete mode.");
-  return inTransaction(erasureContext(ctx), async (tx): Promise<DeletionOutcome> => {
+  return inTransaction(erasureContext(ctx), actor.companyId, async (tx): Promise<DeletionOutcome> => {
     const company = await beginAdminChange(tx, actor);
     const person = await lockPerson(tx, actor.companyId, userId);
     if (!person) throw new DomainError("not_found");
@@ -510,7 +510,7 @@ export async function cancelScheduledScrubIn(tx: Transaction, actor: Actor, pers
  */
 export async function cancelScheduledDeletion(ctx: ServiceContext, actor: Actor, userId: string): Promise<boolean> {
   assertCanAdminister(actor);
-  return inTransaction(ctx, async (tx) => {
+  return inTransaction(ctx, actor.companyId, async (tx) => {
     await beginAdminChange(tx, actor);
     const person = await lockPerson(tx, actor.companyId, userId);
     if (!person) throw new DomainError("not_found");
@@ -564,7 +564,7 @@ type DueScrubOutcome = "scrubbed" | "blocked" | "gone" | "failed";
 
 async function runOneDueScrub(ctx: ServiceContext, id: string, companyId: string, now: Date): Promise<DueScrubOutcome> {
   try {
-    const outcome = await inTransaction(erasureContext(ctx), async (tx): Promise<DueScrubOutcome> => {
+    const outcome = await inTransaction(erasureContext(ctx), companyId, async (tx): Promise<DueScrubOutcome> => {
       if (!(await lockCompany(tx, companyId))) return "gone";
       const person = await lockPerson(tx, companyId, id);
       if (!person?.scrubScheduledAt || person.scrubScheduledAt.getTime() > now.getTime()) return "gone";
@@ -630,7 +630,7 @@ const EXPORT_AUDIT_MAX = 10_000;
  */
 export async function exportPersonRecords(ctx: ServiceContext, actor: Actor, userId: string): Promise<{ fileName: string; csv: string }> {
   assertCanAdminister(actor);
-  const person = await inTransaction(ctx, async (tx) => {
+  const person = await inTransaction(ctx, actor.companyId, async (tx) => {
     await assertActiveAdmin(tx, actor);
     const row = await findPerson(tx, actor.companyId, userId);
     if (!row) throw new DomainError("not_found");

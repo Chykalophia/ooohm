@@ -65,7 +65,7 @@ export async function setAllowanceOverride(ctx: ServiceContext, actor: Actor, in
   const edit = normalizeAllowanceEdit(input);
   if (!isUuid(input.leaveTypeId)) throw new DomainError("not_found");
 
-  return inTransaction(ctx, async (tx) => {
+  return inTransaction(ctx, actor.companyId, async (tx) => {
     await assertActiveAdmin(tx, actor);
     const company = await findCompany(tx, actor.companyId);
     if (!company) throw new DomainError("no_company");

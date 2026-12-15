@@ -81,7 +81,7 @@ export async function createDepartment(ctx: ServiceContext, actor: Actor, rawNam
   assertCanAdminister(actor);
   const name = normalizeDepartmentName(rawName);
   return uniqueName(() =>
-    inTransaction(ctx, async (tx) => {
+    inTransaction(ctx, actor.companyId, async (tx) => {
       await assertActiveAdmin(tx, actor);
       if (await findDepartmentByName(tx, actor.companyId, name)) throw new DomainError("already_exists");
       const row = await insertDepartment(tx, { companyId: actor.companyId, name });
@@ -106,7 +106,7 @@ export async function renameDepartment(ctx: ServiceContext, actor: Actor, id: st
   if (!isUuid(id)) throw new DomainError("not_found");
   const name = normalizeDepartmentName(rawName);
   return uniqueName(() =>
-    inTransaction(ctx, async (tx) => {
+    inTransaction(ctx, actor.companyId, async (tx) => {
       await assertActiveAdmin(tx, actor);
       const before = await lockDepartment(tx, actor.companyId, id);
       if (!before) throw new DomainError("not_found");
@@ -139,7 +139,7 @@ export async function renameDepartment(ctx: ServiceContext, actor: Actor, id: st
 export async function deleteDepartment(ctx: ServiceContext, actor: Actor, id: string): Promise<void> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
-  await inTransaction(ctx, async (tx) => {
+  await inTransaction(ctx, actor.companyId, async (tx) => {
     // The company lock first, as rule changes take it, so a rule removed here is removed once.
     if (!(await lockCompany(tx, actor.companyId))) throw new DomainError("no_company");
     await assertActiveAdmin(tx, actor);
@@ -223,7 +223,7 @@ export async function setDepartmentLimit(ctx: ServiceContext, actor: Actor, id: 
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   if (maxOff !== null && (!Number.isInteger(maxOff) || maxOff < 1 || maxOff > MAX_OFF_LIMIT)) throw new DomainError("invalid_input");
-  return inTransaction(ctx, async (tx) => {
+  return inTransaction(ctx, actor.companyId, async (tx) => {
     await assertActiveAdmin(tx, actor);
     const before = await lockDepartment(tx, actor.companyId, id);
     if (!before) throw new DomainError("not_found");

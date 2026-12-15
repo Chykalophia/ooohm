@@ -128,7 +128,7 @@ export async function updateCompanySettings(
  */
 export async function updateCompanyAppearance(ctx: ServiceContext, actor: Actor, input: AppearanceInput): Promise<CompanyRow> {
   assertCanAdminister(actor);
-  return inTransaction(ctx, async (tx) => (await changeCompany(tx, actor, () => normalizeAppearance(input))).after);
+  return inTransaction(ctx, actor.companyId, async (tx) => (await changeCompany(tx, actor, () => normalizeAppearance(input))).after);
 }
 
 /**
@@ -141,7 +141,7 @@ export async function updateCompanyAppearance(ctx: ServiceContext, actor: Actor,
  */
 export async function updateCompanyLogo(ctx: ServiceContext, actor: Actor, bytes: Uint8Array): Promise<CompanyRow> {
   assertCanAdminister(actor);
-  return inTransaction(ctx, async (tx) => {
+  return inTransaction(ctx, actor.companyId, async (tx) => {
     const result = await changeCompany(tx, actor, () => {
       const image = readLogoImage(bytes);
       return {
@@ -167,6 +167,7 @@ export async function removeCompanyLogo(ctx: ServiceContext, actor: Actor): Prom
   assertCanAdminister(actor);
   return inTransaction(
     ctx,
+    actor.companyId,
     async (tx) =>
       (await changeCompany(tx, actor, () => ({ logo: null, logoSha256: null, logoType: null, logoWidth: null, logoHeight: null }))).after,
   );

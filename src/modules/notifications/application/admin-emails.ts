@@ -1,4 +1,5 @@
 import "server-only";
+import type { Transaction } from "@/db/types";
 import type { Actor } from "@/domain/actor";
 import { assertCanAdminister } from "@/domain/admin-permissions";
 import { type EmailCopy, normalizeEmailCopy } from "@/modules/notifications/domain/email-template";
@@ -136,7 +137,7 @@ export async function saveEmailCopy(
     await resetEmailCopy(ctx, actor, kind);
     return copy;
   }
-  return inTransaction(ctx, async (tx) => {
+  return inTransaction(ctx, actor.companyId, async (tx) => {
     // Serializes two admins saving at once, so each audit row's `before` is what it replaced.
     if (!(await lockCompany(tx, actor.companyId))) throw new DomainError("no_company");
     await assertActiveAdmin(tx, actor);
@@ -158,7 +159,7 @@ export async function saveEmailCopy(
 export async function resetEmailCopy(ctx: ServiceContext, actor: Actor, type: string): Promise<void> {
   assertCanAdminister(actor);
   const kind = kindOf(type);
-  await inTransaction(ctx, async (tx) => {
+  await inTransaction(ctx, actor.companyId, async (tx) => {
     if (!(await lockCompany(tx, actor.companyId))) throw new DomainError("no_company");
     await assertActiveAdmin(tx, actor);
     const row = await deleteEmailTemplate(tx, actor.companyId, kind);
@@ -168,7 +169,7 @@ export async function resetEmailCopy(ctx: ServiceContext, actor: Actor, type: st
 }
 
 async function record(
-  tx: Parameters<Parameters<typeof inTransaction>[1]>[0],
+  tx: Transaction,
   actor: Actor,
   type: AdminEventType,
   kind: NotificationKind,

@@ -65,7 +65,7 @@ export async function createApiKey(ctx: ServiceContext, actor: Actor, input: { n
   assertCanAdminister(actor);
   const name = normalizeApiKeyName(input.name);
   const generated = generateApiKey();
-  const apiKey = await inTransaction(ctx, async (tx) => {
+  const apiKey = await inTransaction(ctx, actor.companyId, async (tx) => {
     await assertActiveAdmin(tx, actor);
     if (!(await lockCompany(tx, actor.companyId))) throw new DomainError("no_company");
     if ((await countLiveApiKeys(tx, actor.companyId)) >= MAX_API_KEYS) throw new DomainError("limit_reached");
@@ -100,7 +100,7 @@ export async function createApiKey(ctx: ServiceContext, actor: Actor, input: { n
 export async function revokeApiKey(ctx: ServiceContext, actor: Actor, id: string): Promise<boolean> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
-  return inTransaction(ctx, async (tx) => {
+  return inTransaction(ctx, actor.companyId, async (tx) => {
     await assertActiveAdmin(tx, actor);
     const before = await lockApiKey(tx, actor.companyId, id);
     if (!before) throw new DomainError("not_found");

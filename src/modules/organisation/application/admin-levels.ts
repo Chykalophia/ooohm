@@ -56,7 +56,7 @@ export async function createLevel(ctx: ServiceContext, actor: Actor, rawName: st
   assertCanAdminister(actor);
   const name = normalizeLevelName(rawName);
   return uniqueName(() =>
-    inTransaction(ctx, async (tx) => {
+    inTransaction(ctx, actor.companyId, async (tx) => {
       await assertActiveAdmin(tx, actor);
       if (await findLevelByName(tx, actor.companyId, name)) throw new DomainError("already_exists");
       const row = await insertLevel(tx, { companyId: actor.companyId, name });
@@ -79,7 +79,7 @@ export async function renameLevel(ctx: ServiceContext, actor: Actor, id: string,
   if (!isUuid(id)) throw new DomainError("not_found");
   const name = normalizeLevelName(rawName);
   return uniqueName(() =>
-    inTransaction(ctx, async (tx) => {
+    inTransaction(ctx, actor.companyId, async (tx) => {
       await assertActiveAdmin(tx, actor);
       const before = await lockLevel(tx, actor.companyId, id);
       if (!before) throw new DomainError("not_found");
@@ -109,7 +109,7 @@ export async function renameLevel(ctx: ServiceContext, actor: Actor, id: string,
 export async function deleteLevel(ctx: ServiceContext, actor: Actor, id: string): Promise<void> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
-  await inTransaction(ctx, async (tx) => {
+  await inTransaction(ctx, actor.companyId, async (tx) => {
     // The company lock first, as rule changes take it, so a rule removed here is removed once.
     if (!(await lockCompany(tx, actor.companyId))) throw new DomainError("no_company");
     await assertActiveAdmin(tx, actor);

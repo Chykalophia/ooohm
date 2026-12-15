@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.src.json --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --conditions=react-server --env-file-if-exists=.env scripts/migrate.mts",
+    "db:rls": "tsx --conditions=react-server --env-file-if-exists=.env scripts/rls.mts",
     "db:seed": "tsx --conditions=react-server --env-file-if-exists=.env scripts/seed.mts",
     "job:rollover": "tsx --conditions=react-server --env-file-if-exists=.env scripts/rollover.mts",
     "import:timeoff": "tsx --conditions=react-server --no-warnings=ExperimentalWarning --env-file-if-exists=.env scripts/import-timeoff.mts",

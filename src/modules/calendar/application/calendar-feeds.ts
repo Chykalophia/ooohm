@@ -94,7 +94,7 @@ export async function listCalendarFeeds(
 
 /** Runs `work` for the actor under their member lock, refusing an inactive member. */
 async function asMember<T>(ctx: ServiceContext, actor: Actor, work: (tx: Transaction) => Promise<T>): Promise<T> {
-  return inTransaction(ctx, async (tx) => {
+  return inTransaction(ctx, actor.companyId, async (tx) => {
     // Serialises one person's feed changes, so two clicks at once cannot leave two live links.
     const member = await lockMember(tx, actor.companyId, actor.id);
     if (!member?.isActive) throw new DomainError("forbidden");

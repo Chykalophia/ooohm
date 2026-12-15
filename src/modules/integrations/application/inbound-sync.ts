@@ -132,7 +132,7 @@ async function recordUser(tx: Transaction, input: InboundSyncInput, type: string
 async function syncUsers(ctx: ServiceContext, input: InboundSyncInput, result: InboundSyncResult): Promise<void> {
   const users = input.users ?? [];
   if (users.length === 0) return;
-  await inTransaction(ctx, async (tx) => {
+  await inTransaction(ctx, input.companyId, async (tx) => {
     if (!(await lockCompany(tx, input.companyId))) throw new DomainError("no_company");
     const admin = adminOf(input);
     if (admin) await assertActiveAdmin(tx, admin);
@@ -218,7 +218,7 @@ async function syncBalances(ctx: ServiceContext, input: InboundSyncInput, result
       continue;
     }
 
-    const outcome = await inTransaction(ctx, async (tx) => {
+    const outcome = await inTransaction(ctx, input.companyId, async (tx) => {
       const admin = adminOf(input);
       if (admin) await assertActiveAdmin(tx, admin);
       const person = await findPersonByEmail(tx, email);

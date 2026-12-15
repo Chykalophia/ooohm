@@ -1,6 +1,6 @@
 # ADR-0004: Tenancy enforcement on Postgres + Drizzle (in place of Supabase RLS)
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15, by the owner), amended below
 - **Date:** 2026-11-15
 
 ## Context
@@ -22,6 +22,21 @@ today: `company_id` always comes from the actor, every repository query is scope
    per-operation policies on `current_setting('app.company_id', true)`, set by `set_config('app.company_id', $1, true)`
    at the start of `inTransaction`. Transaction-scoped settings are safe behind Neon's PgBouncer pooler. Policies are
    tested with SQL assertions from `node:test` (pgTAP-equivalent), not pgTAP itself.
+
+## Amendments (A8)
+
+- **RLS scope: six tables, not every table.** `leave_requests`, `leave_request_days`, `allowances`, `audit_log`,
+  `api_keys` and `webhook_endpoints` (migration `0031`). The other tables rely on the repository guard and the
+  tenancy test.
+- **Off until an owner turns it on:** `pnpm db:rls on` (and `off`, `status`). The policies exist from the migration;
+  they bind `ooohm_app` once enabled, and never the owner. Embedded PGlite is exempt (one superuser).
+- **Fail-open while the rollout is partial.** Every `inTransaction(ctx, scope, work)` names a company (or
+  `ANY_COMPANY`) and records it in `app.company_id` for that transaction. A transaction that names none sees all
+  companies, because reads outside a transaction (about 160 `ctx.db` sites), sign-in, API-key and feed-token lookups,
+  the outbox dispatcher and the rollover do not carry a company yet. So RLS today catches a forgotten `company_id`
+  filter **inside a service transaction** only. Making it fail-closed needs those reads scoped first (a later change,
+  with Postgres and Neon runs to measure the cost).
+- Tested on PGlite with a restricted role (`tests/integration/rls.test.ts`); not yet on a Postgres server.
 
 ## Consequences
 

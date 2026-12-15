@@ -44,7 +44,12 @@ Create the two roles with [`deploy/db/roles.sql`](../deploy/db/roles.sql) (or in
 then set the variables. Migration `0030` grants the roles their rights when they exist. Without
 `DATABASE_ADMIN_URL`, one login does everything, as before, and `pnpm db:migrate` says so. Without
 `ooohm_erasure`, the app login keeps its right to change `audit_log`. Embedded PGlite is one process and one
-superuser, so it keeps a single handle. `pnpm db:seed` and `pnpm import:timeoff` only write data and work as `ooohm_app`.
+superuser, so it keeps a single handle.
+
+**Row-level security** (optional, [ADR-0004](adr/0004-tenancy-enforcement-without-supabase.md)): after the roles exist
+and migrations ran, `pnpm db:rls on` (run as the owner) makes Postgres refuse another company's rows to `ooohm_app` on six
+tables (`status` shows, `off` undoes it). Today it covers writes and reads inside service transactions; work that
+names no company is unaffected. `pnpm db:seed` and `pnpm import:timeoff` only write data and work as `ooohm_app`.
 
 ## Setups
 

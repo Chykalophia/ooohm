@@ -102,7 +102,7 @@ export async function setAllowanceRule(ctx: ServiceContext, actor: Actor, input:
   const rule = normalizeAllowanceRule(input);
   for (const id of [input.leaveTypeId, rule.departmentId, rule.levelId]) if (id !== null && !isUuid(id)) throw new DomainError("not_found");
   try {
-    return await inTransaction(ctx, async (tx) => {
+    return await inTransaction(ctx, actor.companyId, async (tx) => {
       const year = await thisYear(ctx, tx, actor);
       const [type, department, level] = await Promise.all([
         findLeaveType(tx, actor.companyId, input.leaveTypeId),
@@ -151,7 +151,7 @@ export async function setAllowanceRule(ctx: ServiceContext, actor: Actor, input:
 export async function removeAllowanceRule(ctx: ServiceContext, actor: Actor, id: string): Promise<{ allowancesUpdated: number }> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
-  return inTransaction(ctx, async (tx) => {
+  return inTransaction(ctx, actor.companyId, async (tx) => {
     const year = await thisYear(ctx, tx, actor);
     const before = await findAllowanceRule(tx, actor.companyId, id);
     if (!before) throw new DomainError("not_found");

@@ -76,7 +76,7 @@ export async function hasPasskey(ctx: ServiceContext, actor: Actor): Promise<boo
 export async function renameSelf(ctx: ServiceContext, actor: Actor, rawName: string): Promise<ServiceResult<string>> {
   try {
     const name = normalizePersonName(rawName);
-    const saved = await inTransaction(ctx, async (tx) => {
+    const saved = await inTransaction(ctx, actor.companyId, async (tx) => {
       const member = await lockMember(tx, actor.companyId, actor.id);
       if (!member?.isActive) throw new DomainError("forbidden");
       const before = await findPerson(tx, actor.companyId, actor.id);

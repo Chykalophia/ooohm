@@ -3,26 +3,44 @@ import type { Transaction } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
 import type { Notification } from "@/modules/notifications/application/notifications/catalog";
 import { sendAfterCommit } from "@/modules/notifications/application/notifications/send";
-import { wroteOutboxEvents } from "@/modules/audit/read-model";
+import { scopeTransactionTo, wroteOutboxEvents } from "@/modules/audit/read-model";
 
 export type { Notification } from "@/modules/notifications/application/notifications/catalog";
 
 /**
- * Runs `work` in a transaction and, once it has committed, wakes the background work
- * (`ctx.wake`, through `defer`) if the transaction wrote outbox events. The one
+ * Names a transaction that deliberately spans companies or has none yet (the outbox
+ * dispatcher, the year rollover, the first install). Every other transaction names its company.
+ */
+export const ANY_COMPANY = null;
+
+/** The company a transaction acts for, or {@link ANY_COMPANY}. */
+export type CompanyScope = string | typeof ANY_COMPANY;
+
+/**
+ * Runs `work` in a transaction for `scope` and, once it has committed, wakes the background
+ * work (`ctx.wake`, through `defer`) if the transaction wrote outbox events. The one
  * transaction entry point for services that record changes, so in `inline` mode every
  * change's webhooks go out right after the response, with no worker. A rolled-back
  * transaction wakes nothing.
+ *
+ * The transaction records its company in `app.company_id` (transaction-local, so safe
+ * behind a pooler). Row-level security, when an owner turns it on (`pnpm db:rls on`,
+ * ADR-0004), uses it to refuse rows of another company, whatever the query forgot.
  */
-export async function inTransaction<T>(ctx: ServiceContext, work: (tx: Transaction) => Promise<T>): Promise<T> {
-  const { result, wrote } = await transact(ctx, work);
+export async function inTransaction<T>(ctx: ServiceContext, scope: CompanyScope, work: (tx: Transaction) => Promise<T>): Promise<T> {
+  const { result, wrote } = await transact(ctx, scope, work);
   if (wrote) wakeAfterCommit(ctx);
   return result;
 }
 
-async function transact<T>(ctx: ServiceContext, work: (tx: Transaction) => Promise<T>): Promise<{ result: T; wrote: boolean }> {
+async function transact<T>(
+  ctx: ServiceContext,
+  scope: CompanyScope,
+  work: (tx: Transaction) => Promise<T>,
+): Promise<{ result: T; wrote: boolean }> {
   let wrote = false;
   const result = await ctx.db.transaction(async (tx) => {
+    if (scope !== ANY_COMPANY) await scopeTransactionTo(tx, scope);
     const value = await work(tx);
     wrote = wroteOutboxEvents(tx);
     return value;
@@ -49,7 +67,7 @@ export async function commitThenNotify<T>(
   const {
     result: { result, notify },
     wrote,
-  } = await transact(ctx, work);
+  } = await transact(ctx, companyId, work);
   // Emails first: a sign-in or decision email should not wait behind a webhook timeout.
   sendAfterCommit(ctx, companyId, notify);
   if (wrote) wakeAfterCommit(ctx);

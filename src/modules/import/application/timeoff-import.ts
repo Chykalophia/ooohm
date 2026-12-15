@@ -93,7 +93,7 @@ import { insertLeaveType, type LeaveTypeRow, listAllLeaveTypes, updateLeaveType 
 import { findMembers, lockMember } from "@/modules/people/read-model";
 import { loadApprovalContexts } from "@/modules/approvals";
 import { loadBalances } from "@/modules/balances";
-import { inTransaction } from "@/modules/notifications";
+import { ANY_COMPANY, inTransaction } from "@/modules/notifications";
 import { recarryMemberLeaveType } from "@/modules/balances";
 
 /** `audit_log.after.source` and `import_runs.source` of this importer. */
@@ -216,7 +216,7 @@ export async function importTimeOff(ctx: ServiceContext, input: TimeOffImportInp
   // Before any work: a typo here should not cost a whole dry run.
   actorEmailOf(input.actorEmail);
   try {
-    return await inTransaction(ctx, async (tx) => {
+    return await inTransaction(ctx, "companyId" in input.target ? input.target.companyId : ANY_COMPANY, async (tx) => {
       const report = await runImport(ctx, tx, input);
       if (report.outcome !== "applied") throw new RollBack(report);
       return report;

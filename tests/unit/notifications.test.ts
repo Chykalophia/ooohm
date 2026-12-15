@@ -77,7 +77,7 @@ function fakeContext(
       // No company to read: every query finds nothing.
       select: () => ({ from: () => ({ where: async () => [] }) }),
       transaction: async (work: (tx: unknown) => Promise<unknown>) => {
-        const value = await work({});
+        const value = await work({ execute: async () => [] });
         timeline.push(options.commit === "fails" ? "rolled back" : "committed");
         if (options.commit === "fails") throw new Error("could not serialize access");
         return value;

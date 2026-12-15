@@ -231,7 +231,7 @@ export async function runYearRollover(ctx: ServiceContext, fromYear?: number): P
     let carried = 0;
     let created = 0;
     for (const member of members) {
-      const changes = await inTransaction(ctx, (tx) =>
+      const changes = await inTransaction(ctx, company.id, (tx) =>
         rollMember(tx, {
           companyId: company.id,
           timezone: company.timezone,

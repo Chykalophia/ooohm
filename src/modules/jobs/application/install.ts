@@ -14,7 +14,7 @@ import { insertPerson } from "@/modules/people/read-model";
 import { recordAdminChange } from "@/modules/audit/recording";
 import { recordLeaveTypeChange } from "@/modules/organisation";
 import { personPayload, personSnapshot } from "@/modules/people";
-import { inTransaction } from "@/modules/notifications";
+import { ANY_COMPANY, inTransaction } from "@/modules/notifications";
 
 /**
  * Where this install stands: `installed`, or empty with the web setup `open` (a
@@ -56,7 +56,7 @@ export async function runFirstInstall(
     throw new DomainError("forbidden");
   }
   const values = normalizeInstall(input);
-  return inTransaction(ctx, async (tx) => {
+  return inTransaction(ctx, ANY_COMPANY, async (tx) => {
     await lockCompaniesTable(tx);
     if (await isInstalled(tx)) throw new DomainError("not_found");
 

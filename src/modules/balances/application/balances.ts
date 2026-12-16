@@ -13,14 +13,13 @@ import {
   remainingAfter,
   resolveAllowancePolicy,
 } from "@/modules/balances/domain/allowance-policy";
-import { defaultAllowanceFor } from "@/modules/balances/domain/allowance-rules";
 import { DomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
 import { assertValidRange, type DayPortion, type LeaveRange, rangesOverlap } from "@/modules/leave/domain";
 import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
-import { listAllowanceRules, listPlacements } from "@/modules/balances/infrastructure/drizzle-allowance-rules.repository";
-import type { StoredAllowance } from "@/modules/balances/ports";
+import { createDrizzleAllowanceStore } from "@/modules/balances/infrastructure/drizzle-allowance-store";
+import type { AllowanceDefaults, StoredAllowance } from "@/modules/balances/ports";
 import { listAllowances, sumBookedDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
 import { findCompanySettings, listHolidayDates, listHolidays } from "@/modules/calendar/read-model";
 import { listActiveRequestsInRange } from "@/modules/leave/read-model";
@@ -42,27 +41,19 @@ export function draftRange(draft: LeaveDraft): LeaveRange {
 
 const NOTHING_BOOKED: BookedDays = { approved: 0, pending: 0 };
 
-/**
- * Each person's default yearly allowance of a leave type: the allowance rule for their
- * department and level ({@link defaultAllowanceFor}), else the type's own default.
- */
-export type AllowanceDefaults = (userId: string, leaveType: { id: string; defaultAllowanceDays: number | null }) => number | null;
+export type { AllowanceDefaults } from "@/modules/balances/ports";
 
 /** {@link AllowanceDefaults} when no rule applies: every type's own default. */
 export const typeDefaults: AllowanceDefaults = (_userId, leaveType) => leaveType.defaultAllowanceDays;
 
 /**
- * The company's {@link AllowanceDefaults} for `userIds`, read in `ex`: one query for
+ * The company's {@link AllowanceDefaults} for `userIds`, read in `ex` through the allowance
+ * store (`AllowanceStore.allowanceDefaults`, which the rollover asks directly): one query for
  * the rules, and one more for where the people sit only when the company has any.
  */
 export async function loadAllowanceDefaults(ex: Executor, companyId: string, userIds: readonly string[]): Promise<AllowanceDefaults> {
-  const rules = await listAllowanceRules(ex, companyId);
-  if (rules.length === 0) return typeDefaults;
-  const placements = await listPlacements(ex, companyId, userIds);
-  return (userId, leaveType) => defaultAllowanceFor(leaveType, placements.get(userId) ?? NOWHERE, rules);
+  return createDrizzleAllowanceStore(ex).allowanceDefaults(companyId, userIds);
 }
-
-const NOWHERE = { departmentId: null, levelId: null } as const;
 
 /** The allowance years to load for balances of `years`: each year and the one after it. */
 export function allowanceYearsFor(years: readonly number[]): number[] {

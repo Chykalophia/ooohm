@@ -48,6 +48,8 @@ jobs:
         run: pnpm arch
       - name: Check dependency cycles
         run: pnpm madge
+      - name: Unused files, exports and dependencies
+        run: pnpm knip
       - name: Unit and architecture tests with coverage report
         run: pnpm test:coverage
       - name: Component tests

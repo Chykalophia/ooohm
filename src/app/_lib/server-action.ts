@@ -6,7 +6,7 @@ import { createRateLimiter } from "@/lib/rate-limit";
 import { serviceContext } from "@/server/runtime";
 import { createActionPipeline } from "./action-pipeline";
 
-export type { ActionInput, ActionOptions, ActionWork } from "./action-pipeline";
+export type { ActionInput, ActionWork } from "./action-pipeline";
 
 /** Per person: far above what a person clicking can reach, so only scripts and loops hit it. */
 const actionLimiter = createRateLimiter({ limit: 120, windowMs: 60_000 });

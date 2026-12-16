@@ -140,7 +140,7 @@ Pilots: **reports** (a pure query module: read model, DTOs, no writes) and **org
   `infrastructure` **except** through the composition root in Tier 3, and directly in Tier 2 for repositories).
 - `tests/unit/modules/reports/report-dto.test.ts`: `toLeaveReportDTO(report)` returns only the fields the page shows
   (pinned with a snapshot).
-- `tests/unit/modules/organisation/levels-policy.test.ts`: `canManageLevels(actor)`.
+- `tests/unit/modules/organisation/levels-policy.test.ts`: `canManageLevels(actor)` (in the domain; not exported from the module).
 - Keep `tests/integration/reports.test.ts` and the levels assertions in `allowance-rules.test.ts` unchanged; they
   must pass through `@/modules/reports` and `@/modules/organisation` after the move.
 

@@ -1,5 +1,5 @@
 import type { DomainErrorDetails } from "./error-details";
-export type { BalanceShortfallDetails, DeletionBlockers, DomainErrorDetails, InvalidFieldDetails, NoWorkingDaysDetails } from "./error-details";
+export type { BalanceShortfallDetails, DomainErrorDetails } from "./error-details";
 
 /**
  * Stable error codes raised by the domain and service layers.

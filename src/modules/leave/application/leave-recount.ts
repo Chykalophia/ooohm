@@ -47,7 +47,6 @@ export {
   type CalendarChange,
   type HolidayFact,
   NOTHING_RECOUNTED,
-  type OverdrawnBalance,
   type RecountOutcome,
 } from "@/modules/leave/application/recount-leave-core";
 

@@ -32,10 +32,9 @@ import {
   assessShown,
   type OnBehalfPorts,
   REFUSED_ADD_LIMIT,
-  REFUSED_ADD_WINDOW_MINUTES,
 } from "@/modules/leave/application/add-leave-for";
 
-export { REFUSED_ADD_LIMIT, REFUSED_ADD_WINDOW_MINUTES };
+export { REFUSED_ADD_LIMIT };
 
 /**
  * The facts about `person` that decide who manages them ({@link PersonOwnership}):
@@ -139,7 +138,7 @@ async function recarryIfLastYear(
  * Someone who may not see the person's balance is throttled in probing it by refusals: each
  * add refused for want of days is audited (`leave_request.add_refused`, naming them and
  * the person, committed while the add itself writes nothing), and after
- * {@link REFUSED_ADD_LIMIT} of those in {@link REFUSED_ADD_WINDOW_MINUTES} every add of
+ * {@link REFUSED_ADD_LIMIT} of those in `REFUSED_ADD_WINDOW_MINUTES` every add of
  * theirs for that person is `rate_limited` until the window passes, before the balance
  * is looked at.
  *

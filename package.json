@@ -24,6 +24,7 @@
     "test:integration:embedded": "NODE_ENV=test TEST_DATABASE_URL=pglite:memory tsx --conditions=react-server --no-warnings=ExperimentalWarning --test --test-concurrency=1 \"tests/integration/**/*.test.ts\"",
     "start:embedded": "OOOHM_DB=embedded pnpm db:migrate && OOOHM_DB=embedded pnpm db:seed && OOOHM_DB=embedded next start",
     "vercel-build": "tsx --conditions=react-server scripts/migrate.mts --if-production && tsx --conditions=react-server scripts/seed.mts --if-production && next build",
+    "knip": "knip --no-progress",
     "test:e2e": "playwright test",
     "test:components": "NODE_ENV=test tsx --no-warnings=ExperimentalWarning --test \"tests/components/**/*.test.tsx\""
   },
@@ -64,6 +65,7 @@
     "eslint-config-next": "16.4.6",
     "global-jsdom": "^31.0.0",
     "jsdom": "^31.3.0",
+    "knip": "^6.56.2",
     "madge": "^8.0.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",

@@ -50,7 +50,8 @@ superuser, so it keeps a single handle.
 for the app, the worker and the migrate step, restart them, then run `pnpm db:rls on` (as the owner). Postgres then
 refuses every other company's rows on six tables, to the app login and the owner alike; a superuser is never bound.
 `status` shows it, `off` undoes it (set `DATABASE_RLS=off` after). Each read runs in a short transaction that names its
-company, so expect one extra round trip per page; measure it on your database before turning it on in production.
+company, which adds three round trips to each read (begin, naming the company, commit); measure it on your database
+before turning it on in production.
 `pnpm db:seed` and `pnpm import:timeoff` name their own scope and work with it on.
 
 ## Setups

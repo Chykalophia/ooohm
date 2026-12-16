@@ -23,6 +23,12 @@ export type Mailer = (message: MailMessage) => Promise<void>;
 export interface ServiceContext {
   db: Database;
   /**
+   * Row-level security is on (`DATABASE_RLS=on`): reads then run through `withCompany`
+   * in a transaction that names their company, since an unscoped one sees nothing.
+   * Absent or false: they run as plain queries on `db`.
+   */
+  tenantIsolation?: boolean;
+  /**
    * A handle whose role may change `audit_log` rows (`DATABASE_ERASURE_URL`), used only
    * by the erasure of a person's data. Absent: `db` does it (one role, or embedded).
    */

@@ -5,14 +5,14 @@ import { sql } from "drizzle-orm";
 import { executeRows } from "@/db/rows";
 import * as schema from "@/db/schema";
 import type { Transaction } from "@/db/types";
-import { ANY_COMPANY, inTransaction } from "@/modules/notifications";
+import { CROSS_COMPANY, crossCompany } from "@/db/tenant-scope";
+import { inTransaction } from "@/modules/notifications";
 import { seedCompany, setAllowance, type Company } from "./fixtures";
-import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { createTestContext, createTestDatabase, RLS_TABLES, skip, type TestDatabase } from "./harness";
 
-/** The tables migration 0031 protects (the same list as `scripts/rls.mts`). */
-const PROTECTED = ["leave_requests", "leave_request_days", "allowances", "audit_log", "api_keys", "webhook_endpoints"];
+const PROTECTED = RLS_TABLES;
 
-describe("row-level security: a transaction that names a company sees only its rows (ADR-0004)", { skip }, () => {
+describe("row-level security is fail-closed: a transaction sees only the company it names, or nothing (ADR-0004)", { skip }, () => {
   let t: TestDatabase;
   let a: Company;
   let b: Company;
@@ -49,11 +49,15 @@ describe("row-level security: a transaction that names a company sees only its r
     await t.drop();
   });
 
-  /** Runs `work` as the restricted probe role, with `app.company_id` set to `company` (or left unset). */
-  async function asProbe<T>(company: string | null, work: (tx: Transaction) => Promise<T>): Promise<T> {
+  /**
+   * Runs `work` as the restricted probe role, with `app.company_id` set to `company` (or left
+   * unset), and `app.cross_company` set to `reason` when given.
+   */
+  async function asProbe<T>(company: string | null, work: (tx: Transaction) => Promise<T>, reason?: string): Promise<T> {
     return t.db.transaction(async (tx) => {
       await tx.execute(sql.raw(`SET LOCAL ROLE ${probe}`));
       if (company !== null) await tx.execute(sql`select set_config('app.company_id', ${company}, true)`);
+      if (reason !== undefined) await tx.execute(sql`select set_config('app.cross_company', ${reason}, true)`);
       return work(tx);
     });
   }
@@ -87,17 +91,54 @@ describe("row-level security: a transaction that names a company sees only its r
     );
   });
 
-  test("a transaction that names no company sees every company (cross-company work keeps working)", async () => {
+  test("a transaction that names no company sees nothing, on every protected table, and cannot write", async () => {
     await asProbe(null, async (tx) => {
-      assert.deepEqual((await ids(tx, "leave_requests", "id")).sort(), [requestOf.a, requestOf.b].sort());
+      assert.deepEqual(await ids(tx, "leave_requests", "id"), []);
+      assert.deepEqual(await ids(tx, "leave_request_days", "request_id"), []);
+      assert.deepEqual(await ids(tx, "allowances", "user_id"), []);
+      assert.deepEqual(await ids(tx, "api_keys", "company_id"), []);
+      assert.deepEqual(await ids(tx, "webhook_endpoints", "company_id"), []);
+      assert.equal((await ids(tx, "audit_log", "coalesce(company_id::text, 'none')")).some((c) => c !== "none"), false);
+      const upd = await executeRows(tx, sql`update leave_requests set note = 'x' where id = ${requestOf.a} returning id`);
+      assert.equal(upd.length, 0);
+    });
+    await assert.rejects(
+      () =>
+        asProbe(null, (tx) =>
+          tx.insert(schema.leaveRequests).values({ companyId: a.companyId, userId: a.people.amy.id, leaveTypeId: a.pto, startDate: "2026-12-02", endDate: "2026-12-02", dayPortion: "full", days: 1, status: "pending" }),
+        ),
+      (err) => /row-level security/.test(String((err as { cause?: unknown }).cause ?? err)),
+    );
+  });
+
+  test("an empty setting (a pooled connection after a scoped transaction) also sees nothing", async () => {
+    await asProbe(null, async (tx) => {
+      await tx.execute(sql`select set_config('app.company_id', '', true)`);
+      await tx.execute(sql`select set_config('app.cross_company', '', true)`);
+      assert.deepEqual(await ids(tx, "leave_requests", "id"), []);
     });
   });
 
-  test("inTransaction records its company, and ANY_COMPANY leaves it unset", async () => {
+  test("a named cross-company reason sees every company", async () => {
+    await asProbe(
+      null,
+      async (tx) => assert.deepEqual((await ids(tx, "leave_requests", "id")).sort(), [requestOf.a, requestOf.b].sort()),
+      CROSS_COMPANY.background,
+    );
+  });
+
+  test("inTransaction records its company or its cross-company reason, for that transaction only", async () => {
     const ctx = createTestContext(t.db);
-    const read = (tx: Transaction) => executeRows<{ v: string | null }>(tx, sql`select current_setting('app.company_id', true) as v`).then((r) => r[0]?.v ?? null);
-    assert.equal(await inTransaction(ctx, a.companyId, read), a.companyId);
-    assert.ok(["", null].includes(await inTransaction(ctx, ANY_COMPANY, read)));
-    assert.ok(["", null].includes(await t.db.transaction(read)), "the setting does not outlive the transaction");
+    const read = (tx: Transaction) =>
+      executeRows<{ company: string | null; reason: string | null }>(
+        tx,
+        sql`select current_setting('app.company_id', true) as company, current_setting('app.cross_company', true) as reason`,
+      ).then((r) => r[0]);
+    assert.equal((await inTransaction(ctx, a.companyId, read))?.company, a.companyId);
+    const cross = await inTransaction(ctx, crossCompany(CROSS_COMPANY.install), read);
+    assert.equal(cross?.reason, CROSS_COMPANY.install);
+    assert.ok(["", null].includes(cross?.company ?? null));
+    const after = await t.db.transaction(read);
+    assert.ok(["", null].includes(after?.company ?? null) && ["", null].includes(after?.reason ?? null), "the settings do not outlive the transaction");
   });
 });

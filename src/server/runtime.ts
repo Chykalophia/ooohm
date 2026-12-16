@@ -33,6 +33,7 @@ export function serviceContext(): ServiceContext {
   return {
     db,
     ...(erasureDb ? { erasureDb } : {}),
+    tenantIsolation: env.database.kind === "postgres" && env.database.rowLevelSecurity,
     ids: createUuidIdGenerator(),
     mailer: sendMail,
     defer: (task) => after(task),

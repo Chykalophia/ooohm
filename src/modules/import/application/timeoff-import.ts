@@ -46,7 +46,8 @@ import { selectTimeOffCompany } from "@/modules/import/domain/timeoff-mapping";
 import type { ServiceContext } from "@/server/context";
 import type { AuditEntry } from "@/modules/audit/read-model";
 import { findImportRunBySha, insertAuditEntries } from "@/modules/import/infrastructure/drizzle-imports.repository";
-import { ANY_COMPANY, inTransaction } from "@/modules/notifications";
+import { CROSS_COMPANY, crossCompany } from "@/db/tenant-scope";
+import { inTransaction } from "@/modules/notifications";
 import {
   actorEmailOf,
   importActorSource,
@@ -107,7 +108,7 @@ export async function importTimeOff(ctx: ServiceContext, input: TimeOffImportInp
   // Before any work: a typo here should not cost a whole dry run.
   actorEmailOf(input.actorEmail);
   try {
-    return await inTransaction(ctx, "companyId" in input.target ? input.target.companyId : ANY_COMPANY, async (tx) => {
+    return await inTransaction(ctx, "companyId" in input.target ? input.target.companyId : crossCompany(CROSS_COMPANY.import), async (tx) => {
       const report = await runImport(ctx, tx, input);
       if (report.outcome !== "applied") throw new RollBack(report);
       return report;

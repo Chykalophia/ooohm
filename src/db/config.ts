@@ -36,6 +36,12 @@ export interface PostgresConfig {
    */
   erasureUrl: string | undefined;
   /**
+   * `DATABASE_RLS=on`: row-level security is turned on in this database (`pnpm db:rls on`), so
+   * every read runs in a short transaction that names its company (`withCompany`). Off (the
+   * default), reads run as plain queries, as before. Set it before turning RLS on, never after.
+   */
+  rowLevelSecurity: boolean;
+  /**
    * Whether the driver may use named prepared statements. False behind a transaction
    * pooler (PgBouncer in transaction mode, Supavisor on 6543, Neon's `-pooler` host),
    * which hands each transaction a different server connection.
@@ -95,8 +101,8 @@ export function usesTransactionPooler(url: string, pooler?: string): boolean {
 
 /**
  * Reads the database settings: `OOOHM_DB`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`,
- * `DATABASE_ADMIN_URL`, `DATABASE_ERASURE_URL`, `DATABASE_POOLER`, `DATABASE_POOL_MAX`, `DATABASE_SERVERLESS`, `VERCEL` and
- * `OOOHM_DATA_DIR`.
+ * `DATABASE_ADMIN_URL`, `DATABASE_ERASURE_URL`, `DATABASE_POOLER`, `DATABASE_POOL_MAX`, `DATABASE_SERVERLESS`, `VERCEL`,
+ * `DATABASE_RLS` and `OOOHM_DATA_DIR`.
  *
  * @throws Error with a readable message when nothing usable is configured.
  */
@@ -124,12 +130,15 @@ export function resolveDatabaseConfig(env: Env): DatabaseConfig {
   if (pooler !== undefined && !["transaction", "session", "none"].includes(pooler)) {
     throw new Error(`DATABASE_POOLER must be "transaction", "session" or "none" (got "${pooler}").`);
   }
+  const rls = value(env, "DATABASE_RLS");
+  if (rls !== undefined && rls !== "on" && rls !== "off") throw new Error(`DATABASE_RLS must be "on" or "off" (got "${rls}").`);
   return {
     kind: "postgres",
     url,
     migrationUrl: value(env, "DATABASE_ADMIN_URL") ?? value(env, "DATABASE_URL_UNPOOLED") ?? url,
     separateOwner: value(env, "DATABASE_ADMIN_URL") !== undefined,
     erasureUrl: value(env, "DATABASE_ERASURE_URL"),
+    rowLevelSecurity: rls === "on",
     prepare: !usesTransactionPooler(url, pooler),
     max,
     idleTimeout: serverless ? SERVERLESS_IDLE_SECONDS : undefined,

@@ -144,3 +144,12 @@ export function resolveDatabaseConfig(env: Env): DatabaseConfig {
     idleTimeout: serverless ? SERVERLESS_IDLE_SECONDS : undefined,
   };
 }
+
+/**
+ * Whether reads must name their company (`ServiceContext.tenantIsolation`): row-level security
+ * is on in a Postgres database. Every context, the app's and each script's, takes it from here,
+ * so a process cannot miss `DATABASE_RLS=on` and read nothing.
+ */
+export function tenantIsolation(config: DatabaseConfig): boolean {
+  return config.kind === "postgres" && config.rowLevelSecurity;
+}

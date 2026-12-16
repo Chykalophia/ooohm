@@ -9,6 +9,7 @@ import { sendMail } from "@/lib/mail";
 import type { ServiceContext } from "./context";
 import { adapterRegistry } from "@/modules/integrations/registry";
 import { createUuidIdGenerator } from "@/shared/kernel/id-generator";
+import { tenantIsolation } from "@/db/config";
 
 const secrets = createSecretBox(env.WEBHOOK_ENCRYPTION_KEY);
 const webhookTargets = { allowInsecure: env.WEBHOOK_ALLOW_INSECURE, allowPrivate: env.WEBHOOK_ALLOW_PRIVATE };
@@ -33,7 +34,7 @@ export function serviceContext(): ServiceContext {
   return {
     db,
     ...(erasureDb ? { erasureDb } : {}),
-    tenantIsolation: env.database.kind === "postgres" && env.database.rowLevelSecurity,
+    tenantIsolation: tenantIsolation(env.database),
     ids: createUuidIdGenerator(),
     mailer: sendMail,
     defer: (task) => after(task),

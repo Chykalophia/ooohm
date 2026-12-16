@@ -23,7 +23,7 @@ if (arg !== undefined && !/^\d{4}$/.test(arg)) {
 }
 
 const handle = await openDatabase(config, { purpose: "pnpm job:rollover", max: 1 });
-const ctx = scriptContext(handle.db, "rollover job");
+const ctx = scriptContext(handle.db, config, "rollover job");
 
 try {
   const result = await runYearRollover(ctx, arg === undefined ? undefined : Number(arg));

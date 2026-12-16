@@ -39,6 +39,7 @@ import { activeContacts, recordLeaveChange } from "@/modules/audit/recording";
 import { commitThenNotify } from "@/modules/notifications";
 import { type CancelLeavePorts, cancelLeaveCore } from "@/modules/leave/application/cancel-leave-request";
 import { type SubmitLeavePorts, submitLeaveCore } from "@/modules/leave/application/submit-leave-request";
+import { withCompany } from "@/server/tenant";
 
 /** What a person fills in to ask for time off. */
 export interface SubmitLeaveInput extends LeaveDraft {
@@ -197,23 +198,25 @@ const EXPIRY_NUDGE_FROM = "11-01";
  * @throws DomainError `no_company`.
  */
 export async function listMyRequests(ctx: ServiceContext, actor: Actor, page?: PageCursor) {
-  const [settings, requests] = await Promise.all([
-    findCompanySettings(ctx.db, actor.companyId),
-    readPage({
-      cursor: page,
-      size: REQUESTS_PAGE_SIZE,
-      checks: REQUEST_KEY,
-      read: (request, limit) => listRequestsForUser(ctx.db, actor.companyId, actor.id, limit, request),
-      keyOf: (r) => [r.startDate, r.cursor, r.id],
-    }),
-  ]);
-  if (!settings) throw new DomainError("no_company");
-  const today = todayInTimeZone(settings.timezone, ctx.now());
-  return {
-    items: requests.items.map((r) => ({ ...r, cancellable: canCancelOn(r, today) })),
-    previous: requests.previous,
-    next: requests.next,
-  };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const [settings, requests] = await Promise.all([
+      findCompanySettings(ctx.db, actor.companyId),
+      readPage({
+        cursor: page,
+        size: REQUESTS_PAGE_SIZE,
+        checks: REQUEST_KEY,
+        read: (request, limit) => listRequestsForUser(ctx.db, actor.companyId, actor.id, limit, request),
+        keyOf: (r) => [r.startDate, r.cursor, r.id],
+      }),
+    ]);
+    if (!settings) throw new DomainError("no_company");
+    const today = todayInTimeZone(settings.timezone, ctx.now());
+    return {
+      items: requests.items.map((r) => ({ ...r, cancellable: canCancelOn(r, today) })),
+      previous: requests.previous,
+      next: requests.next,
+    };
+  });
 }
 
 /**
@@ -225,15 +228,17 @@ export async function listMyRequests(ctx: ServiceContext, actor: Actor, page?: P
  *   `no_company`.
  */
 export async function getMyRequest(ctx: ServiceContext, actor: Actor, id: string) {
-  if (!isUuid(id)) throw new DomainError("not_found");
-  const [settings, request] = await Promise.all([
-    findCompanySettings(ctx.db, actor.companyId),
-    findRequestOfUser(ctx.db, actor.companyId, actor.id, id),
-  ]);
-  if (!settings) throw new DomainError("no_company");
-  if (!request) throw new DomainError("not_found");
-  const today = todayInTimeZone(settings.timezone, ctx.now());
-  return { request: { ...request, cancellable: canCancelOn(request, today) }, timezone: settings.timezone };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    if (!isUuid(id)) throw new DomainError("not_found");
+    const [settings, request] = await Promise.all([
+      findCompanySettings(ctx.db, actor.companyId),
+      findRequestOfUser(ctx.db, actor.companyId, actor.id, id),
+    ]);
+    if (!settings) throw new DomainError("no_company");
+    if (!request) throw new DomainError("not_found");
+    const today = todayInTimeZone(settings.timezone, ctx.now());
+    return { request: { ...request, cancellable: canCancelOn(request, today) }, timezone: settings.timezone };
+  });
 }
 
 /** How far back "usually decides within…" looks, and how many decisions it needs first. */
@@ -282,67 +287,69 @@ function expiringItems(
  * @throws DomainError `no_company` when the actor's company is missing.
  */
 export async function getDashboard(ctx: ServiceContext, actor: Actor) {
-  const [settings, types, requests] = await Promise.all([
-    findCompanySettings(ctx.db, actor.companyId),
-    listLeaveTypesWithAllowance(ctx.db, actor.companyId),
-    // One more than shown, to know whether "Your requests" holds more.
-    listRequestsForUser(ctx.db, actor.companyId, actor.id, DASHBOARD_REQUESTS + 1),
-  ]);
-  if (!settings) throw new DomainError("no_company");
-  const now = ctx.now();
-  const today = todayInTimeZone(settings.timezone, now);
-  const lookaheadEnd = fromEpochDay(toEpochDay(today) + WORKING_DAY_LOOKAHEAD - 1);
-  const shown = requests.slice(0, DASHBOARD_REQUESTS);
-  // Who has each of my pending requests, and how long they usually take to decide.
-  const waitingOn = [...new Set(shown.filter((r) => r.status === "pending" && r.approverId && r.approverId !== actor.id).map((r) => r.approverId as string))];
-  const [balances, holidays, waits] = await Promise.all([
-    dashboardBalances(ctx, actor, settings.allowancePolicy, types, yearInTimeZone(settings.timezone, now)),
-    listHolidayDates(ctx.db, actor.companyId, today, lookaheadEnd),
-    medianDecisionHours(ctx.db, {
-      companyId: actor.companyId,
-      approverIds: waitingOn,
-      since: new Date(now.getTime() - TYPICAL_WAIT_DAYS * 86_400_000),
-      minSamples: TYPICAL_WAIT_MIN_DECISIONS,
-    }),
-  ]);
-  const typicalWait = new Map(waits.map((w) => [w.approverId, w.hours]));
-  return {
-    /**
-     * The person's latest {@link DASHBOARD_REQUESTS} requests (latest dates first), each
-     * with whether it can be cancelled today ({@link canCancelOn}).
-     */
-    requests: shown.map((r) => ({
-      ...r,
-      cancellable: canCancelOn(r, today),
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const [settings, types, requests] = await Promise.all([
+      findCompanySettings(ctx.db, actor.companyId),
+      listLeaveTypesWithAllowance(ctx.db, actor.companyId),
+      // One more than shown, to know whether "Your requests" holds more.
+      listRequestsForUser(ctx.db, actor.companyId, actor.id, DASHBOARD_REQUESTS + 1),
+    ]);
+    if (!settings) throw new DomainError("no_company");
+    const now = ctx.now();
+    const today = todayInTimeZone(settings.timezone, now);
+    const lookaheadEnd = fromEpochDay(toEpochDay(today) + WORKING_DAY_LOOKAHEAD - 1);
+    const shown = requests.slice(0, DASHBOARD_REQUESTS);
+    // Who has each of my pending requests, and how long they usually take to decide.
+    const waitingOn = [...new Set(shown.filter((r) => r.status === "pending" && r.approverId && r.approverId !== actor.id).map((r) => r.approverId as string))];
+    const [balances, holidays, waits] = await Promise.all([
+      dashboardBalances(ctx, actor, settings.allowancePolicy, types, yearInTimeZone(settings.timezone, now)),
+      listHolidayDates(ctx.db, actor.companyId, today, lookaheadEnd),
+      medianDecisionHours(ctx.db, {
+        companyId: actor.companyId,
+        approverIds: waitingOn,
+        since: new Date(now.getTime() - TYPICAL_WAIT_DAYS * 86_400_000),
+        minSamples: TYPICAL_WAIT_MIN_DECISIONS,
+      }),
+    ]);
+    const typicalWait = new Map(waits.map((w) => [w.approverId, w.hours]));
+    return {
       /**
-       * For a pending request with someone else: how long its approver usually takes, in
-       * hours (their median over {@link TYPICAL_WAIT_DAYS} days), or `null` with too
-       * little history to say.
+       * The person's latest {@link DASHBOARD_REQUESTS} requests (latest dates first), each
+       * with whether it can be cancelled today ({@link canCancelOn}).
        */
-      typicalWaitHours: r.status === "pending" && r.approverId ? (typicalWait.get(r.approverId) ?? null) : null,
-    })),
-    /** `required` or `heads_up` (approval turned off): how the request form words itself. */
-    approvalMode: readApprovalMode(settings.approvalMode),
-    /** Whether the person has more requests than the dashboard shows. */
-    moreRequests: requests.length > DASHBOARD_REQUESTS,
-    /**
-     * The form's default start date: the first working day from today (in the
-     * company's time zone), so the pre-filled request is never worth zero days.
-     */
-    defaultDate: nextWorkingDay(today, { workingDays: settings.workingDays, holidays }),
-    /** Active leave types in display order; the first is the form's default. */
-    leaveTypes: types.filter((t) => !t.archived).map(({ id, name, code, color }) => ({ id, name, code, color })),
-    /**
-     * The person's balances, without types they have no days of at all (nothing
-     * allotted and nothing booked), so "0 left of 0" never shows. Admin views keep them.
-     */
-    balances: balances && { ...balances, items: balances.items.filter((i) => !isEmptyBalance(i.balance)) },
-    /**
-     * From November 1 (company time zone): days of the main leave type (the first active
-     * one, the form's default, usually vacation) that will not carry into next year, so
-     * Home can say so once. Only that type: nobody should be told to use up sick days.
-     * Empty before November, and when nothing is left to lose.
-     */
-    expiring: balances && today >= `${balances.year}-${EXPIRY_NUDGE_FROM}` ? expiringItems(types, balances.items, settings.allowancePolicy) : [],
-  };
+      requests: shown.map((r) => ({
+        ...r,
+        cancellable: canCancelOn(r, today),
+        /**
+         * For a pending request with someone else: how long its approver usually takes, in
+         * hours (their median over {@link TYPICAL_WAIT_DAYS} days), or `null` with too
+         * little history to say.
+         */
+        typicalWaitHours: r.status === "pending" && r.approverId ? (typicalWait.get(r.approverId) ?? null) : null,
+      })),
+      /** `required` or `heads_up` (approval turned off): how the request form words itself. */
+      approvalMode: readApprovalMode(settings.approvalMode),
+      /** Whether the person has more requests than the dashboard shows. */
+      moreRequests: requests.length > DASHBOARD_REQUESTS,
+      /**
+       * The form's default start date: the first working day from today (in the
+       * company's time zone), so the pre-filled request is never worth zero days.
+       */
+      defaultDate: nextWorkingDay(today, { workingDays: settings.workingDays, holidays }),
+      /** Active leave types in display order; the first is the form's default. */
+      leaveTypes: types.filter((t) => !t.archived).map(({ id, name, code, color }) => ({ id, name, code, color })),
+      /**
+       * The person's balances, without types they have no days of at all (nothing
+       * allotted and nothing booked), so "0 left of 0" never shows. Admin views keep them.
+       */
+      balances: balances && { ...balances, items: balances.items.filter((i) => !isEmptyBalance(i.balance)) },
+      /**
+       * From November 1 (company time zone): days of the main leave type (the first active
+       * one, the form's default, usually vacation) that will not carry into next year, so
+       * Home can say so once. Only that type: nobody should be told to use up sick days.
+       * Empty before November, and when nothing is left to lose.
+       */
+      expiring: balances && today >= `${balances.year}-${EXPIRY_NUDGE_FROM}` ? expiringItems(types, balances.items, settings.allowancePolicy) : [],
+    };
+  });
 }

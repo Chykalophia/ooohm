@@ -535,7 +535,7 @@ export async function deactivatePerson(ctx: ServiceContext, actor: Actor, userId
     const now = ctx.now();
     const after = await updatePersonRow(tx, actor.companyId, before.id, { isActive: false });
     const sessionsRevoked = await deleteSessionsOf(tx, before.id);
-    const feedsRevoked = await revokeFeedsOnDeactivation(tx, before.id, actor.source, now);
+    const feedsRevoked = await revokeFeedsOnDeactivation(tx, actor.companyId, before.id, actor.source, now);
     const { reassigned, notify } = await rerouteApprovals(ctx, tx, actor, await listPendingAssignedTo(tx, actor.companyId, before.id));
 
     await recordAdminChange(tx, actor, {

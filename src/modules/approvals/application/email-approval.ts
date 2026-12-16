@@ -8,6 +8,7 @@ import type { ServiceContext } from "@/server/context";
 import { findRequestForReview } from "@/modules/leave/read-model";
 import { findActorById } from "@/modules/people/read-model";
 import { decideLeaveRequest } from "@/modules/approvals/application/approvals";
+import { withCompany } from "@/server/tenant";
 export { approveLinkFor } from "@/modules/approvals/application/approve-link";
 
 type Review = NonNullable<Awaited<ReturnType<typeof findRequestForReview>>>;
@@ -50,7 +51,7 @@ async function resolveLink(ctx: ServiceContext, token: string): Promise<{ approv
   if (!isUuid(requestId)) return { approval: { state: "invalid" } };
   const actor = await linkActor(ctx, approverId);
   if (!actor) return { approval: { state: "not_yours" } };
-  const request = await findRequestForReview(ctx.db, actor.companyId, requestId);
+  const request = await withCompany(ctx, actor.companyId, (c) => findRequestForReview(c.db, actor.companyId, requestId));
   if (!request) return { approval: { state: "invalid" } };
   if (request.approverId !== actor.id) return { approval: { state: "not_yours" } };
   if (request.status !== "pending") return { approval: { state: "decided", request } };
@@ -80,7 +81,7 @@ export async function approveFromEmail(ctx: ServiceContext, token: string): Prom
     const { code } = decided.error;
     if (code === "forbidden") return { state: "not_yours" };
     if (code === "invalid_transition" || code === "conflict") {
-      const now = await findRequestForReview(ctx.db, actor.companyId, approval.request.id);
+      const now = await withCompany(ctx, actor.companyId, (c) => findRequestForReview(c.db, actor.companyId, approval.request.id));
       if (!now) return { state: "invalid" };
       return now.approverId === actor.id ? { state: "decided", request: now } : { state: "not_yours" };
     }

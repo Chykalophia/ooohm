@@ -24,6 +24,7 @@ import type { SubmitLeaveInput } from "@/modules/leave/application/leave-request
 import { commitThenNotify } from "@/modules/notifications";
 import { type RemoveLeavePorts, removeLeaveCore } from "@/modules/leave/application/remove-leave-for";
 import { recarryMemberLeaveType } from "@/modules/balances";
+import { withCompany } from "@/server/tenant";
 import {
   type AddForAccessPorts,
   addForAccess,
@@ -76,14 +77,16 @@ export async function previewLeaveFor(
   userId: string,
   draft: LeaveDraft,
 ): Promise<{ cost: RequestCost; personName: string }> {
-  if (!isUuid(userId)) throw new DomainError("not_found");
-  const person = await findPerson(ctx.db, actor.companyId, userId);
-  const { seesBalance } = await addForAccess(accessPortsFor(ctx.db, actor.companyId), actor, person);
-  const assessment = seesBalance
-    ? await assessFor(ctx.db, actor, person as PersonRow, draft, seesBalance)
-    : await assessLeaveRequest(ctx.db, { id: userId, companyId: actor.companyId }, draft, { checkBalance: false });
-  const years = assessment.charges.map(({ year, days, before }) => ({ year, days, remainingAfter: seesBalance ? remainingAfter(before, days) : null }));
-  return { cost: { days: assessment.days, years }, personName: personLabel(person as PersonRow) };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    if (!isUuid(userId)) throw new DomainError("not_found");
+    const person = await findPerson(ctx.db, actor.companyId, userId);
+    const { seesBalance } = await addForAccess(accessPortsFor(ctx.db, actor.companyId), actor, person);
+    const assessment = seesBalance
+      ? await assessFor(ctx.db, actor, person as PersonRow, draft, seesBalance)
+      : await assessLeaveRequest(ctx.db, { id: userId, companyId: actor.companyId }, draft, { checkBalance: false });
+    const years = assessment.charges.map(({ year, days, before }) => ({ year, days, remainingAfter: seesBalance ? remainingAfter(before, days) : null }));
+    return { cost: { days: assessment.days, years }, personName: personLabel(person as PersonRow) };
+  });
 }
 
 /**

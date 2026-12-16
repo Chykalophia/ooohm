@@ -6,20 +6,17 @@ import type { Transaction } from "@/db/types";
  * Why a transaction may read or write more than one company's rows. Row-level security
  * (ADR-0004, migration 0032) is fail-closed: a transaction sees only the rows of the company it
  * names, and a transaction that names none sees nothing, unless it declares one of these
- * reasons. Each reason is a deliberate, reviewed exception; add one here, never inline, and
- * `tests/integration/rls.test.ts` checks the list against the code that declares them.
+ * reasons. Each reason is a deliberate, reviewed exception: add one here, never inline.
  */
 export const CROSS_COMPANY = {
   /** The first install creates the first company. */
   install: "install",
   /** An import that creates its own company. */
   import: "import",
-  /** The background tick: outbox delivery, retention and the year rollover run over every company. */
+  /** The background tick: outbox dispatch and webhook and adapter delivery run over every company's queue. */
   background: "background",
-  /** Looking up an API key or a calendar-feed token by its hash, before any company is known. */
+  /** Looking up an API key by its hash, before any company is known. */
   credentialLookup: "credential_lookup",
-  /** Sign-in and session reads, which Better Auth runs before any company is known. */
-  signIn: "sign_in",
 } as const;
 
 export type CrossCompanyReason = (typeof CROSS_COMPANY)[keyof typeof CROSS_COMPANY];

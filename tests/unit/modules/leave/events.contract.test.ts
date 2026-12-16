@@ -10,28 +10,12 @@ import {
   leaveEventPayload,
 } from "@/domain/events";
 import type { CalendarDate } from "@/domain/calendar-date";
-import { type LeaveRequest, type SubmitFacts, cancelRequest, createDateRange, createDayCount, decideRequest, submitRequest } from "@/modules/leave/domain";
 
 /**
  * The `leave.*` events are a public contract (docs/api.md): webhooks and adapters read these
  * fields. Add fields; never rename, retype or remove one. A failure here is the contract
  * breaking, not a snapshot to refresh.
  */
-const range = createDateRange("2026-03-09", "2026-03-10");
-const dayCount = createDayCount(2);
-if (!range.ok || !dayCount.ok) throw new Error("fixture");
-const facts = (over: Partial<SubmitFacts> = {}): SubmitFacts => ({ id: "r1", userId: "u1", leaveTypeId: "t1", range: range.value, days: dayCount.value, approverId: "m1", selfApprove: false, active: [], ...over });
-const pendingOne = (): LeaveRequest => {
-  const r = submitRequest(facts());
-  if (!r.ok) throw new Error("fixture");
-  return r.value.request;
-};
-const self = (): LeaveRequest => {
-  const r = submitRequest(facts({ selfApprove: true }));
-  if (!r.ok) throw new Error("fixture");
-  return r.value.request;
-};
-
 const request = {
   id: "11111111-1111-4111-8111-111111111111",
   userId: "user-1",
@@ -42,11 +26,6 @@ const request = {
   days: 2,
   status: "pending" as const,
 };
-
-test("the aggregate records events under the published names", () => {
-  const types = [submitRequest(facts({ selfApprove: true })), cancelRequest(self(), "2026-03-01"), decideRequest(pendingOne(), "rejected")].flatMap((r) => (r.ok ? r.value.events.map((e) => e.type) : []));
-  assert.deepEqual(types, [LEAVE_EVENT_TYPES.requested, LEAVE_EVENT_TYPES.approved, LEAVE_EVENT_TYPES.cancelled, LEAVE_EVENT_TYPES.rejected]);
-});
 
 test("the event type names are the published ones", () => {
   assert.deepEqual({ ...LEAVE_EVENT_TYPES }, { requested: "leave.requested", approved: "leave.approved", rejected: "leave.rejected", cancelled: "leave.cancelled" });

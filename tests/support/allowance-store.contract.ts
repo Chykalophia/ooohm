@@ -1,14 +1,25 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { AllowanceStore } from "@/modules/balances/ports";
+import type { YearDays } from "@/modules/leave/domain";
 
 export interface AllowanceWorld {
   store: AllowanceStore;
+  companyId: string;
   userId: string;
   otherUserId: string;
+  /** A member of the company who is deactivated. */
+  inactiveUserId: string;
   leaveTypeId: string;
   otherLeaveTypeId: string;
+  /** Places `userId` where a new allowance rule gives them `days` of `leaveTypeId` by default. */
+  ruleFor(userId: string, leaveTypeId: string, days: number): Promise<void>;
+  /** Stores a request of the person with its per-year split. */
+  book(booking: { userId: string; leaveTypeId: string; status: "pending" | "approved" | "rejected" | "cancelled"; split: YearDays[] }): Promise<void>;
 }
+
+/** An id no one has, in the shape the database expects. */
+const NOBODY = "00000000-0000-4000-8000-00000000abcd";
 
 /** Behaviour every `AllowanceStore` has; run on the in-memory fake (unit) and Drizzle (integration). */
 export function allowanceStoreContract(name: string, make: () => Promise<AllowanceWorld>, options: { skip?: string | false } = {}) {
@@ -59,6 +70,44 @@ export function allowanceStoreContract(name: string, make: () => Promise<Allowan
       assert.deepEqual(onlyA, ["me/A/2025", "me/A/2026"]);
       assert.deepEqual(await w.store.list({ userIds: [], years: [2026] }), []);
       assert.deepEqual(await w.store.list({ userIds: [w.userId], years: [2026], leaveTypeIds: [] }), []);
+    });
+
+    test("locking a member reads them and whether they are active; a stranger or another company's member reads as nothing", async () => {
+      const w = await make();
+      assert.deepEqual(await w.store.lockMember(w.companyId, w.userId), { id: w.userId, isActive: true });
+      assert.deepEqual(await w.store.lockMember(w.companyId, w.inactiveUserId), { id: w.inactiveUserId, isActive: false });
+      assert.equal(await w.store.lockMember(w.companyId, NOBODY), undefined);
+      assert.equal(await w.store.lockMember(NOBODY, w.userId), undefined);
+    });
+
+    test("defaults are each type's own until a rule places someone: then theirs, for that type only", async () => {
+      const w = await make();
+      const a = { id: w.leaveTypeId, defaultAllowanceDays: 25 };
+      const b = { id: w.otherLeaveTypeId, defaultAllowanceDays: null };
+      const before = await w.store.allowanceDefaults(w.companyId, [w.userId, w.otherUserId]);
+      assert.deepEqual([before(w.userId, a), before(w.userId, b)], [25, null]);
+      await w.ruleFor(w.userId, w.leaveTypeId, 30);
+      const after = await w.store.allowanceDefaults(w.companyId, [w.userId, w.otherUserId]);
+      assert.deepEqual([after(w.userId, a), after(w.otherUserId, a), after(w.userId, b)], [30, 25, null]);
+    });
+
+    test("booked days sum approved and pending apart, per year, leave out rejected and cancelled, and filter people, years and types", async () => {
+      const w = await make();
+      await w.book({ userId: w.userId, leaveTypeId: w.leaveTypeId, status: "approved", split: [{ year: 2026, days: 2 }, { year: 2027, days: 1 }] });
+      await w.book({ userId: w.userId, leaveTypeId: w.leaveTypeId, status: "pending", split: [{ year: 2026, days: 1 }] });
+      await w.book({ userId: w.userId, leaveTypeId: w.leaveTypeId, status: "cancelled", split: [{ year: 2026, days: 5 }] });
+      await w.book({ userId: w.userId, leaveTypeId: w.leaveTypeId, status: "rejected", split: [{ year: 2026, days: 5 }] });
+      await w.book({ userId: w.userId, leaveTypeId: w.otherLeaveTypeId, status: "approved", split: [{ year: 2026, days: 3 }] });
+      await w.book({ userId: w.otherUserId, leaveTypeId: w.leaveTypeId, status: "approved", split: [{ year: 2026, days: 4 }] });
+      const key = (r: { leaveTypeId: string; year: number; approved: number; pending: number }) =>
+        `${r.leaveTypeId === w.leaveTypeId ? "A" : "B"}/${r.year}: ${r.approved} + ${r.pending}`;
+      assert.deepEqual((await w.store.bookedDays({ userIds: [w.userId], years: [2026] })).map(key).sort(), ["A/2026: 2 + 1", "B/2026: 3 + 0"]);
+      const onlyA = await w.store.bookedDays({ userIds: [w.userId], years: [2026, 2027], leaveTypeIds: [w.leaveTypeId] });
+      assert.deepEqual(onlyA.map(key).sort(), ["A/2026: 2 + 1", "A/2027: 1 + 0"]);
+      assert.ok(onlyA.every((r) => r.userId === w.userId));
+      assert.deepEqual(await w.store.bookedDays({ userIds: [], years: [2026] }), []);
+      assert.deepEqual(await w.store.bookedDays({ userIds: [w.userId], years: [] }), []);
+      assert.deepEqual(await w.store.bookedDays({ userIds: [w.userId], years: [2026], leaveTypeIds: [] }), []);
     });
   });
 }

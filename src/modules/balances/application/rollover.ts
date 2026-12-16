@@ -3,20 +3,16 @@ import type { Transaction } from "@/db/types";
 import { type AllowancePolicy, resolveAllowancePolicy } from "@/modules/balances/domain/allowance-policy";
 import { bySystem, CHANGE_PROCESSES, type ChangeSource } from "@/domain/change-source";
 import { DomainError } from "@/domain/errors";
-import type { BalanceChangeReason } from "@/domain/events";
 import { yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
-import { insertMissingAllowances, listAllowances, sumBookedDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
 import { listCompanies } from "@/modules/calendar/read-model";
 import { listActiveLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
-import { listActiveMembers, lockMember } from "@/modules/people/read-model";
-import type { StoredAllowance } from "@/modules/balances/ports";
+import { listActiveMembers } from "@/modules/people/read-model";
 import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";
-import { balanceInputs, loadAllowanceDefaults } from "@/modules/balances/application/balances";
 import { inTransaction } from "@/modules/notifications";
 import { createDrizzleAllowanceStore } from "@/modules/balances/infrastructure/drizzle-allowance-store";
-import { type LeaveTypeForRollover, rollType } from "@/modules/balances/application/roll-over-year";
+import { type LeaveTypeForRollover, type RollMemberJob, rollMember } from "@/modules/balances/application/roll-over-year";
 
 /** What one run changed. A second run over the same data reports zeros. */
 export interface RolloverResult {
@@ -36,18 +32,7 @@ export interface RolloverResult {
 /** Records one allowance row the rollover created or changed; {@link recordAllowanceChange} by default. */
 export type AllowanceChangeRecorder = (tx: Transaction, change: Parameters<typeof recordAllowanceChange>[1]) => Promise<void>;
 
-interface MemberRollover {
-  companyId: string;
-  timezone: string;
-  policy: AllowancePolicy;
-  memberId: string;
-  memberCreatedAt: Date;
-  /** Active types that count against allowance. */
-  types: readonly LeaveTypeForRollover[];
-  /** Whether to create current-year rows from defaults (the nightly run does; a re-carry does not). */
-  createDefaults: boolean;
-  closingYear: number;
-  currentYear: number;
+interface MemberRollover extends RollMemberJob {
   /** Recorded on every row it writes: the rollover itself, or the edit that re-carried. */
   source: ChangeSource;
   record: AllowanceChangeRecorder;
@@ -57,57 +42,18 @@ interface MemberRollover {
 const ROLLOVER_SOURCE = bySystem(CHANGE_PROCESSES.yearRollover);
 
 /**
- * Rolls one person over, in one transaction under their member lock (the same lock
- * submit takes), so a request submitted meanwhile is either fully counted or not at all.
+ * Rolls one person over ({@link rollMember}) inside `tx`, on the Drizzle allowance store, so
+ * the member lock and every row it writes belong to the one transaction.
  */
-async function rollMember(tx: Transaction, job: MemberRollover): Promise<{ carried: number; created: number }> {
-  const member = await lockMember(tx, job.companyId, job.memberId);
-  if (!member?.isActive) return { carried: 0, created: 0 };
-  const nextYear = job.closingYear + 1;
-  let carried = 0;
-  let created = 0;
-
-  // The member's own defaults (allowance rules for their department and level), read
-  // under their lock so a move between departments is either fully seen or not at all.
-  const defaults = await loadAllowanceDefaults(tx, job.companyId, [member.id]);
-  const own = job.types.map((t) => ({ ...t, defaultAllowanceDays: defaults(member.id, t) }));
-  const noDefaultTypes = own.filter((t) => t.defaultAllowanceDays === null);
-  const defaultTypes = job.createDefaults
-    ? own.flatMap((t) => (t.defaultAllowanceDays !== null ? [{ ...t, defaultAllowanceDays: t.defaultAllowanceDays }] : []))
-    : [];
-  // Someone who joined after the closing year had no balance in it, so carries nothing.
-  const carryTypes = yearInTimeZone(job.timezone, job.memberCreatedAt) <= job.closingYear ? own.filter((t) => t.carryoverEnabled) : [];
-  const carryIds = new Set(carryTypes.map((t) => t.id));
-  const types = [...carryTypes, ...noDefaultTypes.filter((t) => !carryIds.has(t.id))];
-  if (types.length > 0) {
-    const allowanceRows = await listAllowances(tx, {
-      userIds: [member.id],
-      years: [job.closingYear, nextYear],
-      leaveTypeIds: types.map((t) => t.id),
-    });
-    const bookedRows = await sumBookedDays(tx, { userIds: [member.id], years: [job.closingYear], leaveTypeIds: [...carryIds] });
-    const inputs = balanceInputs(allowanceRows, bookedRows, defaults);
-    const world = {
+function rollMemberIn(tx: Transaction, job: MemberRollover): Promise<{ carried: number; created: number }> {
+  const { source, record, ...facts } = job;
+  return rollMember(
+    {
       store: createDrizzleAllowanceStore(tx),
-      record: (change: { reason: BalanceChangeReason; before: StoredAllowance | null; after: StoredAllowance }) =>
-        job.record(tx, { companyId: job.companyId, source: job.source, ...change }),
-    };
-
-    for (const leaveType of types) {
-      const outcome = await rollType(world, job, { memberId: member.id, leaveType, carryIds, inputs, nextYear });
-      if (outcome === "carried") carried++;
-      else if (outcome === "created") created++;
-    }
-  }
-
-  const createdRows = await insertMissingAllowances(
-    tx,
-    defaultTypes.map((t) => ({ userId: member.id, leaveTypeId: t.id, year: job.currentYear, days: t.defaultAllowanceDays })),
+      record: (change) => record(tx, { companyId: job.companyId, source, ...change }),
+    },
+    facts,
   );
-  for (const after of createdRows) {
-    await job.record(tx, { companyId: job.companyId, reason: "allowance_created", before: null, after, source: job.source });
-  }
-  return { carried, created: created + createdRows.length };
 }
 
 /**
@@ -142,7 +88,7 @@ export async function recarryMemberLeaveType(
 ): Promise<{ carried: number; created: number }> {
   const t = job.leaveType;
   if (t.archivedAt !== null || !t.countsAgainstAllowance) return { carried: 0, created: 0 };
-  return rollMember(tx, {
+  return rollMemberIn(tx, {
     companyId: job.companyId,
     timezone: job.timezone,
     policy: job.policy,
@@ -215,7 +161,7 @@ export async function runYearRollover(ctx: ServiceContext, fromYear?: number): P
     let created = 0;
     for (const member of members) {
       const changes = await inTransaction(ctx, company.id, (tx) =>
-        rollMember(tx, {
+        rollMemberIn(tx, {
           companyId: company.id,
           timezone: company.timezone,
           policy,

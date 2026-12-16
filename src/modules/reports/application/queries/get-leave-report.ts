@@ -23,6 +23,7 @@ import { listDepartments } from "@/modules/organisation/read-model";
 import { listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import { listReportPeople, listReportRequestDays } from "@/modules/reports/infrastructure/drizzle-reports.repository";
 import { loadBalances } from "@/modules/balances";
+import { withCompany } from "@/server/tenant";
 
 /** Which slice of the leave a report shows. */
 export interface LeaveReportQuery {
@@ -87,54 +88,56 @@ function remainingByPerson(
  * @throws DomainError `not_found` for anyone but admins and managers, `no_company`.
  */
 export async function getLeaveReport(ctx: ServiceContext, actor: Actor, query: LeaveReportQuery = {}) {
-  if (!canViewReports(actor)) throw new DomainError("not_found");
-  const scope = reportScopeFor(actor);
-  const managerId = scope.kind === "team" ? scope.managerId : null;
-  const [company, departments, types, everyone] = await Promise.all([
-    findCompany(ctx.db, actor.companyId),
-    listDepartments(ctx.db, actor.companyId),
-    listLeaveTypesWithAllowance(ctx.db, actor.companyId),
-    listReportPeople(ctx.db, actor.companyId, { managerId, departmentId: null }),
-  ]);
-  if (!company) throw new DomainError("no_company");
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    if (!canViewReports(actor)) throw new DomainError("not_found");
+    const scope = reportScopeFor(actor);
+    const managerId = scope.kind === "team" ? scope.managerId : null;
+    const [company, departments, types, everyone] = await Promise.all([
+      findCompany(ctx.db, actor.companyId),
+      listDepartments(ctx.db, actor.companyId),
+      listLeaveTypesWithAllowance(ctx.db, actor.companyId),
+      listReportPeople(ctx.db, actor.companyId, { managerId, departmentId: null }),
+    ]);
+    if (!company) throw new DomainError("no_company");
 
-  const today = todayInTimeZone(company.timezone, ctx.now());
-  const current = Number(today.slice(0, 4));
-  const { year: asked } = query;
-  const year = asked !== undefined && Number.isInteger(asked) && asked >= MIN_CALENDAR_YEAR && asked <= MAX_CALENDAR_YEAR ? asked : current;
-  // Only a department of this company narrows the report; anything else means everyone.
-  const department = departments.find((d) => d.id === query.departmentId) ?? null;
-  const people = department ? everyone.filter((p) => p.departmentId === department.id) : everyone;
-  const userIds = people.map((p) => p.id);
-  const years = Array.from({ length: REPORT_TREND_YEARS }, (_, i) => year - REPORT_TREND_YEARS + 1 + i);
-  const showsBalances = canSeeReportBalances(actor, company.managersSeeDetails);
+    const today = todayInTimeZone(company.timezone, ctx.now());
+    const current = Number(today.slice(0, 4));
+    const { year: asked } = query;
+    const year = asked !== undefined && Number.isInteger(asked) && asked >= MIN_CALENDAR_YEAR && asked <= MAX_CALENDAR_YEAR ? asked : current;
+    // Only a department of this company narrows the report; anything else means everyone.
+    const department = departments.find((d) => d.id === query.departmentId) ?? null;
+    const people = department ? everyone.filter((p) => p.departmentId === department.id) : everyone;
+    const userIds = people.map((p) => p.id);
+    const years = Array.from({ length: REPORT_TREND_YEARS }, (_, i) => year - REPORT_TREND_YEARS + 1 + i);
+    const showsBalances = canSeeReportBalances(actor, company.managersSeeDetails);
 
-  const [rows, holidays, balanceOf] = await Promise.all([
-    listReportRequestDays(ctx.db, actor.companyId, userIds, years),
-    listHolidayDates(ctx.db, actor.companyId, `${year - 1}-01-01`, `${year}-12-31`),
-    showsBalances ? loadBalances(ctx.db, { companyId: actor.companyId, allowancePolicy: company.allowancePolicy, leaveTypes: types, userIds, years: [year] }) : null,
-  ]);
-  const requests = toReportRequests(rows);
+    const [rows, holidays, balanceOf] = await Promise.all([
+      listReportRequestDays(ctx.db, actor.companyId, userIds, years),
+      listHolidayDates(ctx.db, actor.companyId, `${year - 1}-01-01`, `${year}-12-31`),
+      showsBalances ? loadBalances(ctx.db, { companyId: actor.companyId, allowancePolicy: company.allowancePolicy, leaveTypes: types, userIds, years: [year] }) : null,
+    ]);
+    const requests = toReportRequests(rows);
 
-  const remaining = balanceOf ? remainingByPerson(balanceOf, people, types, year) : null;
+    const remaining = balanceOf ? remainingByPerson(balanceOf, people, types, year) : null;
 
-  // Archived types only where someone still has leave of them in the trend's years.
-  const used = new Set(requests.map((r) => r.leaveTypeId));
-  const leaveTypes = types.filter((t) => !t.archived || used.has(t.id)).map(({ id, name, color }) => ({ id, name, color }));
+    // Archived types only where someone still has leave of them in the trend's years.
+    const used = new Set(requests.map((r) => r.leaveTypeId));
+    const leaveTypes = types.filter((t) => !t.archived || used.has(t.id)).map(({ id, name, color }) => ({ id, name, color }));
 
-  const report: LeaveReport = buildLeaveReport({
-    year,
-    today,
-    workingDays: company.workingDays,
-    holidays,
-    leaveTypes,
-    departments: department ? [department] : departments,
-    people: people.map((p) => ({ id: p.id, name: teamLabel(p), departmentId: p.departmentId, isActive: p.isActive })),
-    requests,
-    remaining,
+    const report: LeaveReport = buildLeaveReport({
+      year,
+      today,
+      workingDays: company.workingDays,
+      holidays,
+      leaveTypes,
+      departments: department ? [department] : departments,
+      people: people.map((p) => ({ id: p.id, name: teamLabel(p), departmentId: p.departmentId, isActive: p.isActive })),
+      requests,
+      remaining,
+    });
+    const nav: ReportNav = { year, current };
+    return { nav, departments, department, scope, report };
   });
-  const nav: ReportNav = { year, current };
-  return { nav, departments, department, scope, report };
 }
 
 /**

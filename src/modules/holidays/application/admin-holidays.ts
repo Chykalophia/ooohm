@@ -37,6 +37,7 @@ import {
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { type HolidayFact, type RecountOutcome, recountLeave } from "@/modules/leave";
 import { commitThenNotify, inTransaction } from "@/modules/notifications";
+import { withCompany } from "@/server/tenant";
 
 function payload(row: HolidayRow): Unattributed<HolidayEventPayload> {
   return { holidayId: row.id, date: row.date, name: row.name };
@@ -71,15 +72,17 @@ function assertYear(year: number): void {
  * @throws DomainError `forbidden`, `no_company` or `invalid_input`.
  */
 export async function listHolidaysForAdmin(ctx: ServiceContext, actor: Actor, year?: number): Promise<{ year: number; holidays: HolidayRow[] }> {
-  assertCanAdminister(actor);
-  let shown = year;
-  if (shown === undefined) {
-    const company = await findCompany(ctx.db, actor.companyId);
-    if (!company) throw new DomainError("no_company");
-    shown = yearInTimeZone(company.timezone, ctx.now());
-  }
-  assertYear(shown);
-  return { year: shown, holidays: await listHolidayRows(ctx.db, actor.companyId, `${shown}-01-01`, `${shown}-12-31`) };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    let shown = year;
+    if (shown === undefined) {
+      const company = await findCompany(ctx.db, actor.companyId);
+      if (!company) throw new DomainError("no_company");
+      shown = yearInTimeZone(company.timezone, ctx.now());
+    }
+    assertYear(shown);
+    return { year: shown, holidays: await listHolidayRows(ctx.db, actor.companyId, `${shown}-01-01`, `${shown}-12-31`) };
+  });
 }
 
 /** Locks the company for a change that recounts several people's leave, and checks the admin. */

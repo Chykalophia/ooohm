@@ -30,6 +30,7 @@ import {
 } from "@/modules/organisation/infrastructure/drizzle-leave-types.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications";
+import { withCompany } from "@/server/tenant";
 
 export type { LeaveTypeRow };
 
@@ -81,17 +82,21 @@ async function uniqueCode<T>(work: () => Promise<T>): Promise<T> {
  * @throws DomainError `forbidden` for a non-admin.
  */
 export async function listLeaveTypesForAdmin(ctx: ServiceContext, actor: Actor): Promise<LeaveTypeRow[]> {
-  assertCanAdminister(actor);
-  return listAllLeaveTypes(ctx.db, actor.companyId);
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    return listAllLeaveTypes(ctx.db, actor.companyId);
+  });
 }
 
 /** @throws DomainError `forbidden` or `not_found`. */
 export async function getLeaveTypeForAdmin(ctx: ServiceContext, actor: Actor, id: string): Promise<LeaveTypeRow> {
-  assertCanAdminister(actor);
-  if (!isUuid(id)) throw new DomainError("not_found");
-  const row = await findLeaveTypeForAdmin(ctx.db, actor.companyId, id);
-  if (!row) throw new DomainError("not_found");
-  return row;
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    if (!isUuid(id)) throw new DomainError("not_found");
+    const row = await findLeaveTypeForAdmin(ctx.db, actor.companyId, id);
+    if (!row) throw new DomainError("not_found");
+    return row;
+  });
 }
 
 /**

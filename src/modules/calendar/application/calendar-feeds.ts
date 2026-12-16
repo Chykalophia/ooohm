@@ -33,6 +33,7 @@ import { lockMember } from "@/modules/people/read-model";
 import { toTeamEntry } from "@/modules/calendar/application/calendar";
 import { inTransaction } from "@/modules/notifications";
 import { scopeOf } from "@/modules/calendar/application/calendar-scope";
+import { withCompany } from "@/server/tenant";
 
 /** A live feed as its owner sees it. The link itself is never shown again after issue. */
 export interface FeedSummary {
@@ -80,16 +81,18 @@ export async function listCalendarFeeds(
   ctx: ServiceContext,
   actor: Actor,
 ): Promise<{ timezone: string; feeds: Record<FeedKind, FeedSummary | null> }> {
-  const [settings, rows] = await Promise.all([
-    findCompanySettings(ctx.db, actor.companyId),
-    listLiveFeeds(ctx.db, actor.id),
-  ]);
-  if (!settings) throw new DomainError("no_company");
-  const summary = (kind: FeedKind) => {
-    const row = rows.find((r) => r.kind === kind);
-    return row ? { createdAt: row.createdAt, lastUsedAt: row.lastUsedAt, hint: row.tokenHint } : null;
-  };
-  return { timezone: settings.timezone, feeds: { personal: summary("personal"), team: summary("team") } };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const [settings, rows] = await Promise.all([
+      findCompanySettings(ctx.db, actor.companyId),
+      listLiveFeeds(ctx.db, actor.id),
+    ]);
+    if (!settings) throw new DomainError("no_company");
+    const summary = (kind: FeedKind) => {
+      const row = rows.find((r) => r.kind === kind);
+      return row ? { createdAt: row.createdAt, lastUsedAt: row.lastUsedAt, hint: row.tokenHint } : null;
+    };
+    return { timezone: settings.timezone, feeds: { personal: summary("personal"), team: summary("team") } };
+  });
 }
 
 /** Runs `work` for the actor under their member lock, refusing an inactive member. */
@@ -109,8 +112,10 @@ async function asMember<T>(ctx: ServiceContext, actor: Actor, work: (tx: Transac
  * doesn't count, since it serves nothing here. Two queries.
  */
 export async function shouldSuggestCalendarFeed(ctx: ServiceContext, actor: Actor): Promise<boolean> {
-  const [approved, linked] = await Promise.all([hasApprovedRequest(ctx.db, actor.companyId, actor.id), hasLiveFeedIn(ctx.db, actor.companyId, actor.id)]);
-  return approved && !linked;
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const [approved, linked] = await Promise.all([hasApprovedRequest(ctx.db, actor.companyId, actor.id), hasLiveFeedIn(ctx.db, actor.companyId, actor.id)]);
+    return approved && !linked;
+  });
 }
 
 /**

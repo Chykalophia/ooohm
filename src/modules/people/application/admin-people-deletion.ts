@@ -58,6 +58,7 @@ import { findPerson, listActiveAdmins, lockPerson, type PersonRow } from "@/modu
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications";
 import { type DeletionCountsDone, executeDeletion } from "./admin-people-erasure";
+import { withCompany } from "@/server/tenant";
 
 export type { DeletionCountsDone } from "./admin-people-erasure";
 export { exportPersonRecords } from "./admin-people-export";
@@ -110,22 +111,24 @@ async function loadFacts(ex: Executor, companyId: string, person: PersonRow) {
  *   someone already deleted), `no_company`.
  */
 export async function getDeletionPreview(ctx: ServiceContext, actor: Actor, userId: string): Promise<DeletionPreview> {
-  assertCanAdminister(actor);
-  const [person, company] = await Promise.all([findPerson(ctx.db, actor.companyId, userId), findCompany(ctx.db, actor.companyId)]);
-  if (!person) throw new DomainError("not_found");
-  if (!company) throw new DomainError("no_company");
-  const [facts, counts] = await Promise.all([loadFacts(ctx.db, actor.companyId, person), countDeletionFacts(ctx.db, actor.companyId, person.id)]);
-  const blockers = deletionBlockers(facts);
-  return {
-    person,
-    confirmName: confirmationTarget(person),
-    blockers,
-    blocked: isBlocked(blockers),
-    counts,
-    describe: { scrubbed: describeDeletion("scrubbed", counts), records_kept: describeDeletion("records_kept", counts) },
-    deletionGrace: company.deletionGrace,
-    scrubWaiting: person.scrubScheduledAt !== null && person.scrubScheduledAt.getTime() <= ctx.now().getTime() && isBlocked(blockers),
-  };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const [person, company] = await Promise.all([findPerson(ctx.db, actor.companyId, userId), findCompany(ctx.db, actor.companyId)]);
+    if (!person) throw new DomainError("not_found");
+    if (!company) throw new DomainError("no_company");
+    const [facts, counts] = await Promise.all([loadFacts(ctx.db, actor.companyId, person), countDeletionFacts(ctx.db, actor.companyId, person.id)]);
+    const blockers = deletionBlockers(facts);
+    return {
+      person,
+      confirmName: confirmationTarget(person),
+      blockers,
+      blocked: isBlocked(blockers),
+      counts,
+      describe: { scrubbed: describeDeletion("scrubbed", counts), records_kept: describeDeletion("records_kept", counts) },
+      deletionGrace: company.deletionGrace,
+      scrubWaiting: person.scrubScheduledAt !== null && person.scrubScheduledAt.getTime() <= ctx.now().getTime() && isBlocked(blockers),
+    };
+  });
 }
 
 

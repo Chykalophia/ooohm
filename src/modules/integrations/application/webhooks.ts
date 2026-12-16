@@ -48,6 +48,7 @@ import {
 } from "@/modules/integrations/infrastructure/drizzle-webhooks.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications";
+import { withCompany } from "@/server/tenant";
 
 /** Deliveries shown on an endpoint's page. */
 export const DELIVERIES_PAGE_SIZE = 25;
@@ -125,15 +126,17 @@ async function withEndpoint<T>(ctx: ServiceContext, actor: Actor, id: string, wo
  * @throws DomainError `forbidden`.
  */
 export async function listWebhookEndpoints(ctx: ServiceContext, actor: Actor) {
-  assertCanAdminister(actor);
-  const [company, rows] = await Promise.all([findCompany(ctx.db, actor.companyId), listEndpoints(ctx.db, actor.companyId)]);
-  return {
-    timezone: company?.timezone ?? "UTC",
-    endpoints: rows.map((r) => ({
-      ...view(r),
-      latest: r.latest ? { status: r.latest.status as WebhookDeliveryRow["status"], at: new Date(r.latest.at) } : null,
-    })),
-  };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const [company, rows] = await Promise.all([findCompany(ctx.db, actor.companyId), listEndpoints(ctx.db, actor.companyId)]);
+    return {
+      timezone: company?.timezone ?? "UTC",
+      endpoints: rows.map((r) => ({
+        ...view(r),
+        latest: r.latest ? { status: r.latest.status as WebhookDeliveryRow["status"], at: new Date(r.latest.at) } : null,
+      })),
+    };
+  });
 }
 
 /**
@@ -143,18 +146,20 @@ export async function listWebhookEndpoints(ctx: ServiceContext, actor: Actor) {
  * @throws DomainError `forbidden` or `not_found` (another company's, or deleted).
  */
 export async function getWebhookEndpoint(ctx: ServiceContext, actor: Actor, id: string, page?: PageCursor) {
-  assertCanAdminister(actor);
-  if (!isUuid(id)) throw new DomainError("not_found");
-  const [company, row] = await Promise.all([findCompany(ctx.db, actor.companyId), findEndpoint(ctx.db, actor.companyId, id)]);
-  if (!row) throw new DomainError("not_found");
-  const deliveries = await readPage({
-    cursor: page,
-    size: DELIVERIES_PAGE_SIZE,
-    checks: DELIVERY_KEY,
-    read: (request, limit) => listDeliveries(ctx.db, id, limit, request),
-    keyOf: (d) => [d.cursor, d.id],
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    if (!isUuid(id)) throw new DomainError("not_found");
+    const [company, row] = await Promise.all([findCompany(ctx.db, actor.companyId), findEndpoint(ctx.db, actor.companyId, id)]);
+    if (!row) throw new DomainError("not_found");
+    const deliveries = await readPage({
+      cursor: page,
+      size: DELIVERIES_PAGE_SIZE,
+      checks: DELIVERY_KEY,
+      read: (request, limit) => listDeliveries(ctx.db, id, limit, request),
+      keyOf: (d) => [d.cursor, d.id],
+    });
+    return { timezone: company?.timezone ?? "UTC", endpoint: view(row), deliveries: deliveries.items, deliveryPages: deliveries };
   });
-  return { timezone: company?.timezone ?? "UTC", endpoint: view(row), deliveries: deliveries.items, deliveryPages: deliveries };
 }
 
 /**

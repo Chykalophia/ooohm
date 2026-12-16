@@ -32,6 +32,7 @@ import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording"
 import { removeRulesOf } from "@/modules/balances";
 import { rerouteApprovals } from "@/modules/approvals";
 import { commitThenNotify, inTransaction } from "@/modules/notifications";
+import { withCompany } from "@/server/tenant";
 
 function payload(row: DepartmentRow): Unattributed<DepartmentEventPayload> {
   return { departmentId: row.id, name: row.name, managerId: row.managerId, maxOff: row.maxOff };
@@ -54,12 +55,14 @@ async function uniqueName<T>(work: () => Promise<T>): Promise<T> {
  * @throws DomainError `forbidden` for a non-admin.
  */
 export async function listDepartmentsForAdmin(ctx: ServiceContext, actor: Actor) {
-  assertCanAdminister(actor);
-  const rows = await listDepartmentsWithCounts(ctx.db, actor.companyId);
-  return rows.map(({ managerEmail, managerName, ...row }) => ({
-    ...row,
-    managerName: row.managerId ? personLabel({ name: managerName ?? "", email: managerEmail ?? "" }) : null,
-  }));
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const rows = await listDepartmentsWithCounts(ctx.db, actor.companyId);
+    return rows.map(({ managerEmail, managerName, ...row }) => ({
+      ...row,
+      managerName: row.managerId ? personLabel({ name: managerName ?? "", email: managerEmail ?? "" }) : null,
+    }));
+  });
 }
 
 /**
@@ -68,9 +71,11 @@ export async function listDepartmentsForAdmin(ctx: ServiceContext, actor: Actor)
  * @throws DomainError `forbidden` for a non-admin.
  */
 export async function listDepartmentManagerChoices(ctx: ServiceContext, actor: Actor) {
-  assertCanAdminister(actor);
-  const names = await listPeopleNames(ctx.db, actor.companyId);
-  return names.filter((n) => n.isActive).map((n) => ({ id: n.id, label: personLabel(n) }));
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const names = await listPeopleNames(ctx.db, actor.companyId);
+    return names.filter((n) => n.isActive).map((n) => ({ id: n.id, label: personLabel(n) }));
+  });
 }
 
 /**

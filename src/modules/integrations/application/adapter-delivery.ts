@@ -8,6 +8,11 @@ import { buildEnvelope, retryDelayMs } from "@/modules/integrations/domain/integ
 import { log } from "@/lib/log";
 import { describeTransportError } from "@/lib/safe-fetch";
 import type { ServiceContext } from "@/server/context";
+import { CROSS_COMPANY, crossCompany } from "@/db/tenant-scope";
+import { withCompany } from "@/server/tenant";
+
+/** Delivery runs over every company's queue: each of its reads and writes names that reason. */
+const BACKGROUND = crossCompany(CROSS_COMPANY.background);
 import {
   type AdapterOutcome,
   type ClaimedAdapterDelivery,
@@ -102,7 +107,7 @@ function adapterOutcome(attempts: number, error: string | null, at: Date, random
 async function recordOutcome(ctx: ServiceContext, claim: AdapterClaim, outcome: AdapterOutcome, fields: LogFields): Promise<boolean> {
   try {
     // Dropped: another worker took the delivery over, and its attempt is the one that counts.
-    if (!(await recordAdapterOutcome(ctx.db, claim, outcome))) {
+    if (!(await withCompany(ctx, BACKGROUND, (c) => recordAdapterOutcome(c.db, claim, outcome)))) {
       log.warn(fields, "adapter_delivery_outcome_dropped");
       return false;
     }
@@ -153,7 +158,9 @@ export async function deliverDueAdapterEvents(ctx: ServiceContext, deps: Adapter
 
   while (result.attempted < limit && !deps.signal?.aborted) {
     const start = now();
-    const [claim] = await claimDueAdapterDeliveries(ctx.db, { now: start, leaseUntil: new Date(start.getTime() + ADAPTER_LEASE_MS), limit: 1 });
+    const [claim] = await withCompany(ctx, BACKGROUND, (c) =>
+      claimDueAdapterDeliveries(c.db, { now: start, leaseUntil: new Date(start.getTime() + ADAPTER_LEASE_MS), limit: 1 }),
+    );
     if (!claim) break;
     result.attempted++;
 
@@ -162,7 +169,7 @@ export async function deliverDueAdapterEvents(ctx: ServiceContext, deps: Adapter
     if (error === STOPPED) {
       result.attempted--;
       try {
-        const released = await releaseAdapterClaim(ctx.db, claim, now());
+        const released = await withCompany(ctx, BACKGROUND, (c) => releaseAdapterClaim(c.db, claim, now()));
         log.info({ ...fields, released }, "adapter_delivery_released");
       } catch (err) {
         // Its lease runs out instead, and that costs it one attempt.

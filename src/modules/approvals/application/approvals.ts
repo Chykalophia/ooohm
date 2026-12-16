@@ -26,6 +26,7 @@ import { alsoOffFor } from "@/modules/calendar";
 import { activeContacts, recordLeaveChange } from "@/modules/audit/recording";
 import { commitThenNotify } from "@/modules/notifications";
 import { type DecideLeavePorts, decideLeaveCore } from "@/modules/approvals/application/decide-leave-request";
+import { withCompany } from "@/server/tenant";
 
 export type Decision = "approve" | "reject";
 
@@ -147,26 +148,28 @@ export async function getApprovalTriage(
   actor: Actor,
   { view = "mine", page, size = INBOX_PAGE_SIZE }: { view?: ApprovalsView; page?: PageCursor | undefined; size?: number } = {},
 ) {
-  const scope = scopeFor(actor);
-  const tab: ApprovalsView = view === "others" && !scope.isAdmin ? "mine" : view;
-  const [needsYouTotal, waitingTotal, settings] = await Promise.all([
-    countInbox(ctx.db, { ...scope, part: "mine" }),
-    scope.isAdmin ? countInbox(ctx.db, { ...scope, part: "others" }) : Promise.resolve(0),
-    findCompanySettings(ctx.db, actor.companyId),
-  ]);
-  const base = { view: tab, needsYouTotal, waitingTotal, settledDays: SETTLED_DAYS, timeZone: settings?.timezone ?? "UTC" };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const scope = scopeFor(actor);
+    const tab: ApprovalsView = view === "others" && !scope.isAdmin ? "mine" : view;
+    const [needsYouTotal, waitingTotal, settings] = await Promise.all([
+      countInbox(ctx.db, { ...scope, part: "mine" }),
+      scope.isAdmin ? countInbox(ctx.db, { ...scope, part: "others" }) : Promise.resolve(0),
+      findCompanySettings(ctx.db, actor.companyId),
+    ]);
+    const base = { view: tab, needsYouTotal, waitingTotal, settledDays: SETTLED_DAYS, timeZone: settings?.timezone ?? "UTC" };
 
-  if (tab === "settled") return { ...base, ...(await readSettled(ctx, actor, page, size)) };
+    if (tab === "settled") return { ...base, ...(await readSettled(ctx, actor, page, size)) };
 
-  const inbox = await readPage({
-    cursor: page,
-    size,
-    checks: INBOX_KEY,
-    read: (request, limit) => listInbox(ctx.db, { ...scope, part: tab }, limit, request),
-    keyOf: (r) => [r.startDate, r.cursor, r.id],
+    const inbox = await readPage({
+      cursor: page,
+      size,
+      checks: INBOX_KEY,
+      read: (request, limit) => listInbox(ctx.db, { ...scope, part: tab }, limit, request),
+      keyOf: (r) => [r.startDate, r.cursor, r.id],
+    });
+    const items = await withAlsoOff(ctx, actor, inbox.items);
+    return { ...base, items, previous: inbox.previous, next: inbox.next, settled: [] };
   });
-  const items = await withAlsoOff(ctx, actor, inbox.items);
-  return { ...base, items, previous: inbox.previous, next: inbox.next, settled: [] };
 }
 
 /** The Settled tab: the actor's recent decisions, read from the audit log. */
@@ -219,6 +222,8 @@ async function withAlsoOff<R extends InboxLike>(ctx: ServiceContext, actor: Acto
  * to them.
  */
 export async function getApprovalNav(ctx: ServiceContext, actor: Actor): Promise<{ visible: boolean; pending: number }> {
-  const pending = await countInbox(ctx.db, scopeFor(actor));
-  return { visible: actor.role !== "employee" || pending > 0, pending };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const pending = await countInbox(ctx.db, scopeFor(actor));
+    return { visible: actor.role !== "employee" || pending > 0, pending };
+  });
 }

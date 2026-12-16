@@ -26,6 +26,7 @@ import { lockCompany } from "@/modules/organisation/infrastructure/drizzle-compa
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { removeRulesOf } from "@/modules/balances";
 import { inTransaction } from "@/modules/notifications";
+import { withCompany } from "@/server/tenant";
 
 function payload(row: LevelRow): Unattributed<LevelEventPayload> {
   return { levelId: row.id, name: row.name };
@@ -47,8 +48,10 @@ async function uniqueName<T>(work: () => Promise<T>): Promise<T> {
  * @throws DomainError `forbidden` for a non-admin.
  */
 export async function listLevelsForAdmin(ctx: ServiceContext, actor: Actor) {
-  assertCanAdminister(actor);
-  return listLevelsWithCounts(ctx.db, actor.companyId);
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    return listLevelsWithCounts(ctx.db, actor.companyId);
+  });
 }
 
 /** @throws DomainError `forbidden`, `invalid_input`, or `already_exists` (same name, ignoring case). */

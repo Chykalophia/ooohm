@@ -25,6 +25,7 @@ import { listAllowances, sumBookedDays } from "@/modules/balances/infrastructure
 import { findCompanySettings, listHolidayDates, listHolidays } from "@/modules/calendar/read-model";
 import { listActiveRequestsInRange } from "@/modules/leave/read-model";
 import { findActiveLeaveType, listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
+import { withCompany } from "@/server/tenant";
 
 /** The date and type part of a leave request, before it is stored. */
 export interface LeaveDraft {
@@ -240,11 +241,13 @@ export async function assessLeaveRequest(
  * @throws DomainError as {@link assessLeaveRequest}; the preview shows the message.
  */
 export async function previewLeaveRequest(ctx: ServiceContext, actor: Actor, draft: LeaveDraft): Promise<RequestCost> {
-  const assessment = await assessLeaveRequest(ctx.db, actor, draft);
-  return {
-    days: assessment.days,
-    years: assessment.charges.map(({ year, days, before }) => ({ year, days, remainingAfter: remainingAfter(before, days) })),
-  };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const assessment = await assessLeaveRequest(ctx.db, actor, draft);
+    return {
+      days: assessment.days,
+      years: assessment.charges.map(({ year, days, before }) => ({ year, days, remainingAfter: remainingAfter(before, days) })),
+    };
+  });
 }
 
 /** One leave type's balance, as the dashboard shows it. */
@@ -322,14 +325,16 @@ export async function summarizeBalances(
  *   is unknown.
  */
 export async function getBalanceSummary(ctx: ServiceContext, actor: Actor, year?: number): Promise<BalanceSummary> {
-  const [settings, types] = await Promise.all([
-    findCompanySettings(ctx.db, actor.companyId),
-    listLeaveTypesWithAllowance(ctx.db, actor.companyId),
-  ]);
-  if (!settings) throw new DomainError("no_company");
-  return summarizeBalances(ctx.db, actor, {
-    allowancePolicy: settings.allowancePolicy,
-    types,
-    year: year ?? yearInTimeZone(settings.timezone, ctx.now()),
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const [settings, types] = await Promise.all([
+      findCompanySettings(ctx.db, actor.companyId),
+      listLeaveTypesWithAllowance(ctx.db, actor.companyId),
+    ]);
+    if (!settings) throw new DomainError("no_company");
+    return summarizeBalances(ctx.db, actor, {
+      allowancePolicy: settings.allowancePolicy,
+      types,
+      year: year ?? yearInTimeZone(settings.timezone, ctx.now()),
+    });
   });
 }

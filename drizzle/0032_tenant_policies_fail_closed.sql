@@ -60,11 +60,11 @@ CREATE POLICY audit_log_tenant_select ON audit_log FOR SELECT USING (company_id 
 --> statement-breakpoint
 DROP POLICY IF EXISTS audit_log_tenant_insert ON audit_log;
 --> statement-breakpoint
-CREATE POLICY audit_log_tenant_insert ON audit_log FOR INSERT WITH CHECK (company_id IS NULL OR company_id::text = current_setting('app.company_id', true) OR current_setting('app.cross_company', true) <> '');
+CREATE POLICY audit_log_tenant_insert ON audit_log FOR INSERT WITH CHECK (company_id::text = current_setting('app.company_id', true) OR current_setting('app.cross_company', true) <> '');
 --> statement-breakpoint
 DROP POLICY IF EXISTS audit_log_tenant_update ON audit_log;
 --> statement-breakpoint
-CREATE POLICY audit_log_tenant_update ON audit_log FOR UPDATE USING (company_id IS NULL OR company_id::text = current_setting('app.company_id', true) OR current_setting('app.cross_company', true) <> '') WITH CHECK (company_id IS NULL OR company_id::text = current_setting('app.company_id', true) OR current_setting('app.cross_company', true) <> '');
+CREATE POLICY audit_log_tenant_update ON audit_log FOR UPDATE USING (company_id IS NULL OR company_id::text = current_setting('app.company_id', true) OR current_setting('app.cross_company', true) <> '') WITH CHECK (company_id::text = current_setting('app.company_id', true) OR current_setting('app.cross_company', true) <> '');
 --> statement-breakpoint
 DROP POLICY IF EXISTS audit_log_tenant_delete ON audit_log;
 --> statement-breakpoint

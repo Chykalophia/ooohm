@@ -49,6 +49,8 @@ superuser, so it keeps a single handle.
 **Row-level security** (optional, [ADR-0004](adr/0004-tenancy-enforcement-without-supabase.md)): set `DATABASE_RLS=on`
 for the app, the worker and the migrate step, restart them, then run `pnpm db:rls on` (as the owner). Postgres then
 refuses every other company's rows on six tables, to the app login and the owner alike; a superuser is never bound.
+From then on migrations need a direct connection (`DATABASE_URL_UNPOOLED` or `DATABASE_ADMIN_URL`): they refuse a
+transaction pooler.
 `status` shows it, `off` undoes it (set `DATABASE_RLS=off` after). Each read runs in a short transaction that names its
 company, which adds three round trips to each read (begin, naming the company, commit); measure it on your database
 before turning it on in production.

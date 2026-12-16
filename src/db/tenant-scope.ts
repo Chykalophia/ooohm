@@ -39,9 +39,8 @@ export function crossCompany(reason: CrossCompanyReason): TenantScope {
  * transaction pooler and never outlives the transaction). Row-level security reads it.
  */
 export async function scopeTransaction(tx: Transaction, scope: TenantScope): Promise<void> {
-  if (typeof scope === "string") {
-    await tx.execute(sql`select set_config('app.company_id', ${scope}, true)`);
-  } else {
-    await tx.execute(sql`select set_config('app.cross_company', ${scope.crossCompany}, true)`);
-  }
+  // Both settings every time, so a company scope set after a cross-company one is really narrower.
+  const companyId = typeof scope === "string" ? scope : "";
+  const reason = typeof scope === "string" ? "" : scope.crossCompany;
+  await tx.execute(sql`select set_config('app.company_id', ${companyId}, true), set_config('app.cross_company', ${reason}, true)`);
 }

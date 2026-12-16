@@ -18,6 +18,10 @@ admin allowance and rule use cases), `@/modules/balances/domain` (allowance poli
 - `ports.ts`: `AllowanceStore`, with `infrastructure/drizzle-allowance-store.ts` and the in-memory fake in
   `tests/support`, both passing `tests/support/allowance-store.contract.ts`.
 
-**Not yet:** `rollMember` and the admin edits still call the repository functions directly rather than the store, and
-`roll-over-year.ts` is not split out as its own use case file (`rollMember`/`rollType` are split by function since the
-size-limit burn-down).
+- `application/roll-over-year.ts`: `rollType`, one leave type for one person, written against `AllowanceStore` and a
+  `record` callback, so `tests/unit/modules/roll-over-year.test.ts` runs it on the in-memory store (carry, cap, no
+  default copies the latest row, second run writes nothing). `rollMember` in `rollover.ts` wires it to the Drizzle store
+  inside its transaction.
+
+**Not yet:** `rollMember` still reads its inputs (the member lock, defaults, allowance and booked-day rows) through
+the repository functions, and the admin allowance edits still call them directly rather than the store.

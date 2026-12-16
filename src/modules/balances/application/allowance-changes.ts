@@ -8,11 +8,11 @@ import {
   type BalanceChangeReason,
   type Unattributed,
 } from "@/domain/events";
-import type { AllowanceRow } from "@/modules/balances/infrastructure/drizzle-balances.repository";
+import type { StoredAllowance } from "@/modules/balances/ports";
 import { recordChange } from "@/modules/audit/read-model";
 
 /** The audited view of an allowance row. */
-function allowanceSnapshot(row: AllowanceRow) {
+function allowanceSnapshot(row: StoredAllowance) {
   return {
     userId: row.userId,
     leaveTypeId: row.leaveTypeId,
@@ -36,8 +36,8 @@ export async function recordAllowanceChange(
   change: {
     companyId: string;
     reason: BalanceChangeReason;
-    before: AllowanceRow | null;
-    after: AllowanceRow;
+    before: StoredAllowance | null;
+    after: StoredAllowance;
     source: ChangeSource;
     note?: string | undefined;
   },

@@ -1,3 +1,4 @@
+import "server-only";
 import type { Actor } from "@/domain/actor";
 import { DomainError } from "@/domain/errors";
 import { canCancel } from "@/domain/leave-permissions";

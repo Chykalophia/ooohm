@@ -33,7 +33,7 @@ is no general unit-of-work port: each use case names the few questions it asks.
 Removing leave on behalf (`application/remove-leave-for.ts`, `tests/support/remove-world.ts`) and approvals' decision
 (`decide-leave-request.ts`) follow the same pattern.
 
-**Not yet:** submit, add on behalf and recount are not split this way; the queries (`getDashboard`, `listMyRequests`, `getMyRequest`, `previewLeaveFor`, `recountLeave`) still
+**Not yet:** submit and recount are not split this way (adding leave on behalf now is: `application/add-leave-for.ts`, `tests/support/on-behalf-world.ts`, and `previewLeaveFor` reuses its access and balance-hiding rules); the queries (`getDashboard`, `listMyRequests`, `getMyRequest`, `previewLeaveFor`, `recountLeave`) still
 throw. The use cases take a Drizzle transaction and call other modules' read models directly, so they do not yet run on
 `InMemoryLeaveRequestRepository`, and they do not call the aggregate or the router: that needs a unit-of-work port and
 ports for those reads.

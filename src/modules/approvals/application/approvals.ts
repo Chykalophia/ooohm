@@ -5,10 +5,8 @@ import { ManagerApprovalRule, reassignApprover } from "@/modules/approvals/domai
 import { isCalendarDate } from "@/domain/calendar-date";
 import { DomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
-import { canDecide, decidesByAssignment } from "@/domain/leave-permissions";
 import { normalizeNote } from "@/modules/leave/domain";
 import { isCursorInstant, type PageCursor, readPage } from "@/domain/paging";
-import { assertTransition } from "@/modules/leave/domain";
 import type { ServiceContext } from "@/server/context";
 import { attempt, type ServiceResult } from "@/shared/lib/result";
 import {
@@ -25,8 +23,9 @@ import { findLeaveType } from "@/modules/organisation/read-model";
 import { findMember } from "@/modules/people/read-model";
 import { loadApprovalContext } from "@/modules/approvals/application/approval-routing";
 import { alsoOffFor } from "@/modules/calendar";
-import { activeContacts, recordLeaveChange, summarize } from "@/modules/audit/recording";
+import { activeContacts, recordLeaveChange } from "@/modules/audit/recording";
 import { commitThenNotify } from "@/modules/notifications";
+import { type DecideLeavePorts, decideLeaveCore } from "@/modules/approvals/application/decide-leave-request";
 
 export type Decision = "approve" | "reject";
 
@@ -94,38 +93,31 @@ async function decideLeave(ctx: ServiceContext, actor: Actor, input: DecideInput
   if (input.decision !== "approve" && input.decision !== "reject") throw new DomainError("invalid_input");
   const to = input.decision === "approve" ? "approved" : "rejected";
 
-  return commitThenNotify(ctx, actor.companyId, async (tx) => {
-    const before = await lockLeaveRequest(tx, actor.companyId, input.requestId);
-    if (!before) throw new DomainError("not_found");
-    const byAssignment = decidesByAssignment(actor, before);
-    const current = byAssignment && before.approverId === actor.id ? await currentApprover(tx, actor.companyId, before.userId) : null;
-    if (!canDecide(actor, before, current)) throw new DomainError("forbidden");
-    if (input.assignedTo !== undefined && (input.assignedTo !== actor.id || before.approverId !== actor.id))
-      throw new DomainError("forbidden");
-    assertTransition(before.status, to);
+  return commitThenNotify(ctx, actor.companyId, (tx) =>
+    decideLeaveCore(
+      decidePortsFor(tx, actor),
+      { actor, now: ctx.now(), appUrl: ctx.appUrl },
+      { requestId: input.requestId, to, reason, assignedTo: input.assignedTo },
+    ),
+  );
+}
 
-    const after = await updateStatusIfCurrent(
-      tx,
-      {
-        companyId: actor.companyId,
-        id: before.id,
-        from: "pending",
-        approverId: byAssignment || input.assignedTo !== undefined ? actor.id : undefined,
-      },
-      { status: to, decidedAt: ctx.now(), decisionNote: reason },
-    );
-    if (!after) throw new DomainError("conflict");
-    await recordLeaveChange(tx, { event: to, before, after, source: actor.source });
-
-    const contacts = await activeContacts(tx, actor.companyId, [after.userId]);
-    const requester = contacts.get(after.userId);
-    if (!requester) return { result: after, notify: [] };
-    const leaveType = await findLeaveType(tx, actor.companyId, after.leaveTypeId);
-    const leave = summarize(after, requester, leaveType?.name ?? "Time off");
-    const data = { requestId: after.id, recipientName: requester.name, leave, reason, link: `${ctx.appUrl}/` };
-    const type = to === "approved" ? "leave.approved" : "leave.rejected";
-    return { result: after, notify: [{ type, to: requester.email, data }] };
-  });
+/** {@link DecideLeavePorts} over one open transaction. */
+function decidePortsFor(tx: Transaction, actor: Actor): DecideLeavePorts<LeaveRequestRow> {
+  const { companyId } = actor;
+  return {
+    lockRequest: (id) => lockLeaveRequest(tx, companyId, id),
+    currentApprover: (userId) => currentApprover(tx, companyId, userId),
+    decide: (before, change) =>
+      updateStatusIfCurrent(
+        tx,
+        { companyId, id: before.id, from: "pending", approverId: change.onlyIfAssignedTo },
+        { status: change.to, decidedAt: change.decidedAt, decisionNote: change.decisionNote },
+      ),
+    recordDecision: (event, before, after) => recordLeaveChange(tx, { event, before, after, source: actor.source }),
+    contacts: (ids) => activeContacts(tx, companyId, ids),
+    leaveTypeName: async (id) => (await findLeaveType(tx, companyId, id))?.name,
+  };
 }
 
 /** Which tab of the Approvals page: whose move it is. */

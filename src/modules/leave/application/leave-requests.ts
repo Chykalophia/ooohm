@@ -8,9 +8,8 @@ import { DomainError, isDomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
 import { isCursorInstant, type PageCursor, readPage } from "@/domain/paging";
 import { nextWorkingDay, WORKING_DAY_LOOKAHEAD } from "@/modules/leave/domain";
-import { canCancel } from "@/domain/leave-permissions";
 import { assertValidRange, normalizeNote } from "@/modules/leave/domain";
-import { assertCancellableOn, assertTransition, canCancelOn } from "@/modules/leave/domain";
+import { assertTransition, canCancelOn } from "@/modules/leave/domain";
 import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
@@ -38,6 +37,7 @@ import { assessLeaveRequest, draftRange, type LeaveDraft, summarizeBalances } fr
 import { alsoOffFor, alsoOffText } from "@/modules/calendar";
 import { activeContacts, recordLeaveChange, summarize } from "@/modules/audit/recording";
 import { commitThenNotify, type Notification } from "@/modules/notifications";
+import { type CancelLeavePorts, cancelLeaveCore } from "@/modules/leave/application/cancel-leave-request";
 
 /** What a person fills in to ask for time off. */
 export interface SubmitLeaveInput extends LeaveDraft {
@@ -252,48 +252,23 @@ export function cancelLeaveRequest(ctx: ServiceContext, actor: Actor, requestId:
 async function cancelLeave(ctx: ServiceContext, actor: Actor, requestId: string): Promise<LeaveRequestRow> {
   if (!isUuid(requestId)) throw new DomainError("not_found");
 
-  return commitThenNotify(ctx, actor.companyId, async (tx) => {
-    const before = await lockLeaveRequest(tx, actor.companyId, requestId);
-    if (!before) throw new DomainError("not_found");
-    if (!canCancel(actor, before)) throw new DomainError("forbidden");
-    const settings = await findCompanySettings(tx, actor.companyId);
-    if (!settings) throw new DomainError("no_company");
-    assertCancellableOn(before, todayInTimeZone(settings.timezone, ctx.now()));
+  return commitThenNotify(ctx, actor.companyId, (tx) =>
+    cancelLeaveCore(cancelPortsFor(tx, actor), { actor, now: ctx.now(), appUrl: ctx.appUrl }, requestId),
+  );
+}
 
-    const after = await updateStatusIfCurrent(
-      tx,
-      { companyId: actor.companyId, id: before.id, from: before.status },
-      { status: "cancelled" },
-    );
-    if (!after) throw new DomainError("conflict");
-    await recordLeaveChange(tx, { event: "cancelled", before, after, source: actor.source });
-
-    const contacts = await activeContacts(tx, actor.companyId, [after.userId, after.approverId]);
-    const leaveType = await findLeaveType(tx, actor.companyId, after.leaveTypeId);
-    const requester = contacts.get(after.userId);
-    const leave = summarize(after, requester, leaveType?.name ?? "Time off");
-    const mail: Notification[] = [];
-    if (requester) {
-      mail.push({
-        type: "leave.cancelled_requester",
-        to: requester.email,
-        data: { requestId: after.id, recipientName: requester.name, leave, link: `${ctx.appUrl}/` },
-      });
-    }
-    let approver = after.approverId ? contacts.get(after.approverId) : undefined;
-    if (readApprovalMode(settings.approvalMode) === "heads_up" && after.approverId === after.userId) {
-      const toldId = await currentApprover(tx, actor.companyId, after.userId);
-      approver = toldId && toldId !== after.userId ? (await activeContacts(tx, actor.companyId, [toldId])).get(toldId) : undefined;
-    }
-    if (approver && approver.id !== actor.id) {
-      mail.push({
-        type: "leave.cancelled_approver",
-        to: approver.email,
-        data: { requestId: after.id, recipientName: approver.name, leave, link: `${ctx.appUrl}/approvals` },
-      });
-    }
-    return { result: after, notify: mail };
-  });
+/** {@link CancelLeavePorts} over one open transaction. */
+function cancelPortsFor(tx: Transaction, actor: Actor): CancelLeavePorts<LeaveRequestRow> {
+  const { companyId } = actor;
+  return {
+    lockRequest: (id) => lockLeaveRequest(tx, companyId, id),
+    companySettings: () => findCompanySettings(tx, companyId),
+    setCancelled: (before) => updateStatusIfCurrent(tx, { companyId, id: before.id, from: before.status }, { status: "cancelled" }),
+    recordCancelled: (before, after) => recordLeaveChange(tx, { event: "cancelled", before, after, source: actor.source }),
+    contacts: (ids) => activeContacts(tx, companyId, ids),
+    leaveTypeName: async (id) => (await findLeaveType(tx, companyId, id))?.name,
+    currentApprover: (userId) => currentApprover(tx, companyId, userId),
+  };
 }
 
 /** When Home starts saying which days won't carry into next year (month and day). */

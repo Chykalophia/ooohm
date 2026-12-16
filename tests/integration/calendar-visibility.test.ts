@@ -14,6 +14,7 @@ import { submitLeaveRequest } from "@/modules/leave";
 import { getTeamMember } from "@/modules/people";
 import { companyAudit, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 // The test clock is 2026-11-01 15:00 UTC: Nov 1 in Chicago, so "this month" is 2026-11.
 
@@ -214,7 +215,7 @@ describe("who can see whose time off on calendars", { skip }, () => {
     };
 
     await setVisibility("team");
-    const req = await submitLeaveRequest(ctx, kid, { leaveTypeId: co.pto, startDate: "2026-11-16", endDate: "2026-11-20", dayPortion: "full" });
+    const req = await unwrapped(submitLeaveRequest(ctx, kid, { leaveTypeId: co.pto, startDate: "2026-11-16", endDate: "2026-11-20", dayPortion: "full" }));
     assert.equal(req.approverId, ana.id);
     const requested = await lastMailTo(ana.email);
     assert.match(requested, /Bo is off then too\./, "the review email names only Ana's team");
@@ -229,7 +230,7 @@ describe("who can see whose time off on calendars", { skip }, () => {
     // The heads-up Ana gets while approval is off reads the same way.
     await t.db.update(schema.companies).set({ approvalMode: "heads_up" }).where(eq(schema.companies.id, co.companyId));
     await setVisibility("self");
-    await submitLeaveRequest(ctx, kid, { leaveTypeId: co.pto, startDate: "2026-11-23", endDate: "2026-11-27", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, kid, { leaveTypeId: co.pto, startDate: "2026-11-23", endDate: "2026-11-27", dayPortion: "full" }));
     const told = await lastMailTo(ana.email);
     assert.match(told, /Nobody else is off then\./);
     assert.doesNotMatch(told, /\bBo\b|\bCy\b/);

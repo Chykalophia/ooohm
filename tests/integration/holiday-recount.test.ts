@@ -12,6 +12,7 @@ import { cancelLeaveRequest, submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, auditFor, decidable, eventsFor, requestDaysOf, requestsOf, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, needsServer, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 // The test clock is 2026-11-01, so 2026 is the open year and 2025 is closed.
 // 2026-12-21 is a Monday; the fixture's only holiday is 2026-11-26 ("Thanksgiving").
@@ -35,21 +36,21 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 20 });
     const ctx = createTestContext(t.db);
     const { boss, ana, bob, cy } = co.people;
-    const week = await submitLeaveRequest(ctx, ana, {
+    const week = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: vac,
       startDate: "2026-12-21",
       endDate: "2026-12-25",
       dayPortion: "full",
-    });
-    const approved = await submitLeaveRequest(ctx, bob, {
+    }));
+    const approved = await unwrapped(submitLeaveRequest(ctx, bob, {
       leaveTypeId: vac,
       startDate: "2026-12-24",
       endDate: "2026-12-28",
       dayPortion: "full",
-    });
-    await decideLeaveRequest(ctx, boss, { requestId: approved.id, decision: "approve" });
-    const rejected = await submitLeaveRequest(ctx, cy, { leaveTypeId: vac, startDate: "2026-12-25", dayPortion: "full" });
-    await decideLeaveRequest(ctx, boss, { requestId: rejected.id, decision: "reject" });
+    }));
+    await unwrapped(decideLeaveRequest(ctx, boss, { requestId: approved.id, decision: "approve" }));
+    const rejected = await unwrapped(submitLeaveRequest(ctx, cy, { leaveTypeId: vac, startDate: "2026-12-25", dayPortion: "full" }));
+    await unwrapped(decideLeaveRequest(ctx, boss, { requestId: rejected.id, decision: "reject" }));
     await ctx.settle();
     ctx.sent.length = 0;
 
@@ -98,7 +99,7 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 10 });
     const ctx = createTestContext(t.db);
     const { boss, ana } = co.people;
-    const eve = await submitLeaveRequest(ctx, ana, { leaveTypeId: vac, startDate: "2026-12-24", dayPortion: "am" });
+    const eve = await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: vac, startDate: "2026-12-24", dayPortion: "am" }));
     await ctx.settle();
     ctx.sent.length = 0;
 
@@ -129,23 +130,23 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
 
     // The approver can still decide a 0-day request, and the person can still cancel it.
     await addHoliday(ctx, boss, { date: "2026-12-24", name: "Christmas Eve" });
-    const decided = await decideLeaveRequest(ctx, boss, { requestId: eve.id, decision: "approve" });
+    const decided = await unwrapped(decideLeaveRequest(ctx, boss, { requestId: eve.id, decision: "approve" }));
     assert.deepEqual([decided.status, decided.days], ["approved", 0]);
-    await cancelLeaveRequest(ctx, ana, eve.id);
-    await rejectsWith(cancelLeaveRequest(ctx, ana, eve.id), "invalid_transition");
+    await unwrapped(cancelLeaveRequest(ctx, ana, eve.id));
+    await rejectsWith(unwrapped(cancelLeaveRequest(ctx, ana, eve.id)), "invalid_transition");
   });
 
   test("unticking a working day and ticking it again leaves every request as it was", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { canSelfApprove: true } });
     const ctx = createTestContext(t.db);
     const { boss, ana } = co.people;
-    const monday = await submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-30", dayPortion: "full" });
-    const week = await submitLeaveRequest(ctx, ana, {
+    const monday = await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-30", dayPortion: "full" }));
+    const week = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-12-07",
       endDate: "2026-12-11",
       dayPortion: "full",
-    });
+    }));
     const settings = { name: "Acme", timezone: "UTC", allowancePolicy: "annual_calendar_year" };
 
     const off = await updateCompanySettings(ctx, boss, { ...settings, workingDays: [2, 3, 4, 5] });
@@ -177,12 +178,12 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
       { companyId: co.companyId, date: "2026-12-22", name: "Office closed" },
       { companyId: co.companyId, date: "2026-12-23", name: "Office closed" },
     ]);
-    const week = await submitLeaveRequest(ctx, ana, {
+    const week = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: vac,
       startDate: "2026-12-21",
       endDate: "2026-12-25",
       dayPortion: "full",
-    });
+    }));
     assert.equal(week.days, 3);
     // They were then removed without a recount, as before recounting existed.
     await t.db
@@ -202,15 +203,15 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { canSelfApprove: true } });
     const ctx = createTestContext(t.db);
     const { boss, ana } = co.people;
-    await submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-30", dayPortion: "full" });
-    await submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-12-07", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-30", dayPortion: "full" }));
+    await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-12-07", dayPortion: "full" }));
     // Tue Dec 29, 2026 to Sun Jan 3, 2027: Tue to Thu in 2026 (3), Fri Jan 1 in 2027 (1).
-    const span = await submitLeaveRequest(ctx, ana, {
+    const span = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-12-29",
       endDate: "2027-01-03",
       dayPortion: "full",
-    });
+    }));
     assert.deepEqual(await requestDaysOf(t.db, span.id), [
       { year: 2026, days: 3 },
       { year: 2027, days: 1 },
@@ -241,12 +242,12 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     const { boss, ana } = co.people;
     await setAllowance(t.db, { userId: ana.id, leaveTypeId: vac, year: 2027, days: 1 });
     // Tue Dec 29, 2026 to Sun Jan 3, 2027: 3 days in 2026, Fri Jan 1 in 2027.
-    const span = await submitLeaveRequest(ctx, ana, {
+    const span = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: vac,
       startDate: "2026-12-29",
       endDate: "2027-01-03",
       dayPortion: "full",
-    });
+    }));
     await ctx.settle();
     ctx.sent.length = 0;
 
@@ -278,12 +279,12 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     const { boss, ana } = co.people;
     const { holiday } = await addHoliday(ctx, boss, { date: "2026-12-24", name: "Christmas Eve" });
     // Mon 21 to Thu 24 with Christmas Eve off: 3 days, the whole allowance.
-    const week = await submitLeaveRequest(ctx, ana, {
+    const week = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: vac,
       startDate: "2026-12-21",
       endDate: "2026-12-24",
       dayPortion: "full",
-    });
+    }));
     assert.equal(week.days, 3);
     await ctx.settle();
     ctx.sent.length = 0;
@@ -313,12 +314,12 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     const ctx = createTestContext(t.db);
     const { boss, ana } = co.people;
     // Mon Dec 29, 2025 to Fri Jan 2, 2026: 3 days in 2025, 2 in 2026.
-    const span = await submitLeaveRequest(ctx, ana, {
+    const span = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2025-12-29",
       endDate: "2026-01-02",
       dayPortion: "full",
-    });
+    }));
     assert.deepEqual(await requestDaysOf(t.db, span.id), [
       { year: 2025, days: 3 },
       { year: 2026, days: 2 },
@@ -349,18 +350,18 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     const ctx = createTestContext(t.db);
     const { boss, ana } = co.people;
     // Thu Dec 24, 2026 to Fri Jan 1, 2027: Christmas (Fri Dec 25) and New Year's Day are federal.
-    const trip = await submitLeaveRequest(ctx, ana, {
+    const trip = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-12-21",
       endDate: "2026-12-31",
       dayPortion: "full",
-    });
-    const theirs = await submitLeaveRequest(ctx, elsewhere.people.them, {
+    }));
+    const theirs = await unwrapped(submitLeaveRequest(ctx, elsewhere.people.them, {
       leaveTypeId: elsewhere.pto,
       startDate: "2026-12-21",
       endDate: "2026-12-31",
       dayPortion: "full",
-    });
+    }));
     await ctx.settle();
     ctx.sent.length = 0;
 
@@ -378,7 +379,7 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     const ctx = createTestContext(t.db);
     let message = "";
     await assert.rejects(
-      submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-26", dayPortion: "full" }),
+      unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-26", dayPortion: "full" })),
       (err) => {
         assert.ok(isDomainError(err, "zero_days"));
         message = messageForError(err, "test");
@@ -398,19 +399,19 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     });
     const ctx = createTestContext(t.db);
     const { boss, ana, vera, cyrus, later } = co.people;
-    await submitLeaveRequest(ctx, vera, { leaveTypeId: co.pto, startDate: "2026-12-21", endDate: "2026-12-22", dayPortion: "full" });
-    await submitLeaveRequest(ctx, cyrus, { leaveTypeId: co.pto, startDate: "2026-12-23", dayPortion: "pm" });
-    const notThen = await submitLeaveRequest(ctx, later, { leaveTypeId: co.pto, startDate: "2027-01-04", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, vera, { leaveTypeId: co.pto, startDate: "2026-12-21", endDate: "2026-12-22", dayPortion: "full" }));
+    await unwrapped(submitLeaveRequest(ctx, cyrus, { leaveTypeId: co.pto, startDate: "2026-12-23", dayPortion: "pm" }));
+    const notThen = await unwrapped(submitLeaveRequest(ctx, later, { leaveTypeId: co.pto, startDate: "2027-01-04", dayPortion: "full" }));
     assert.equal(notThen.status, "approved");
     await ctx.settle();
     ctx.sent.length = 0;
 
-    const mine = await submitLeaveRequest(ctx, ana, {
+    const mine = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-12-22",
       endDate: "2026-12-23",
       dayPortion: "full",
-    });
+    }));
     await ctx.settle();
     const toBoss = ctx.sent.find((m) => m.to === boss.email);
     assert.ok(toBoss);
@@ -437,16 +438,16 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     const ctx = createTestContext(t.db);
     const { boss, wen, zed, yan } = co.people;
     // Thu Dec 24 to Sun Dec 27: Wen's working days are Thursday and Friday.
-    await submitLeaveRequest(ctx, wen, { leaveTypeId: co.pto, startDate: "2026-12-24", endDate: "2026-12-27", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, wen, { leaveTypeId: co.pto, startDate: "2026-12-24", endDate: "2026-12-27", dayPortion: "full" }));
     // Sat Dec 26 to Mon Dec 28 overlaps Wen's only on the weekend.
-    const weekendOnly = await submitLeaveRequest(ctx, zed, {
+    const weekendOnly = await unwrapped(submitLeaveRequest(ctx, zed, {
       leaveTypeId: co.pto,
       startDate: "2026-12-26",
       endDate: "2026-12-28",
       dayPortion: "full",
-    });
+    }));
     // Fri Dec 25 overlaps Wen's Friday, a working day (and not Zed's leave).
-    const workingDay = await submitLeaveRequest(ctx, yan, { leaveTypeId: co.pto, startDate: "2026-12-25", dayPortion: "full" });
+    const workingDay = await unwrapped(submitLeaveRequest(ctx, yan, { leaveTypeId: co.pto, startDate: "2026-12-25", dayPortion: "full" }));
     const { items } = await decidable(ctx, boss);
     assert.deepEqual(items.find((i) => i.id === weekendOnly.id)?.alsoOff, { others: 0, line: "Nobody else is off then.", coverage: null });
     assert.equal(items.find((i) => i.id === workingDay.id)?.alsoOff?.line, "Wen is off then too.");
@@ -459,8 +460,8 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     const { boss, ana, bo } = co.people;
     await setAllowance(t.db, { userId: ana.id, leaveTypeId: vac, year: 2026, days: 1 });
     const { holiday } = await addHoliday(ctx, boss, { date: "2026-12-24", name: "Christmas Eve" });
-    await submitLeaveRequest(ctx, ana, { leaveTypeId: vac, startDate: "2026-12-24", endDate: "2026-12-25", dayPortion: "full" });
-    await submitLeaveRequest(ctx, bo, { leaveTypeId: co.pto, startDate: "2026-12-23", endDate: "2026-12-24", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: vac, startDate: "2026-12-24", endDate: "2026-12-25", dayPortion: "full" }));
+    await unwrapped(submitLeaveRequest(ctx, bo, { leaveTypeId: co.pto, startDate: "2026-12-23", endDate: "2026-12-24", dayPortion: "full" }));
 
     const recount = await deleteHoliday(ctx, boss, holiday.id);
     assert.equal(recount.recounted, 2);
@@ -482,7 +483,7 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
         await holder`begin`;
         // What addHoliday, deleteHoliday and a working-days change take first.
         await holder`select id from companies where id = ${co.companyId} for no key update`;
-        const submit = submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-12-24", dayPortion: "full" });
+        const submit = unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-12-24", dayPortion: "full" }));
         const raced = await Promise.race([
           submit.then(() => "done" as const),
           new Promise<"waiting">((r) => setTimeout(() => r("waiting"), 500)),

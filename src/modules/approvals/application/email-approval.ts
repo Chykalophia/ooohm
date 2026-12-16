@@ -1,7 +1,7 @@
 import "server-only";
 import { type Actor, toActor } from "@/domain/actor";
 import { byUser, CHANGE_PROCESSES } from "@/domain/change-source";
-import { isDomainError } from "@/domain/errors";
+import { DomainError } from "@/domain/errors";
 import { isUuid } from "@/domain/ids";
 import { verifyApproveToken } from "@/lib/email-link-token";
 import type { ServiceContext } from "@/server/context";
@@ -75,16 +75,16 @@ export async function readEmailApproval(ctx: ServiceContext, token: string): Pro
 export async function approveFromEmail(ctx: ServiceContext, token: string): Promise<EmailApproval> {
   const { approval, actor } = await resolveLink(ctx, token);
   if (approval.state !== "ready" || !actor) return approval;
-  try {
-    await decideLeaveRequest(ctx, actor, { requestId: approval.request.id, decision: "approve", assignedTo: actor.id });
-  } catch (err) {
-    if (isDomainError(err, "forbidden")) return { state: "not_yours" };
-    if (isDomainError(err, "invalid_transition") || isDomainError(err, "conflict")) {
+  const decided = await decideLeaveRequest(ctx, actor, { requestId: approval.request.id, decision: "approve", assignedTo: actor.id });
+  if (!decided.ok) {
+    const { code } = decided.error;
+    if (code === "forbidden") return { state: "not_yours" };
+    if (code === "invalid_transition" || code === "conflict") {
       const now = await findRequestForReview(ctx.db, actor.companyId, approval.request.id);
       if (!now) return { state: "invalid" };
       return now.approverId === actor.id ? { state: "decided", request: now } : { state: "not_yours" };
     }
-    throw err;
+    throw new DomainError(code, decided.error.message, decided.error.details);
   }
   return { state: "approved", request: { ...approval.request, status: "approved" } };
 }

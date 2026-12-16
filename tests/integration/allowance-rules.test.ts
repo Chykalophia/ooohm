@@ -13,6 +13,7 @@ import { runYearRollover } from "@/modules/balances";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, allowancesOf, companyAudit, companyEvents, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 const ZERO_UUID = "00000000-0000-4000-8000-000000000000";
 const NOW = new Date("2026-11-03T09:00:00Z");
@@ -113,7 +114,7 @@ describe("allowance rules by department and level", { skip }, () => {
 
     // The rule is what submit enforces, too.
     await rejectsWith(
-      submitLeaveRequest(ctx, ivy, { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-16", dayPortion: "full" }),
+      unwrapped(submitLeaveRequest(ctx, ivy, { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-16", dayPortion: "full" })),
       "insufficient_balance",
     );
   });

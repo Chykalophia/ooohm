@@ -40,6 +40,7 @@ import { createWebhookEndpoint } from "@/modules/integrations";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, decidable, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 const NOW = new Date("2026-11-02T15:00:00Z");
 const DAY = 86_400_000;
@@ -159,15 +160,15 @@ describe("admin: deleting people", { skip }, () => {
     };
 
     // Zebulon's own leave, approved by the boss with a note; allowances for two years.
-    const own = await submitLeaveRequest(ctx, zeb, {
+    const own = await unwrapped(submitLeaveRequest(ctx, zeb, {
       leaveTypeId: co.pto,
       startDate: "2026-11-09",
       endDate: "2026-11-10",
       dayPortion: "full",
       note: "Dentist, private",
-    });
-    await decideLeaveRequest(ctx, boss, { requestId: own.id, decision: "approve", reason: "Enjoy" });
-    await submitLeaveRequest(ctx, zeb, { leaveTypeId: co.pto, startDate: "2026-12-14", endDate: "2026-12-14", dayPortion: "full" });
+    }));
+    await unwrapped(decideLeaveRequest(ctx, boss, { requestId: own.id, decision: "approve", reason: "Enjoy" }));
+    await unwrapped(submitLeaveRequest(ctx, zeb, { leaveTypeId: co.pto, startDate: "2026-12-14", endDate: "2026-12-14", dayPortion: "full" }));
     await setAllowanceOverride(ctx, boss, {
       userId: zeb.id,
       leaveTypeId: co.pto,
@@ -193,14 +194,14 @@ describe("admin: deleting people", { skip }, () => {
       role: "employee",
       canSelfApprove: false,
     });
-    const miaLeave = await submitLeaveRequest(ctx, mia, {
+    const miaLeave = await unwrapped(submitLeaveRequest(ctx, mia, {
       leaveTypeId: co.pto,
       startDate: "2026-11-16",
       endDate: "2026-11-16",
       dayPortion: "full",
       note: `Swapping with ${ZEB_NAME} (${zebEmail})`,
-    });
-    await decideLeaveRequest(ctx, zeb, { requestId: miaLeave.id, decision: "approve", reason: "Covered" });
+    }));
+    await unwrapped(decideLeaveRequest(ctx, zeb, { requestId: miaLeave.id, decision: "approve", reason: "Covered" }));
     await updatePerson(ctx, boss, mia.id, {
       name: mia.name,
       departmentId: null,
@@ -209,14 +210,14 @@ describe("admin: deleting people", { skip }, () => {
       canSelfApprove: false,
     });
     // Text that names them with odd spacing and nothing else of theirs (no email, no id).
-    const miaCover = await submitLeaveRequest(ctx, mia, {
+    const miaCover = await unwrapped(submitLeaveRequest(ctx, mia, {
       leaveTypeId: co.pto,
       startDate: "2026-11-23",
       endDate: "2026-11-23",
       dayPortion: "full",
       note: "Cover: Zebulon  Quixtrade",
-    });
-    await decideLeaveRequest(ctx, boss, { requestId: miaCover.id, decision: "approve", reason: "OK, Zebulon\nQuixtrade agreed" });
+    }));
+    await unwrapped(decideLeaveRequest(ctx, boss, { requestId: miaCover.id, decision: "approve", reason: "OK, Zebulon\nQuixtrade agreed" }));
 
     await issueCalendarFeed(ctx, zeb, "personal");
     await t.db
@@ -606,12 +607,12 @@ describe("admin: deleting people", { skip }, () => {
 
     // Pending requests to decide.
     await t.db.update(schema.user).set({ managerId: null }).where(eq(schema.user.id, ana.id));
-    const req = await submitLeaveRequest(ctx, ana, {
+    const req = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-11-09",
       endDate: "2026-11-09",
       dayPortion: "full",
-    });
+    }));
     await t.db.update(schema.leaveRequests).set({ approverId: mgr.id }).where(eq(schema.leaveRequests.id, req.id));
     const pending = await blockersOf(mgr.id, mgr.name);
     assert.deepEqual([pending.reports, pending.pendingApprovals], [[], 1]);
@@ -754,12 +755,12 @@ describe("admin: deleting people", { skip }, () => {
       mode: "scrubbed",
       confirmName: "Lee",
     });
-    const req = await submitLeaveRequest(ctx, ana, {
+    const req = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-11-09",
       endDate: "2026-11-09",
       dayPortion: "full",
-    });
+    }));
     await t.db.update(schema.leaveRequests).set({ approverId: zed.id }).where(eq(schema.leaveRequests.id, req.id));
     const later = createTestContext(t.db, { now: new Date(NOW.getTime() + 8 * DAY) });
     // A run that may carry out one scrub passes over Zed's (blocked) and does Lee's.
@@ -863,13 +864,13 @@ describe("admin: deleting people", { skip }, () => {
       canSelfApprove: false,
       source: { kind: "user", userId: stays.id },
     };
-    const note = await submitLeaveRequest(ctx, samB, {
+    const note = await unwrapped(submitLeaveRequest(ctx, samB, {
       leaveTypeId: co.pto,
       startDate: "2026-11-09",
       endDate: "2026-11-09",
       dayPortion: "full",
       note: "Sam Lee: dentist",
-    });
+    }));
     await setAllowanceOverride(ctx, co.people.boss, {
       userId: stays.id,
       leaveTypeId: co.pto,
@@ -919,12 +920,12 @@ describe("admin: deleting people", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, mgr: { role: "manager" }, kim: { managerKey: "mgr" } });
     const ctx = createTestContext(t.db, { now: NOW });
     const { boss, mgr, kim } = co.people;
-    const req = await submitLeaveRequest(ctx, kim, {
+    const req = await unwrapped(submitLeaveRequest(ctx, kim, {
       leaveTypeId: co.pto,
       startDate: "2026-11-09",
       endDate: "2026-11-09",
       dayPortion: "full",
-    });
+    }));
     await deactivatePerson(ctx, boss, kim.id);
     assert.equal((await decidable(ctx, mgr)).total, 1, "deactivating keeps their request waiting");
 
@@ -934,7 +935,7 @@ describe("admin: deleting people", { skip }, () => {
     const [after] = await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, req.id));
     assert.equal(after.status, "cancelled");
     assert.equal((await decidable(ctx, mgr)).total, 0);
-    await rejectsWith(decideLeaveRequest(ctx, boss, { requestId: req.id, decision: "approve" }), "invalid_transition");
+    await rejectsWith(unwrapped(decideLeaveRequest(ctx, boss, { requestId: req.id, decision: "approve" })), "invalid_transition");
     assert.deepEqual(
       [(await companyAudit(t.db, co.companyId)).length, (await companyEvents(t.db, co.companyId)).length],
       [auditBefore + 1, eventsBefore + 1],
@@ -1001,7 +1002,7 @@ describe("admin: deleting people", { skip }, () => {
     const sales = await createDepartment(ctx, boss, "Sales Team");
     const support = await createDepartment(ctx, boss, "Support Team");
     const note = "Half of the Annual Leave, then the Bank Holiday; the Sales Team and Support Team know. Ask Eve Mallory.";
-    const miaLeave = await submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full", note });
+    const miaLeave = await unwrapped(submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full", note }));
     // Eve renames herself on the Account page, again and again, then settles on her real name.
     for (const name of ["of the", "Annual Leave", "Bank Holiday", "Sales Team", "Support Team", "Eve Mallory"]) await renameSelf(ctx, eve, name);
     await deactivatePerson(ctx, boss, eve.id);
@@ -1043,13 +1044,13 @@ describe("admin: deleting people", { skip }, () => {
       role: "employee",
       canSelfApprove: false,
     });
-    const miaLeave = await submitLeaveRequest(ctx, mia, {
+    const miaLeave = await unwrapped(submitLeaveRequest(ctx, mia, {
       leaveTypeId: co.pto,
       startDate: "2026-11-09",
       endDate: "2026-11-09",
       dayPortion: "full",
       note: "Covering for James Smith",
-    });
+    }));
     await renameSelf(ctx, eve, "James ſmith");
     await deactivatePerson(ctx, boss, eve.id);
     const jamesAudit = async () =>
@@ -1103,7 +1104,7 @@ describe("admin: deleting people", { skip }, () => {
     });
     const eve: Actor = { id: row.id, companyId: co.companyId, role: "employee", canSelfApprove: false, source: { kind: "user", userId: row.id } };
     const note = "Half of the day off; ask Eve Mallory";
-    const miaLeave = await submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full", note });
+    const miaLeave = await unwrapped(submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full", note }));
     await renameSelf(ctx, eve, "of the");
     await deactivatePerson(ctx, boss, eve.id);
 
@@ -1137,7 +1138,7 @@ describe("admin: deleting people", { skip }, () => {
     for (const [i, c] of cases.entries()) {
       const person = await add(c.name);
       const day = `2026-11-1${i}`;
-      const leave = await submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: day, endDate: day, dayPortion: "full", note: c.note });
+      const leave = await unwrapped(submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: day, endDate: day, dayPortion: "full", note: c.note }));
       const outcome = await deletePerson(ctx, boss, person.id, { mode: "scrubbed", confirmName: c.name });
       assert.equal(outcome.outcome, "deleted");
       if (outcome.outcome !== "deleted") return;

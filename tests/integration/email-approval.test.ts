@@ -7,6 +7,7 @@ import { approveFromEmail, approveLinkFor, readEmailApproval } from "@/modules/a
 import { getDashboard, submitLeaveRequest } from "@/modules/leave";
 import { auditFor, eventsFor, seedCompany, REVIEW_SUBJECT } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 describe("approve from the email", { skip }, () => {
   let t: TestDatabase;
@@ -26,7 +27,7 @@ describe("approve from the email", { skip }, () => {
       ana: { managerKey: "manager" },
     });
     const ctx = createTestContext(t.db, { now: NOW });
-    const req = await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", dayPortion: "full", note: "Trip" });
+    const req = await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", dayPortion: "full", note: "Trip" }));
     await ctx.settle();
     const mail = ctx.sent.find((m) => REVIEW_SUBJECT.test(m.subject));
     assert.ok(mail, "the approver got the request email");
@@ -84,7 +85,7 @@ describe("approve from the email", { skip }, () => {
     assert.equal((await readEmailApproval(ctx, bossToken)).state, "not_yours");
     assert.equal((await approveFromEmail(ctx, bossToken)).state, "not_yours");
     await assert.rejects(
-      decideLeaveRequest(ctx, co.people.boss, { requestId: req.id, decision: "approve", assignedTo: co.people.boss.id }),
+      unwrapped(decideLeaveRequest(ctx, co.people.boss, { requestId: req.id, decision: "approve", assignedTo: co.people.boss.id })),
       (err: unknown) => (err as { code?: string }).code === "forbidden",
       "the decision itself checks the assignment",
     );
@@ -98,7 +99,7 @@ describe("approve from the email", { skip }, () => {
   test("a self-approved request sends no approve link", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { managerKey: "boss", canSelfApprove: true } });
     const ctx = createTestContext(t.db, { now: NOW });
-    await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", dayPortion: "full" }));
     await ctx.settle();
     assert.equal(ctx.sent.filter((m) => /Approve: /.test(m.text)).length, 0);
   });
@@ -107,26 +108,26 @@ describe("approve from the email", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, manager: { role: "manager", managerKey: "boss" }, ana: { managerKey: "manager" } });
     const submitAt = (iso: string) => createTestContext(t.db, { now: new Date(iso) });
     const hours = [2, 5, 30];
-    const pending = await submitLeaveRequest(createTestContext(t.db, { now: NOW }), co.people.ana, {
+    const pending = await unwrapped(submitLeaveRequest(createTestContext(t.db, { now: NOW }), co.people.ana, {
       leaveTypeId: co.pto,
       startDate: "2026-11-16",
       dayPortion: "full",
-    });
+    }));
     for (const [i, h] of hours.entries()) {
       const start = `2026-10-${String(5 + i).padStart(2, "0")}`;
-      const req = await submitLeaveRequest(submitAt("2026-10-01T09:00:00Z"), co.people.ana, {
+      const req = await unwrapped(submitLeaveRequest(submitAt("2026-10-01T09:00:00Z"), co.people.ana, {
         leaveTypeId: co.pto,
         startDate: start,
         dayPortion: "full",
-      });
+      }));
       await t.db
         .update(schema.leaveRequests)
         .set({ createdAt: new Date("2026-10-01T09:00:00Z") })
         .where(eq(schema.leaveRequests.id, req.id));
-      await decideLeaveRequest(createTestContext(t.db, { now: new Date(Date.parse("2026-10-01T09:00:00Z") + h * 3_600_000) }), co.people.manager, {
+      await unwrapped(decideLeaveRequest(createTestContext(t.db, { now: new Date(Date.parse("2026-10-01T09:00:00Z") + h * 3_600_000) }), co.people.manager, {
         requestId: req.id,
         decision: "approve",
-      });
+      }));
       if (i === 1) {
         const dash = await getDashboard(createTestContext(t.db, { now: NOW }), co.people.ana);
         assert.equal(dash.requests.find((r) => r.id === pending.id)?.typicalWaitHours, null, "two decisions are not enough to say");

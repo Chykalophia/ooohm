@@ -14,6 +14,7 @@ import { assertCancellableOn, assertTransition, canCancelOn } from "@/modules/le
 import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 import { insertRequestDays } from "@/modules/balances/read-model";
 import { findCompanySettings, listHolidayDates } from "@/modules/calendar/read-model";
 import { shareLockCompany } from "@/modules/organisation/read-model";
@@ -174,13 +175,23 @@ async function submitNotifications(
  * `audit_log` and `events_outbox` rows in the same transaction, and emails go out only
  * after commit.
  *
- * @returns The stored request in its final state (`pending` or `approved`), with
+ * @returns `ok` with the stored request in its final state (`pending` or `approved`), with
  *   `headsUp`: it was booked because approval is turned off, not approved by anyone.
- * @throws DomainError as {@link assessLeaveRequest} (including `insufficient_balance`),
- *   plus `no_approver`, `rate_limited` (more than {@link SUBMIT_LIMIT} in
- *   {@link SUBMIT_WINDOW_MINUTES} minutes), or `forbidden` for an inactive requester.
+ *   Otherwise `err`, with the code of {@link assessLeaveRequest}'s failures (including
+ *   `insufficient_balance`), or `no_approver`, `rate_limited` (more than {@link SUBMIT_LIMIT}
+ *   in {@link SUBMIT_WINDOW_MINUTES} minutes), or `forbidden` for an inactive requester.
+ *   A failure rolls everything back first, and no email goes out.
  */
-export async function submitLeaveRequest(
+export function submitLeaveRequest(
+  ctx: ServiceContext,
+  actor: Actor,
+  input: SubmitLeaveInput,
+  rule?: ApprovalRule,
+): Promise<ServiceResult<LeaveRequestRow & { headsUp: boolean }>> {
+  return attempt(() => submitLeave(ctx, actor, input, rule));
+}
+
+async function submitLeave(
   ctx: ServiceContext,
   actor: Actor,
   input: SubmitLeaveInput,
@@ -230,11 +241,15 @@ export async function submitLeaveRequest(
  * cancelling time off they booked themself also tells whoever was told about it
  * (their manager now, else the fallback admin; see {@link currentApprover}).
  *
- * @throws DomainError `not_found`, `forbidden` (not the requester),
- *   `invalid_transition` (already rejected or cancelled), `past_year_closed`, or
+ * @returns `ok` with the cancelled request, or `err` with `not_found`, `forbidden` (not the
+ *   requester), `invalid_transition` (already rejected or cancelled), `past_year_closed`, or
  *   `conflict` when the request changed concurrently.
  */
-export async function cancelLeaveRequest(ctx: ServiceContext, actor: Actor, requestId: string): Promise<LeaveRequestRow> {
+export function cancelLeaveRequest(ctx: ServiceContext, actor: Actor, requestId: string): Promise<ServiceResult<LeaveRequestRow>> {
+  return attempt(() => cancelLeave(ctx, actor, requestId));
+}
+
+async function cancelLeave(ctx: ServiceContext, actor: Actor, requestId: string): Promise<LeaveRequestRow> {
   if (!isUuid(requestId)) throw new DomainError("not_found");
 
   return commitThenNotify(ctx, actor.companyId, async (tx) => {

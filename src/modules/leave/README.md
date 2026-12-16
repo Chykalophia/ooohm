@@ -20,6 +20,12 @@ Layers: `domain/`, `application/` (use cases), `infrastructure/drizzle-leave-req
   Drizzle implementation and `tests/support/in-memory-leave-request-repository.ts` as the fake. Both run the same
   contract, `tests/support/leave-request-repository.contract.ts`.
 
-**Not yet:** the use cases (`submitLeaveRequest` and the rest) still throw `DomainError` and take `ctx`; they do not
-yet call the aggregate or the port, and do not return `ServiceResult`. Changing their return type changes exported
-signatures that actions and the REST API depend on, so it is a separate, owner-approved change.
+**Results (ADR-0003).** `submitLeaveRequest`, `cancelLeaveRequest`, `addLeaveFor` and `removeLeaveFor` (and approvals'
+`decideLeaveRequest`) return a `ServiceResult`. Inside the unit of work a refusal is still thrown, so the transaction
+rolls back; `attempt()` (`@/shared/lib/result`) turns it into an `err` once the transaction has settled. The server
+actions pass the result straight to the pipeline; tests that want the value use `tests/support/unwrapped.ts`.
+
+**Not yet:** the queries (`getDashboard`, `listMyRequests`, `getMyRequest`, `previewLeaveFor`, `recountLeave`) still
+throw. The use cases take a Drizzle transaction and call other modules' read models directly, so they do not yet run on
+`InMemoryLeaveRequestRepository`, and they do not call the aggregate or the router: that needs a unit-of-work port and
+ports for those reads.

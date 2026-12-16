@@ -26,6 +26,7 @@ import type { ServiceContext } from "@/server/context";
 import { err, ok } from "@/shared/lib/result";
 import { companyEvents, eventsFor, setAllowance, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, needsServer, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 /** What each route file does: the same one-line parse-and-call, without Next. */
 const ROUTES: Record<string, (ctx: ServiceContext, client: Parameters<typeof listUsersForApi>[1], q: URLSearchParams) => Promise<unknown>> = {
@@ -150,7 +151,7 @@ describe("REST API v1", { skip }, () => {
   test("company scoping: nothing of another company is visible, by listing or by id", async () => {
     const mine = await companyWithKey();
     const theirs = await companyWithKey();
-    const req = await submitLeaveRequest(theirs.ctx, theirs.co.people.ana, { leaveTypeId: theirs.co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full" });
+    const req = await unwrapped(submitLeaveRequest(theirs.ctx, theirs.co.people.ana, { leaveTypeId: theirs.co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full" }));
     const call = api(mine.ctx);
     const users = (await call("/api/v1/users", mine.key)).body.data!.map((u) => u.id);
     assert.ok(users.every((id) => Object.values(mine.co.people).some((p) => p.id === id)));
@@ -170,9 +171,9 @@ describe("REST API v1", { skip }, () => {
   test("leave requests: date-overlap and status filters, stable pages across equal start dates, and never a note", async () => {
     const { co, ctx, key } = await companyWithKey();
     const draft = (startDate: string, endDate = startDate) => ({ leaveTypeId: co.pto, startDate, endDate, dayPortion: "full" as const, note: "Hospital visit" });
-    for (const who of [co.people.ana, co.people.ben, co.people.cy] as Actor[]) await submitLeaveRequest(ctx, who, draft("2026-11-16"));
-    await submitLeaveRequest(ctx, co.people.ana, draft("2026-11-30", "2026-12-02"));
-    const early = await submitLeaveRequest(ctx, co.people.ben, draft("2026-11-02"));
+    for (const who of [co.people.ana, co.people.ben, co.people.cy] as Actor[]) await unwrapped(submitLeaveRequest(ctx, who, draft("2026-11-16")));
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, draft("2026-11-30", "2026-12-02")));
+    const early = await unwrapped(submitLeaveRequest(ctx, co.people.ben, draft("2026-11-02")));
     await t.db.update(schema.leaveRequests).set({ status: "rejected" }).where(eq(schema.leaveRequests.id, early.id));
 
     const call = api(ctx);
@@ -206,7 +207,7 @@ describe("REST API v1", { skip }, () => {
   test("balances match what the dashboard shows each person; holidays come by year", async () => {
     const { co, ctx, key } = await companyWithKey();
     await setAllowance(t.db, { userId: co.people.ana.id, leaveTypeId: co.pto, year: 2026, days: 15, adjustmentDays: 1 });
-    await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-10", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-10", dayPortion: "full" }));
     const call = api(ctx);
     const res = await call("/api/v1/balances", key, { year: "2026", userId: co.people.ana.id });
     assert.equal(res.body.year, 2026);
@@ -263,7 +264,7 @@ describe("REST API v1", { skip }, () => {
     const { co, ctx, key } = await companyWithKey();
     const call = api(ctx);
     for (const d of ["2026-11-09", "2026-11-10", "2026-11-11"]) {
-      await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: d, endDate: d, dayPortion: "full" });
+      await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: d, endDate: d, dayPortion: "full" }));
     }
     await eventsSettled(co.companyId);
     const all = (await call("/api/v1/events", key, { limit: "200" })).body as unknown as Events;
@@ -294,7 +295,7 @@ describe("REST API v1", { skip }, () => {
       // later one commits.
       await writer`begin`;
       await writer`insert into events_outbox (company_id, type, payload) values (${co.companyId}, 'leave.requested', '{"slow": true}')`;
-      request = await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full" });
+      request = await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full" }));
       const during = await read({ after: cursor });
       assert.deepEqual(during.data, [], "neither the open row nor the committed one after it shows while the older transaction runs");
       await writer`commit`;
@@ -311,7 +312,7 @@ describe("REST API v1", { skip }, () => {
   test("each page costs a fixed number of queries, whatever it holds", async () => {
     const { co, ctx, key } = await companyWithKey();
     for (const d of ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13"]) {
-      await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: d, endDate: d, dayPortion: "full" });
+      await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: d, endDate: d, dayPortion: "full" }));
     }
     let queries = 0;
     const counting = t.withLogger({ logQuery: () => void queries++ });

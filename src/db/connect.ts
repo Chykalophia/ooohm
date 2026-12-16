@@ -8,6 +8,7 @@ import type { DatabaseConfig, EmbeddedConfig, PostgresConfig } from "./config";
 import { acquireEmbeddedLock } from "./embedded-lock";
 import * as schema from "./schema";
 import type { Database } from "./types";
+import { CROSS_COMPANY } from "./tenant-scope";
 
 /**
  * Opens the configured database for a process. The app (`./index`), the scripts, the
@@ -143,6 +144,9 @@ export async function migrateDatabase(
     const direct = { ...config, prepare: config.migrationUrl !== config.url || config.prepare };
     const handle = connectPostgres(direct, { url: config.migrationUrl, max: 1 });
     try {
+      // One connection, so this holds for every migration: `pnpm db:rls on` forces the tenant
+      // policies on the owner too, and a migration that changes rows must see every company's.
+      await handle.client`select set_config('app.cross_company', ${CROSS_COMPANY.migration}, false)`;
       await migrate(drizzle(handle.client), { migrationsFolder });
     } finally {
       await handle.close();

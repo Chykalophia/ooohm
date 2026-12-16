@@ -9,7 +9,7 @@ import type { Transaction } from "@/db/types";
  * reasons. Each reason is a deliberate, reviewed exception: add one here, never inline.
  */
 export const CROSS_COMPANY = {
-  /** The first install creates the first company. */
+  /** The first install (or `pnpm db:seed`) creates the first company. */
   install: "install",
   /** An import that creates its own company. */
   import: "import",
@@ -17,6 +17,11 @@ export const CROSS_COMPANY = {
   background: "background",
   /** Looking up an API key by its hash, before any company is known. */
   credentialLookup: "credential_lookup",
+  /**
+   * Migrations, for the whole migrate session: with the policies forced the owner is bound too, and a
+   * data migration must see every company's rows.
+   */
+  migration: "migration",
 } as const;
 
 export type CrossCompanyReason = (typeof CROSS_COMPANY)[keyof typeof CROSS_COMPANY];

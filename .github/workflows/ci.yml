@@ -58,6 +58,11 @@ jobs:
         run: pnpm test:integration
         env:
           TEST_DATABASE_URL: postgres://ooohm:ooohm@127.0.0.1:5432/ooohm
+      - name: PostgreSQL integration tests with row-level security forced
+        run: pnpm test:integration
+        env:
+          TEST_DATABASE_URL: postgres://ooohm:ooohm@127.0.0.1:5432/ooohm
+          TEST_RLS: "on"
       - name: Build
         run: pnpm build
         env:

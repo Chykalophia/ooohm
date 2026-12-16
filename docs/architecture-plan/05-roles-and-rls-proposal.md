@@ -1,6 +1,8 @@
 # 05. Proposal: two database roles and row-level security (A8)
 
-- **Status:** Proposal for the owner's decision. Nothing here is implemented.
+- **Status:** Approved by the owner and implemented in A8: the roles (`deploy/db/roles.sql`, `DATABASE_ADMIN_URL`,
+  ADR-0006) and fail-closed RLS on six tables (migrations `0031` and `0032`, `DATABASE_RLS`, ADR-0004). Sections 1 and 2
+  describe the code as it was when this was written; ADR-0004's amendments describe what shipped.
 - **Decides:** whether ADR-0004 (RLS) and ADR-0006 (two roles) become *Accepted*, and in what shape.
 - **Why it needs the owner:** it changes the security model and the deployment contract (a new required variable on
   every Postgres install). Per AGENTS.md these are human-only.

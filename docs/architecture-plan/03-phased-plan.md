@@ -167,6 +167,12 @@ Pilots: **reports** (a pure query module: read model, DTOs, no writes) and **org
 
 ## A3. Tier 3: leave
 
+> **As built.** Each use case became a core over its own ports (`CancelLeavePorts` and `cancelLeaveCore`, and the
+> same for submit, add and remove on behalf, recount and approvals' decide), each tested on a fake world in
+> `tests/support/`. The aggregate, `DateRange`/`DayCount`, `LeaveRequestRepository` and its Drizzle store were built
+> but never called by a use case, so they were removed; the cores call the existing domain rules directly. See
+> `src/modules/leave/README.md`.
+
 **Goal:** the leave request is an aggregate whose rules live in one place and are tested without a database.
 
 **Tests first** (all against in-memory fakes, no database)
@@ -215,6 +221,10 @@ Pilots: **reports** (a pure query module: read model, DTOs, no writes) and **org
 - No exported `Row` type from the module; all functions ≤ 50 lines; every use case returns `ServiceResult`.
 
 ## A4. Tier 3: approvals
+
+> **As built.** Submit routes through its own port over `approvalRuleFor(mode)` and `loadApprovalContext`; the
+> `ApprovalRouter` port and `createApprovalRouter` had no caller and were removed. `ApprovalContextReader` stays as the
+> seam its contract test runs `loadApprovalContext` through.
 
 **Tests first:** `approver-for.test.ts` (manager → department manager → oldest other admin; self-approve), the
 reassignment cases (approver deactivated, demoted, manager changed, new admin can take an admin-routed request),
@@ -300,6 +310,11 @@ exports only use cases, queries, DTO types and policies (ADR-0009), never a row 
 ---
 
 ## A8. Data security, strictness, end-to-end, burn-down to zero
+
+> **As built (RLS).** Migration 0032 makes the tenant policies fail closed, as `05-roles-and-rls-proposal.md` approved:
+> a transaction sees only the company it names, or every company for a reason listed in `src/db/tenant-scope.ts`.
+> `DATABASE_RLS=on` makes reads run through `withCompany`; `TEST_RLS=on` runs the Postgres suites as a restricted login
+> with the policies forced.
 
 **Tests first**
 

@@ -5,10 +5,9 @@ import { DomainError, isDomainError } from "@/domain/errors";
 import { LEAVE_ADD_REFUSED_AUDIT_ACTION } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
 import { personLabel } from "@/modules/people/domain";
-import { canAddLeaveFor, canCorrectLeaveFor, canSeeLeaveDetails, type PersonOwnership } from "@/domain/leave-permissions";
+import { canAddLeaveFor, canSeeLeaveDetails, type PersonOwnership } from "@/domain/leave-permissions";
 import { assertValidRange, normalizeNote } from "@/modules/leave/domain";
-import { assertRemovableOn, assertTransition } from "@/modules/leave/domain";
-import { todayInTimeZone } from "@/lib/dates";
+import { assertTransition } from "@/modules/leave/domain";
 import type { Executor, Transaction } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
 import { attempt, type ServiceResult } from "@/shared/lib/result";
@@ -24,6 +23,7 @@ import { assessLeaveRequest, draftRange, type LeaveDraft } from "@/modules/balan
 import { activeContacts, recordLeaveChange, summarize } from "@/modules/audit/recording";
 import { SUBMIT_LIMIT, SUBMIT_WINDOW_MINUTES, type SubmitLeaveInput } from "@/modules/leave/application/leave-requests";
 import { commitThenNotify, type Notification } from "@/modules/notifications";
+import { type RemoveLeavePorts, removeLeaveCore } from "@/modules/leave/application/remove-leave-for";
 import { recarryMemberLeaveType } from "@/modules/balances";
 
 /**
@@ -204,22 +204,6 @@ async function addedNotice(ctx: ServiceContext, tx: Transaction, actor: Actor, a
   return mail;
 }
 
-/** Locks the request's person, then the request: the order a manager change locks in. */
-async function lockRemovable(tx: Transaction, actor: Actor, requestId: string) {
-  // Whose it is, unlocked; then the person, then the request: the order a manager change locks
-  // in (person, then their requests), so the two can never deadlock. The person stays locked,
-  // so an admin moving them to another manager can't land between the check and the change.
-  const owner = await findLeaveRequest(tx, actor.companyId, requestId);
-  if (!owner) throw new DomainError("not_found");
-  const person = await lockPerson(tx, actor.companyId, owner.userId);
-  if (!person || !canCorrectLeaveFor(actor, await ownershipOf(tx, actor.companyId, person))) {
-    throw new DomainError("forbidden");
-  }
-  const before = await lockLeaveRequest(tx, actor.companyId, requestId);
-  if (!before || before.userId !== person.id) throw new DomainError("not_found");
-  return { person, before };
-}
-
 /**
  * Leave that began last year gives last year's days back too: re-carries them into this
  * year now, as the rollover would, rather than at its next nightly run.
@@ -251,29 +235,6 @@ async function recarryIfLastYear(
   }
 
   return leaveType;
-}
-
-/** The "your time off was removed" email to the person, when they are active. */
-async function removedNotice(ctx: ServiceContext, tx: Transaction, actor: Actor, after: LeaveRequestRow, why: string, typeName: string) {
-  const contacts = await activeContacts(tx, actor.companyId, [after.userId, actor.id]);
-  const them = contacts.get(after.userId);
-  const me = contacts.get(actor.id);
-  const mail: Notification[] = [];
-  if (them) {
-    mail.push({
-      type: "leave.removed",
-      to: them.email,
-      data: {
-        requestId: after.id,
-        recipientName: them.name,
-        leave: summarize(after, them, typeName),
-        removedByName: me ? personLabel(me) : "",
-        reason: why,
-        link: `${ctx.appUrl}/requests`,
-      },
-    });
-  }
-  return mail;
 }
 
 /**
@@ -369,24 +330,25 @@ async function removeLeave(ctx: ServiceContext, actor: Actor, requestId: string,
   if (!why) throw new DomainError("invalid_input", "Say why it's being removed.", { field: "reason" });
   if (!isUuid(requestId)) throw new DomainError("not_found");
 
-  return commitThenNotify(ctx, actor.companyId, async (tx) => {
-    const { person, before } = await lockRemovable(tx, actor, requestId);
-    const company = await findCompany(tx, actor.companyId);
-    if (!company) throw new DomainError("no_company");
-    const today = todayInTimeZone(company.timezone, ctx.now());
-    assertRemovableOn(before, today);
+  return commitThenNotify(ctx, actor.companyId, (tx) =>
+    removeLeaveCore(removePortsFor(tx, actor), { actor, now: ctx.now(), appUrl: ctx.appUrl }, { requestId, reason: why }),
+  );
+}
 
-    const after = await updateStatusIfCurrent(
-      tx,
-      { companyId: actor.companyId, id: before.id, from: before.status },
-      { status: "cancelled", decisionNote: why },
-    );
-    if (!after) throw new DomainError("conflict");
-    await recordLeaveChange(tx, { event: "cancelled", before, after, source: actor.source });
-
-    const leaveType = await recarryIfLastYear(tx, actor, { company, person, before, after, today });
-    const mail = await removedNotice(ctx, tx, actor, after, why, leaveType?.name ?? "Time off");
-    return { result: after, notify: mail };
-  });
+/** {@link RemoveLeavePorts} over one open transaction. */
+function removePortsFor(tx: Transaction, actor: Actor): RemoveLeavePorts<LeaveRequestRow, PersonRow> {
+  const { companyId } = actor;
+  return {
+    findOwner: (id) => findLeaveRequest(tx, companyId, id),
+    lockPerson: (userId) => lockPerson(tx, companyId, userId),
+    ownershipOf: (person) => ownershipOf(tx, companyId, person),
+    lockRequest: (id) => lockLeaveRequest(tx, companyId, id),
+    company: () => findCompany(tx, companyId),
+    setCancelled: (before, reason) =>
+      updateStatusIfCurrent(tx, { companyId, id: before.id, from: before.status }, { status: "cancelled", decisionNote: reason }),
+    recordRemoved: (before, after) => recordLeaveChange(tx, { event: "cancelled", before, after, source: actor.source }),
+    recarryIfLastYear: (facts) => recarryIfLastYear(tx, actor, facts),
+    contacts: (ids) => activeContacts(tx, companyId, ids),
+  };
 }
 

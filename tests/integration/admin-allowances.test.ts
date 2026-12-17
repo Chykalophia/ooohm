@@ -8,6 +8,7 @@ import { runYearRollover } from "@/modules/balances";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, allowancesOf, companyAudit, companyEvents, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 describe("admin: allowance overrides", { skip }, () => {
   let t: TestDatabase;
@@ -143,7 +144,7 @@ describe("admin: allowance overrides", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { canSelfApprove: true } });
     await setAllowance(t.db, { userId: co.people.ana.id, leaveTypeId: co.pto, year: 2026, days: 10 });
     const ctx = createTestContext(t.db);
-    await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-16", endDate: "2026-11-20", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-16", endDate: "2026-11-20", dayPortion: "full" }));
     await setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: co.pto, year: 2026, days: 3, adjustmentDays: 0, reason: "Correction" });
     const { balances } = await getPersonDetail(ctx, co.people.boss, co.people.ana.id, 2026);
     const pto = balances?.items.find((i) => i.leaveTypeId === co.pto)?.balance;

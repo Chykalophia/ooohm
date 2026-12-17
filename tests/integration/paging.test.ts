@@ -17,6 +17,7 @@ import { createWebhookEndpoint, DELIVERIES_PAGE_SIZE, getWebhookEndpoint } from 
 import { rejectsWith } from "./assertions";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 /**
  * Walks a list forwards to its end, then backwards to its start, and checks both walks
@@ -186,7 +187,7 @@ describe("long lists page by their keys", { skip }, () => {
     await rejectsWith(getMyRequest(ctx, co.people.ana, few[0].id), "not_found");
     await rejectsWith(getMyRequest(ctx, other.people.cy, few[0].id), "not_found");
     await rejectsWith(getMyRequest(ctx, co.people.bo, "not-an-id"), "not_found");
-    await cancelLeaveRequest(ctx, co.people.bo, few[0].id);
+    await unwrapped(cancelLeaveRequest(ctx, co.people.bo, few[0].id));
     const cancelled = await getMyRequest(ctx, co.people.bo, few[0].id);
     assert.deepEqual([cancelled.request.status, cancelled.request.cancellable], ["cancelled", false]);
   });

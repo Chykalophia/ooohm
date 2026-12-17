@@ -1,4 +1,4 @@
-import { isDomainError, type DomainErrorCode, type DomainErrorDetails } from "@/domain/errors";
+import { DomainError, isDomainError, type DomainErrorCode, type DomainErrorDetails } from "@/domain/errors";
 
 export type AppError = {
   readonly code: DomainErrorCode;
@@ -38,4 +38,23 @@ export function isServiceResult(value: unknown): value is ServiceResult<unknown>
   if (value.ok === true) return "value" in value;
   if (value.ok !== false || !("error" in value) || typeof value.error !== "object" || value.error === null) return false;
   return "code" in value.error && typeof value.error.code === "string" && "message" in value.error && typeof value.error.message === "string";
+}
+
+/**
+ * Runs a use case's body and turns an expected failure (a thrown `DomainError`) into an `err`
+ * value; anything else still throws. Call it outside the unit of work, so the transaction has
+ * already rolled back by the time the error becomes a value (ADR-0003).
+ */
+export async function attempt<T>(work: () => Promise<T>): Promise<ServiceResult<T>> {
+  try {
+    return ok(await work());
+  } catch (error) {
+    return fromDomainError(error);
+  }
+}
+
+/** The value of an `ok`, or the failure thrown again as the `DomainError` it came from. */
+export function unwrap<T>(result: ServiceResult<T>): T {
+  if (result.ok) return result.value;
+  throw new DomainError(result.error.code, result.error.message, result.error.details);
 }

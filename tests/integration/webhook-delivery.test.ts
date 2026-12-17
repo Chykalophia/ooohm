@@ -22,6 +22,7 @@ import {
 } from "@/modules/integrations";
 import { companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, needsServer, skip, type TestContext, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 const T0 = new Date("2026-11-02T15:00:00Z");
 
@@ -78,7 +79,7 @@ describe("outbox dispatch and webhook delivery", { skip }, () => {
   }
 
   async function submit(co: Awaited<ReturnType<typeof company>>, startDate = "2026-11-09") {
-    return submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate, endDate: startDate, dayPortion: "full", note: "Private note" });
+    return unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate, endDate: startDate, dayPortion: "full", note: "Private note" }));
   }
 
   test("a leave request becomes one signed delivery per subscribed endpoint, and nowhere else", async () => {

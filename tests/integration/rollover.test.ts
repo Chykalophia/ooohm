@@ -9,6 +9,7 @@ import { runYearRollover } from "@/modules/balances";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, allowancesOf, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 /** Rollover runs over every company in the database, so this file owns its own. */
 describe("year rollover", { skip }, () => {
@@ -51,11 +52,11 @@ describe("year rollover", { skip }, () => {
 
     // 2026 bookings, made in 2026.
     const in2026 = createTestContext(t.db, { now: new Date("2026-11-01T15:00:00Z") });
-    const anaWeek = await submitLeaveRequest(in2026, ana, { leaveTypeId: capped, startDate: "2026-11-02", endDate: "2026-11-04", dayPortion: "full" });
-    await decideLeaveRequest(in2026, boss, { requestId: anaWeek.id, decision: "approve" });
-    const anaPending = await submitLeaveRequest(in2026, ana, { leaveTypeId: uncapped, startDate: "2026-11-05", dayPortion: "full" });
+    const anaWeek = await unwrapped(submitLeaveRequest(in2026, ana, { leaveTypeId: capped, startDate: "2026-11-02", endDate: "2026-11-04", dayPortion: "full" }));
+    await unwrapped(decideLeaveRequest(in2026, boss, { requestId: anaWeek.id, decision: "approve" }));
+    const anaPending = await unwrapped(submitLeaveRequest(in2026, ana, { leaveTypeId: uncapped, startDate: "2026-11-05", dayPortion: "full" }));
     await setAllowance(t.db, { userId: bo.id, leaveTypeId: capped, year: 2026, days: 5 });
-    await submitLeaveRequest(in2026, bo, { leaveTypeId: capped, startDate: "2026-11-09", endDate: "2026-11-11", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(in2026, bo, { leaveTypeId: capped, startDate: "2026-11-09", endDate: "2026-11-11", dayPortion: "full" }));
     // An admin later lowers Bo's 2026 allowance below what was booked.
     await setAllowance(t.db, { userId: bo.id, leaveTypeId: capped, year: 2026, days: 2 });
     // A custom 2027 allowance that must survive.
@@ -145,7 +146,7 @@ describe("year rollover", { skip }, () => {
     assert.equal((await allowanceAudit(co.companyId)).length, audit.length);
 
     // Cancelling 2026 leave afterwards frees it; the next run recomputes and records it.
-    await cancelLeaveRequest(jan, ana, anaPending.id);
+    await unwrapped(cancelLeaveRequest(jan, ana, anaPending.id));
     assert.deepEqual(await runYearRollover(jan), { companies: 1, members: 4, carried: 1, created: 0 });
     const freeRow = (await allowancesOf(t.db, ana.id)).find((r) => r.leaveTypeId === uncapped && r.year === 2027);
     assert.equal(freeRow?.carriedOverDays, 4);
@@ -182,7 +183,7 @@ describe("year rollover", { skip }, () => {
     assert.equal((await allowancesOf(t.db, ana.id)).find((r) => r.leaveTypeId === vac && r.year === 2027)?.carriedOverDays, 5);
 
     // Ana spends 2027's allowance plus everything carried in: Mon Feb 1 to Fri Feb 12.
-    await submitLeaveRequest(jan, ana, { leaveTypeId: vac, startDate: "2027-02-01", endDate: "2027-02-12", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(jan, ana, { leaveTypeId: vac, startDate: "2027-02-01", endDate: "2027-02-12", dayPortion: "full" }));
     const backdated = { leaveTypeId: vac, startDate: "2026-12-07", endDate: "2026-12-11", dayPortion: "full" as const };
 
     // The 5 days left in 2026 went into 2027, so 2026 has none left to book.
@@ -191,14 +192,14 @@ describe("year rollover", { skip }, () => {
       tracked: true, allowance: 5, carriedOver: 0, adjustment: 0, total: 5, used: 0, pending: 0, carriedOut: 5, remaining: 0,
     });
     await rejectsWith(previewLeaveRequest(jan, ana, backdated), "insufficient_balance");
-    await rejectsWith(submitLeaveRequest(jan, ana, { ...backdated, endDate: "2026-12-07" }), "insufficient_balance");
+    await rejectsWith(unwrapped(submitLeaveRequest(jan, ana, { ...backdated, endDate: "2026-12-07" })), "insufficient_balance");
 
     // Mirror: a type without carryover carried nothing out, so the same backdated week fits.
     assert.deepEqual(await previewLeaveRequest(jan, ana, { ...backdated, leaveTypeId: plain }), {
       days: 5,
       years: [{ year: 2026, days: 5, remainingAfter: 0 }],
     });
-    assert.equal((await submitLeaveRequest(jan, ana, { ...backdated, leaveTypeId: plain })).days, 5);
+    assert.equal((await unwrapped(submitLeaveRequest(jan, ana, { ...backdated, leaveTypeId: plain }))).days, 5);
 
     // Re-running reads the carry as already made, so it neither shrinks nor grows it.
     await runYearRollover(jan);
@@ -212,7 +213,7 @@ describe("year rollover", { skip }, () => {
     const jan = createTestContext(t.db, { now: new Date("2027-01-05T15:00:00Z") });
     await runYearRollover(jan);
 
-    const ask = (endDate: string) => submitLeaveRequest(jan, boss, { leaveTypeId: cap, startDate: "2026-12-07", endDate, dayPortion: "full" });
+    const ask = (endDate: string) => unwrapped(submitLeaveRequest(jan, boss, { leaveTypeId: cap, startDate: "2026-12-07", endDate, dayPortion: "full" }));
     await rejectsWith(ask("2026-12-09"), "insufficient_balance");
     assert.equal((await ask("2026-12-08")).status, "approved");
 
@@ -244,7 +245,7 @@ describe("year rollover", { skip }, () => {
     assert.deepEqual(await study2027(bo), {
       tracked: true, allowance: 2, carriedOver: 2, adjustment: 0, total: 4, used: 0, pending: 0, carriedOut: 0, remaining: 4,
     });
-    await rejectsWith(submitLeaveRequest(jan, ana, { leaveTypeId: study, startDate: "2027-02-01", dayPortion: "full" }), "insufficient_balance");
+    await rejectsWith(unwrapped(submitLeaveRequest(jan, ana, { leaveTypeId: study, startDate: "2027-02-01", dayPortion: "full" })), "insufficient_balance");
 
     // Nobody without a closing-year row gets one: the boss stays untracked.
     assert.deepEqual(await allowancesOf(t.db, co.people.boss.id), []);
@@ -290,7 +291,7 @@ describe("year rollover", { skip }, () => {
     const sixWeeks = { startDate: "2027-02-01", endDate: "2027-03-12", dayPortion: "full" as const };
     await rejectsWith(previewLeaveRequest(jan, ana, { ...sixWeeks, leaveTypeId: off }), "insufficient_balance");
     await rejectsWith(previewLeaveRequest(jan, ana, { ...sixWeeks, leaveTypeId: on }), "insufficient_balance");
-    await rejectsWith(submitLeaveRequest(jan, ana, { ...sixWeeks, leaveTypeId: off }), "insufficient_balance");
+    await rejectsWith(unwrapped(submitLeaveRequest(jan, ana, { ...sixWeeks, leaveTypeId: off })), "insufficient_balance");
 
     const actions = (await allowanceAudit(co.companyId)).map((a) => [(a.after as { leaveTypeId: string }).leaveTypeId, a.action]);
     assert.deepEqual(actions.sort(), [
@@ -321,17 +322,17 @@ describe("year rollover", { skip }, () => {
     // Booking 2027 ahead: two weeks is refused by preview and submit (self-approved too).
     const twoWeeks = { leaveTypeId: study, startDate: "2027-02-01", endDate: "2027-02-12", dayPortion: "full" as const };
     await rejectsWith(previewLeaveRequest(nov, ana, twoWeeks), "insufficient_balance");
-    await rejectsWith(submitLeaveRequest(nov, ana, twoWeeks), "insufficient_balance");
+    await rejectsWith(unwrapped(submitLeaveRequest(nov, ana, twoWeeks)), "insufficient_balance");
     // One week fits exactly.
     const oneWeek = { ...twoWeeks, endDate: "2027-02-05" };
     assert.deepEqual(await previewLeaveRequest(nov, ana, oneWeek), { days: 5, years: [{ year: 2027, days: 5, remainingAfter: 0 }] });
-    assert.equal((await submitLeaveRequest(nov, ana, oneWeek)).status, "approved");
+    assert.equal((await unwrapped(submitLeaveRequest(nov, ana, oneWeek))).status, "approved");
 
     // Over New Year (Thu Dec 31 to Mon Jan 4): 1 day in 2026, 2 in 2027. The January
     // part is checked against 2027, which is spent.
     const newYear = { leaveTypeId: study, startDate: "2026-12-31", endDate: "2027-01-04", dayPortion: "full" as const };
     await rejectsWith(previewLeaveRequest(nov, ana, newYear), "insufficient_balance");
-    await rejectsWith(submitLeaveRequest(nov, ana, newYear), "insufficient_balance");
+    await rejectsWith(unwrapped(submitLeaveRequest(nov, ana, newYear)), "insufficient_balance");
     // Mirror: the boss never had a row, so the type is unlimited for them.
     assert.deepEqual(await previewLeaveRequest(nov, boss, newYear), {
       days: 3,
@@ -340,7 +341,7 @@ describe("year rollover", { skip }, () => {
         { year: 2027, days: 2, remainingAfter: null },
       ],
     });
-    assert.equal((await submitLeaveRequest(nov, boss, newYear)).days, 3);
+    assert.equal((await unwrapped(submitLeaveRequest(nov, boss, newYear))).days, 3);
 
     const study2027 = async (ctx: typeof nov) => (await getBalanceSummary(ctx, ana, 2027)).items.find((i) => i.leaveTypeId === study)?.balance;
     const inherited = {

@@ -16,5 +16,7 @@ dependency points one way.
   `tests/support/approval-context-reader.contract.ts`.
 - `currentApprover` answers "who should hold this pending request now?" for re-routing after an admin change.
 
+`decideLeaveRequest` returns a `ServiceResult` (see the leave README).
+
 **Not yet:** `submitLeaveRequest` still builds its context with `loadApprovalContext` directly rather than calling the
-router, and the decide use case does not yet return `ServiceResult` (exported signatures; see the leave README).
+router.

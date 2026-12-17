@@ -11,6 +11,7 @@ import { assertRemovableOn, assertTransition } from "@/modules/leave/domain";
 import { todayInTimeZone } from "@/lib/dates";
 import type { Executor, Transaction } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 import { insertRequestDays } from "@/modules/balances/read-model";
 import { countRecentActions } from "@/modules/audit/read-model";
 import { recordAuditOnly } from "@/modules/audit/read-model";
@@ -296,13 +297,22 @@ async function removedNotice(ctx: ServiceContext, tx: Transaction, actor: Actor,
  * theirs for that person is `rate_limited` until the window passes, before the balance
  * is looked at.
  *
- * @returns The stored request, `approved`, with `personName`: how a confirmation names them.
- * @throws DomainError as {@link assessLeaveRequest}, plus `not_found` (nobody active
- *   by that id in the company), `forbidden` (not an admin, their manager or their
- *   department's manager, or the actor themself) and `rate_limited` (as for the person's
- *   own submits, or past the refusals above).
+ * @returns `ok` with the stored request, `approved`, with `personName`: how a confirmation
+ *   names them. Otherwise `err`, with the code of {@link assessLeaveRequest}'s failures, plus
+ *   `not_found` (nobody active by that id in the company), `forbidden` (not an admin, their
+ *   manager or their department's manager, or the actor themself) and `rate_limited` (as for
+ *   the person's own submits, or past the refusals above).
  */
-export async function addLeaveFor(
+export function addLeaveFor(
+  ctx: ServiceContext,
+  actor: Actor,
+  userId: string,
+  input: SubmitLeaveInput,
+): Promise<ServiceResult<LeaveRequestRow & { personName: string }>> {
+  return attempt(() => addLeave(ctx, actor, userId, input));
+}
+
+async function addLeave(
   ctx: ServiceContext,
   actor: Actor,
   userId: string,
@@ -345,11 +355,16 @@ export async function addLeaveFor(
  * once). The person is emailed. To change the dates, remove it and add
  * the right ones ({@link addLeaveFor}).
  *
- * @throws DomainError `invalid_input` (no reason, or one over the note limit), `not_found`,
- *   `forbidden` (not an admin or their manager, or their own leave), `invalid_transition`
- *   (not approved), `past_year_closed`, or `conflict` when it changed concurrently.
+ * @returns `ok` with the cancelled request, or `err` with `invalid_input` (no reason, or one
+ *   over the note limit), `not_found`, `forbidden` (not an admin or their manager, or their
+ *   own leave), `invalid_transition` (not approved), `past_year_closed`, or `conflict` when
+ *   it changed concurrently.
  */
-export async function removeLeaveFor(ctx: ServiceContext, actor: Actor, requestId: string, reason: string): Promise<LeaveRequestRow> {
+export function removeLeaveFor(ctx: ServiceContext, actor: Actor, requestId: string, reason: string): Promise<ServiceResult<LeaveRequestRow>> {
+  return attempt(() => removeLeave(ctx, actor, requestId, reason));
+}
+
+async function removeLeave(ctx: ServiceContext, actor: Actor, requestId: string, reason: string): Promise<LeaveRequestRow> {
   const why = normalizeNote(reason, "reason");
   if (!why) throw new DomainError("invalid_input", "Say why it's being removed.", { field: "reason" });
   if (!isUuid(requestId)) throw new DomainError("not_found");

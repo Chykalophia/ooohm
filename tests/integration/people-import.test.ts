@@ -12,6 +12,7 @@ import { submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 async function peopleOf(db: Database, companyId: string) {
   const rows = await db.select().from(schema.user).where(eq(schema.user.companyId, companyId));
@@ -165,7 +166,7 @@ describe("admin: people import from CSV", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
     await setAllowance(t.db, { userId: co.people.boss.id, leaveTypeId: co.pto, year: 2026, days: 20 });
-    const request = await submitLeaveRequest(ctx, co.people.boss, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" });
+    const request = await unwrapped(submitLeaveRequest(ctx, co.people.boss, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" }));
     assert.equal(request.approverId, co.people.boss.id);
 
     await importPeople(ctx, co.people.boss, { csv: "email,name,role\nsecond@example.com,Second,admin\n", sendInvites: false });

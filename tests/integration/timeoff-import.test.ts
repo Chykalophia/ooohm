@@ -31,6 +31,7 @@ import {
 import { rejectsWith } from "./assertions";
 import { decidable, requestsOf } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 const TABLES = {
   user: schema.user,
@@ -331,7 +332,7 @@ describe("TimeOff import", { skip }, () => {
     }
 
     // Olivia can decide the request routed to her.
-    const approved = await decideLeaveRequest(ctx, oliviaActor, { requestId: ivanPending.id, decision: "approve" });
+    const approved = await unwrapped(decideLeaveRequest(ctx, oliviaActor, { requestId: ivanPending.id, decision: "approve" }));
     assert.deepEqual([approved.status, approved.approverId], ["approved", olivia.id]);
   });
 
@@ -701,7 +702,7 @@ describe("TimeOff import", { skip }, () => {
     const dashboard = await getDashboard(ctx, alice);
     assert.equal(dashboard.requests.find((r) => r.id === summer.id)?.cancellable, false, "no Cancel button");
     const eventsBefore = await db.$count(schema.eventsOutbox);
-    await rejectsWith(cancelLeaveRequest(ctx, alice, summer.id), "past_year_closed");
+    await rejectsWith(unwrapped(cancelLeaveRequest(ctx, alice, summer.id)), "past_year_closed");
     const [still] = await db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, summer.id));
     assert.equal(still.status, "approved");
     assert.equal(await db.$count(schema.eventsOutbox), eventsBefore, "nothing recorded");
@@ -711,6 +712,6 @@ describe("TimeOff import", { skip }, () => {
     const erin = await actorFor("erin@example.com");
     const [newYear] = (await requestsOf(db, erin.id)).filter((r) => r.startDate === "2025-12-29");
     assert.equal((await getDashboard(ctx, erin)).requests.find((r) => r.id === newYear.id)?.cancellable, false);
-    await rejectsWith(cancelLeaveRequest(ctx, erin, newYear.id), "leave_taken");
+    await rejectsWith(unwrapped(cancelLeaveRequest(ctx, erin, newYear.id)), "leave_taken");
   });
 });

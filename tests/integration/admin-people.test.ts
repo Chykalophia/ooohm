@@ -25,6 +25,7 @@ import { createWebhookEndpoint, deleteWebhookEndpoint } from "@/modules/integrat
 import { rejectsWith } from "./assertions";
 import { captureStderr, companyAudit, companyEvents, decidable, type PersonSpec, seedCompany, setAllowance, subjectOf } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 async function userRow(db: Database, id: string) {
   const [row] = await db.select().from(schema.user).where(eq(schema.user.id, id));
@@ -335,8 +336,8 @@ describe("admin: people", { skip }, () => {
     const { boss, mgr, ana } = co.people;
     await setAllowance(t.db, { userId: ana.id, leaveTypeId: co.pto, year: 2026, days: 20 });
     await setAllowance(t.db, { userId: mgr.id, leaveTypeId: co.pto, year: 2026, days: 20 });
-    const anaRequest = await submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" });
-    const mgrOwn = await submitLeaveRequest(ctx, mgr, { leaveTypeId: co.pto, startDate: "2026-11-17", dayPortion: "full" });
+    const anaRequest = await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" }));
+    const mgrOwn = await unwrapped(submitLeaveRequest(ctx, mgr, { leaveTypeId: co.pto, startDate: "2026-11-17", dayPortion: "full" }));
     await issueCalendarFeed(ctx, mgr, "personal");
     await issueCalendarFeed(ctx, mgr, "team");
     await addSession(t.db, mgr.id);
@@ -448,8 +449,8 @@ describe("admin: people", { skip }, () => {
     const ctx = createTestContext(t.db);
     const { a1, a2, emp, ana } = co.people;
     for (const p of [emp, ana]) await setAllowance(t.db, { userId: p.id, leaveTypeId: co.pto, year: 2026, days: 20 });
-    const empRequest = await submitLeaveRequest(ctx, emp, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" });
-    const anaRequest = await submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-17", dayPortion: "full" });
+    const empRequest = await unwrapped(submitLeaveRequest(ctx, emp, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" }));
+    const anaRequest = await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-17", dayPortion: "full" }));
     assert.deepEqual([empRequest.approverId, anaRequest.approverId], [a1.id, a1.id], "no manager: the longest-standing admin");
     await ctx.settle();
     ctx.sent.length = 0;
@@ -457,7 +458,7 @@ describe("admin: people", { skip }, () => {
     const { requestsReassigned } = await updatePerson(ctx, a2, a1.id, editOf(a1, { role: "employee" }));
     assert.equal(requestsReassigned, 1);
     const demoted: Actor = { ...a1, role: "employee" };
-    await rejectsWith(decideLeaveRequest(ctx, demoted, { requestId: empRequest.id, decision: "approve" }), "forbidden");
+    await rejectsWith(unwrapped(decideLeaveRequest(ctx, demoted, { requestId: empRequest.id, decision: "approve" })), "forbidden");
     const inboxOf = async (actor: Actor) => (await decidable(ctx, actor)).items.map((i) => i.id).sort();
     assert.deepEqual(await inboxOf(demoted), [anaRequest.id], "they still decide for the person they manage");
     assert.ok((await inboxOf(a2)).includes(empRequest.id));
@@ -487,7 +488,7 @@ describe("admin: people", { skip }, () => {
       [[a2.email, "Time off request to review"]],
     );
 
-    await decideLeaveRequest(ctx, a2, { requestId: empRequest.id, decision: "approve" });
+    await unwrapped(decideLeaveRequest(ctx, a2, { requestId: empRequest.id, decision: "approve" }));
   });
 
   test("changing someone's manager moves their pending requests to the new manager; a rename moves nothing", async () => {
@@ -500,7 +501,7 @@ describe("admin: people", { skip }, () => {
     const ctx = createTestContext(t.db);
     const { boss, alice, carol, ena } = co.people;
     await setAllowance(t.db, { userId: ena.id, leaveTypeId: co.pto, year: 2026, days: 20 });
-    const request = await submitLeaveRequest(ctx, ena, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" });
+    const request = await unwrapped(submitLeaveRequest(ctx, ena, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" }));
     assert.equal(request.approverId, alice.id);
 
     const renamed = await updatePerson(ctx, boss, ena.id, editOf(ena, { name: "Ena B", managerId: alice.id }));
@@ -508,13 +509,13 @@ describe("admin: people", { skip }, () => {
 
     const changed = await updatePerson(ctx, boss, ena.id, editOf(ena, { name: "Ena B", managerId: carol.id }));
     assert.equal(changed.requestsReassigned, 1);
-    await rejectsWith(decideLeaveRequest(ctx, alice, { requestId: request.id, decision: "approve" }), "forbidden");
+    await rejectsWith(unwrapped(decideLeaveRequest(ctx, alice, { requestId: request.id, decision: "approve" })), "forbidden");
     assert.deepEqual((await decidable(ctx, alice)).items, [], "the old manager no longer sees it");
     assert.deepEqual(
       (await decidable(ctx, carol)).items.map((i) => i.id),
       [request.id],
     );
-    const decided = await decideLeaveRequest(ctx, carol, { requestId: request.id, decision: "approve" });
+    const decided = await unwrapped(decideLeaveRequest(ctx, carol, { requestId: request.id, decision: "approve" }));
     assert.equal(decided.status, "approved");
     assert.deepEqual(
       (await companyAudit(t.db, co.companyId, "leave_request.reassigned")).map((a) => [
@@ -531,7 +532,7 @@ describe("admin: people", { skip }, () => {
       const co = await seedCompany(t.db, { boss: { role: "admin", createdAt: "2025-01-01T00:00:00Z" }, ...others });
       const ctx = createTestContext(t.db);
       await setAllowance(t.db, { userId: co.people.boss.id, leaveTypeId: co.pto, year: 2026, days: 20 });
-      const request = await submitLeaveRequest(ctx, co.people.boss, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" });
+      const request = await unwrapped(submitLeaveRequest(ctx, co.people.boss, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" }));
       assert.equal(request.approverId, co.people.boss.id);
       await ctx.settle();
       ctx.sent.length = 0;
@@ -546,7 +547,7 @@ describe("admin: people", { skip }, () => {
       const { requestsReassigned } = await updatePerson(ctx, boss, boss.id, editOf(boss, { role: "admin", managerId: mgr.id }));
       assert.equal(requestsReassigned, 1);
       assert.equal(await approverOf(request.id), mgr.id);
-      await rejectsWith(decideLeaveRequest(ctx, boss, { requestId: request.id, decision: "approve" }), "forbidden");
+      await rejectsWith(unwrapped(decideLeaveRequest(ctx, boss, { requestId: request.id, decision: "approve" })), "forbidden");
       const reassigned = await companyAudit(t.db, co.companyId, "leave_request.reassigned");
       assert.deepEqual(
         reassigned.map((a) => [a.actorId, a.entityId]),
@@ -557,7 +558,7 @@ describe("admin: people", { skip }, () => {
         ctx.sent.map((m) => [m.to, subjectOf(m)]),
         [[mgr.email, "Time off request to review"]],
       );
-      assert.equal((await decideLeaveRequest(ctx, mgr, { requestId: request.id, decision: "approve" })).status, "approved");
+      assert.equal((await unwrapped(decideLeaveRequest(ctx, mgr, { requestId: request.id, decision: "approve" }))).status, "approved");
     });
 
     test("stays with them when a manager change leaves nobody else to take it", async () => {
@@ -569,7 +570,7 @@ describe("admin: people", { skip }, () => {
       assert.equal(requestsReassigned, 0);
       assert.equal(await approverOf(request.id), boss.id);
       assert.deepEqual(await companyAudit(t.db, co.companyId, "leave_request.reassigned"), []);
-      assert.equal((await decideLeaveRequest(ctx, boss, { requestId: request.id, decision: "approve" })).status, "approved");
+      assert.equal((await unwrapped(decideLeaveRequest(ctx, boss, { requestId: request.id, decision: "approve" }))).status, "approved");
     });
 
     test("moves to a second admin when one is promoted or invited", async () => {
@@ -578,7 +579,7 @@ describe("admin: people", { skip }, () => {
       const { requestsReassigned } = await updatePerson(promoted.ctx, boss, b.id, editOf(b, { role: "admin" }));
       assert.equal(requestsReassigned, 1);
       assert.equal(await approverOf(promoted.request.id), b.id);
-      await rejectsWith(decideLeaveRequest(promoted.ctx, boss, { requestId: promoted.request.id, decision: "approve" }), "forbidden");
+      await rejectsWith(unwrapped(decideLeaveRequest(promoted.ctx, boss, { requestId: promoted.request.id, decision: "approve" })), "forbidden");
       await promoted.ctx.settle();
       assert.deepEqual(
         promoted.ctx.sent.map((m) => [m.to, subjectOf(m)]),
@@ -621,14 +622,14 @@ describe("admin: people", { skip }, () => {
       const { boss, mgr } = co.people;
       await t.db.update(schema.user).set({ managerId: mgr.id }).where(eq(schema.user.id, boss.id));
       await setAllowance(t.db, { userId: boss.id, leaveTypeId: co.pto, year: 2026, days: 20 });
-      const request = await submitLeaveRequest(ctx, boss, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" });
+      const request = await unwrapped(submitLeaveRequest(ctx, boss, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" }));
       assert.equal(request.approverId, mgr.id);
 
       await deactivatePerson(ctx, boss, mgr.id);
       assert.equal(await approverOf(request.id), boss.id, "nobody else: back to the only admin");
       await reactivatePerson(ctx, boss, mgr.id);
       assert.equal(await approverOf(request.id), mgr.id);
-      await rejectsWith(decideLeaveRequest(ctx, boss, { requestId: request.id, decision: "approve" }), "forbidden");
+      await rejectsWith(unwrapped(decideLeaveRequest(ctx, boss, { requestId: request.id, decision: "approve" })), "forbidden");
       assert.deepEqual(
         (await companyAudit(t.db, co.companyId)).map((a) => a.action).filter((a) => a !== "leave_request.requested"),
         ["leave_request.reassigned", "user.deactivated", "user.reactivated", "leave_request.reassigned"],
@@ -645,7 +646,7 @@ describe("admin: people", { skip }, () => {
       assert.equal(requestsReassigned, 1);
       assert.equal(await approverOf(request.id), b.id);
       await rejectsWith(
-        decideLeaveRequest(ctx, { ...boss, role: "employee" }, { requestId: request.id, decision: "approve" }),
+        unwrapped(decideLeaveRequest(ctx, { ...boss, role: "employee" }, { requestId: request.id, decision: "approve" })),
         "forbidden",
       );
     });
@@ -661,7 +662,7 @@ describe("admin: people", { skip }, () => {
       for (let i = 0; i < reports; i++) {
         const p = co.people[`p${i}`];
         await setAllowance(t.db, { userId: p.id, leaveTypeId: co.pto, year: 2026, days: 20 });
-        await submitLeaveRequest(ctx, p, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" });
+        await unwrapped(submitLeaveRequest(ctx, p, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" }));
       }
       let queries = 0;
       const counting = t.withLogger({ logQuery: () => void queries++ });

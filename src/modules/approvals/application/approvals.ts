@@ -10,6 +10,7 @@ import { normalizeNote } from "@/modules/leave/domain";
 import { isCursorInstant, type PageCursor, readPage } from "@/domain/paging";
 import { assertTransition } from "@/modules/leave/domain";
 import type { ServiceContext } from "@/server/context";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 import {
   countInbox,
   lockLeaveRequest,
@@ -79,11 +80,15 @@ export async function currentApprover(tx: Transaction, companyId: string, reques
  * approval rule still picks the actor, and its compare-and-set also requires the
  * request to still be assigned to them, so it loses to a concurrent reassignment.
  *
- * @throws DomainError `invalid_input` (reason too long), `not_found`, `forbidden`
- *   (neither an admin nor an assigned approver the rule still picks, or deciding one's
- *   own request), `invalid_transition` (no longer pending), or `conflict`.
+ * @returns `ok` with the decided request, or `err` with `invalid_input` (reason too long),
+ *   `not_found`, `forbidden` (neither an admin nor an assigned approver the rule still
+ *   picks, or deciding one's own request), `invalid_transition` (no longer pending), or `conflict`.
  */
-export async function decideLeaveRequest(ctx: ServiceContext, actor: Actor, input: DecideInput): Promise<LeaveRequestRow> {
+export function decideLeaveRequest(ctx: ServiceContext, actor: Actor, input: DecideInput): Promise<ServiceResult<LeaveRequestRow>> {
+  return attempt(() => decideLeave(ctx, actor, input));
+}
+
+async function decideLeave(ctx: ServiceContext, actor: Actor, input: DecideInput): Promise<LeaveRequestRow> {
   const reason = normalizeNote(input.reason, "reason");
   if (!isUuid(input.requestId)) throw new DomainError("not_found");
   if (input.decision !== "approve" && input.decision !== "reject") throw new DomainError("invalid_input");

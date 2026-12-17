@@ -25,6 +25,7 @@ import { createUuidIdGenerator } from "../../src/shared/kernel/id-generator";
 import { createApiKey } from "@/modules/integrations";
 import { submitLeaveRequest } from "../../src/modules/leave";
 import { createWebhookEndpoint } from "@/modules/integrations";
+import { unwrapped } from "../support/unwrapped";
 
 const [command, ...args] = process.argv.slice(2);
 const handle = await openDatabase(resolveDatabaseConfig(process.env), { purpose: "the e2e demo setup", max: 2 });
@@ -58,7 +59,7 @@ try {
     console.log(endpoint.id);
   } else if (command === "leave") {
     const [type] = await db.select().from(schema.leaveTypes).where(eq(schema.leaveTypes.companyId, actor.companyId)).orderBy(schema.leaveTypes.sortOrder);
-    const request = await submitLeaveRequest(ctx, actor, { leaveTypeId: type.id, startDate: args[0], endDate: args[0], dayPortion: "full" });
+    const request = await unwrapped(submitLeaveRequest(ctx, actor, { leaveTypeId: type.id, startDate: args[0], endDate: args[0], dayPortion: "full" }));
     console.log(request.id);
   } else {
     throw new Error(`Unknown command "${command}"`);

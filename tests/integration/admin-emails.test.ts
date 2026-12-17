@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { getEmailForAdmin, listEmailsForAdmin, previewEmail, resetEmailCopy, saveEmailCopy } from "@/server/services/admin-emails";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
-import { invitePerson } from "@/server/services/admin-people";
+import { getEmailForAdmin, listEmailsForAdmin, previewEmail, resetEmailCopy, saveEmailCopy } from "@/modules/notifications";
+import { submitLeaveRequest } from "@/modules/leave";
+import { invitePerson } from "@/modules/people";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 describe("admin: email copy", { skip }, () => {
   let t: TestDatabase;
@@ -146,8 +147,8 @@ describe("admin: email copy", { skip }, () => {
     await saveEmailCopy(ctx, co.people.boss, "invite", { subject: "Welcome to {{company}}", message: "" });
 
     const input = { leaveTypeId: co.pto, startDate: "2026-11-23", endDate: "2026-11-24", dayPortion: "full" as const, note: null };
-    await submitLeaveRequest(ctx, co.people.ana, input);
-    await submitLeaveRequest(ctx, other.people.kim, { ...input, leaveTypeId: other.pto });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, input));
+    await unwrapped(submitLeaveRequest(ctx, other.people.kim, { ...input, leaveTypeId: other.pto }));
     await ctx.settle();
 
     const ours = ctx.sent.find((m) => m.to === co.people.mo.email);

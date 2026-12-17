@@ -18,16 +18,17 @@ import * as schema from "../../src/db/schema";
 import type { Actor } from "../../src/domain/actor";
 import { byUser } from "../../src/domain/change-source";
 import { eachDate, isoWeekday } from "../../src/domain/calendar-date";
-import { STRICT_TARGET_POLICY } from "../../src/domain/webhook-target";
+import { STRICT_TARGET_POLICY } from "@/modules/integrations/domain";
 import { unavailableSecretBox } from "../../src/lib/integration-crypto";
 import type { ServiceContext } from "../../src/server/context";
-import { createAdapterRegistry } from "../../src/server/integrations/adapter";
-import { getPersonDetail, listPeople } from "../../src/server/services/admin-people";
-import { listBalancesForApi, listEventsForApi, listLeaveRequestsForApi, listUsersForApi } from "../../src/server/services/api-v1";
-import { getApprovalNav, getApprovalTriage } from "../../src/server/services/approvals";
-import { getAuditLog } from "../../src/server/services/audit-log";
-import { getMonthCalendar, getTeamCalendar } from "../../src/server/services/calendar";
-import { getDashboard } from "../../src/server/services/leave-requests";
+import { createAdapterRegistry } from "@/modules/integrations/adapter";
+import { createUuidIdGenerator } from "../../src/shared/kernel/id-generator";
+import { getPersonDetail, listPeople } from "@/modules/people";
+import { listBalancesForApi, listEventsForApi, listLeaveRequestsForApi, listUsersForApi } from "@/modules/integrations";
+import { getApprovalNav, getApprovalTriage } from "../../src/modules/approvals";
+import { getAuditLog } from "@/modules/audit";
+import { getMonthCalendar, getTeamCalendar } from "@/modules/calendar";
+import { getDashboard } from "../../src/modules/leave";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
@@ -45,6 +46,7 @@ const client = postgres(url, {
 const db = drizzle(client, { schema, casing: "snake_case" });
 const ctx: ServiceContext = {
   db,
+  ids: createUuidIdGenerator(),
   mailer: async () => {},
   defer: () => {},
   appUrl: "https://ooohm.test",

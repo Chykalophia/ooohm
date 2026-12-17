@@ -11,9 +11,9 @@ import {
   DEFAULT_COLLEAGUE_VISIBILITY,
   narrowCalendarScope,
   readColleagueVisibility,
-} from "@/domain/calendar-visibility";
+} from "@/modules/calendar/domain";
 import { type DomainErrorCode, isDomainError } from "@/domain/errors";
-import { normalizeCompanySettings } from "@/domain/company-settings";
+import { normalizeCompanySettings } from "@/modules/organisation/domain";
 
 const viewer = (role: "employee" | "manager" | "admin", managerId: string | null = "boss") => ({ id: "me", role, managerId });
 

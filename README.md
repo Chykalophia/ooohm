@@ -162,9 +162,9 @@ it ends. Webhooks are not affected. Prefer a dedicated Postgres server, or set
 | `LOG_LEVEL` | `debug`, `info` (default), `warn` or `error`. |
 | `WORKER_POLL_INTERVAL_MS`, `WORKER_MAX_IDLE_MS` | How often an idle worker looks for work (default 1000 ms, backing off to 10000 ms). |
 
-**Adding an adapter later** (say Gusto) touches no core code: write `src/server/integrations/adapters/gusto.ts`
-implementing the `Adapter` interface (`src/server/integrations/adapter.ts`), and list it in
-`src/server/integrations/installed.ts`. The worker then delivers the events it `handles` to it with the same
+**Adding an adapter later** (say Gusto) touches no core code: write `src/modules/integrations/application/integrations/adapters/gusto.ts`
+implementing the `Adapter` interface (`src/modules/integrations/application/integrations/adapter.ts`), and list it in
+`src/modules/integrations/application/integrations/installed.ts`. The worker then delivers the events it `handles` to it with the same
 retries as webhooks, and the Connectors screen (**Admin → Integrations → Connectors**) shows its health and,
 if it syncs people or allowances, a **Sync now** button. See [docs/architecture.md](docs/architecture.md#integrations-m6).
 

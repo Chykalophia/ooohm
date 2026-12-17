@@ -4,7 +4,7 @@ import { changeSourceLabel, bySystem, CHANGE_PROCESSES, recordedChangeSource } f
 import { csvCell, toCsv } from "@/domain/csv";
 import { isDomainError } from "@/domain/errors";
 import { eventAttribution } from "@/domain/events";
-import { normalizeEmail } from "@/domain/people";
+import { normalizeEmail } from "@/modules/people/domain";
 import {
   assertConfirmed,
   assertDeletable,
@@ -33,8 +33,8 @@ import {
   tombstoneEmail,
   tombstoneName,
   uniqueLabel,
-} from "@/domain/person-deletion";
-import { displayName } from "@/domain/person";
+} from "@/modules/people/domain";
+import { displayName } from "@/modules/people/domain";
 import { isCrossSiteRequest } from "@/lib/fetch-site";
 
 const ID = "3f9a2c71-0b8e-4f4e-9d1c-2a7b6e5d4c3b";

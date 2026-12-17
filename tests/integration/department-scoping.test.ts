@@ -5,12 +5,12 @@ import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
 import type { Actor } from "@/domain/actor";
 import { isDomainError } from "@/domain/errors";
-import { getCompanySettings, updateCompanySettings } from "@/server/services/admin-company";
-import { alsoOffFor } from "@/server/services/also-off";
-import { getApprovalTriage } from "@/server/services/approvals";
-import { getMonthCalendar, getTeamCalendar } from "@/server/services/calendar";
-import { issueCalendarFeed, renderCalendarFeed } from "@/server/services/calendar-feeds";
-import { getTeamMember } from "@/server/services/team-member";
+import { getCompanySettings, updateCompanySettings } from "@/modules/organisation";
+import { alsoOffFor } from "@/modules/calendar";
+import { getApprovalTriage } from "@/modules/approvals";
+import { getMonthCalendar, getTeamCalendar } from "@/modules/calendar";
+import { issueCalendarFeed, renderCalendarFeed } from "@/modules/calendar";
+import { getTeamMember } from "@/modules/people";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 

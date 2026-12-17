@@ -3,14 +3,14 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { and, eq, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import type { EventEnvelope } from "@/domain/integrations";
-import { RETRY_DELAYS_MS } from "@/domain/integrations";
+import type { EventEnvelope } from "@/modules/integrations/domain";
+import { RETRY_DELAYS_MS } from "@/modules/integrations/domain";
 import { verifyWebhookSignature } from "@/lib/integration-crypto";
 import { TransportError, type WebhookFetch } from "@/lib/safe-fetch";
-import { claimDueDeliveries, recordDeliveryOutcome } from "@/server/repositories/webhooks";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
-import { dispatchOutboxBatch } from "@/server/services/outbox-dispatch";
-import { DELIVERY_LEASE_MS, deliverDueWebhooks } from "@/server/services/webhook-delivery";
+import { claimDueDeliveries, recordDeliveryOutcome } from "@/modules/integrations/read-model";
+import { submitLeaveRequest } from "@/modules/leave";
+import { dispatchOutboxBatch } from "@/modules/integrations";
+import { DELIVERY_LEASE_MS, deliverDueWebhooks } from "@/modules/integrations";
 import {
   createWebhookEndpoint,
   deleteWebhookEndpoint,
@@ -19,9 +19,10 @@ import {
   rotateWebhookSecret,
   sendWebhookPing,
   setWebhookEndpointEnabled,
-} from "@/server/services/webhooks";
+} from "@/modules/integrations";
 import { companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, needsServer, skip, type TestContext, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 const T0 = new Date("2026-11-02T15:00:00Z");
 
@@ -78,7 +79,7 @@ describe("outbox dispatch and webhook delivery", { skip }, () => {
   }
 
   async function submit(co: Awaited<ReturnType<typeof company>>, startDate = "2026-11-09") {
-    return submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate, endDate: startDate, dayPortion: "full", note: "Private note" });
+    return unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate, endDate: startDate, dayPortion: "full", note: "Private note" }));
   }
 
   test("a leave request becomes one signed delivery per subscribed endpoint, and nowhere else", async () => {

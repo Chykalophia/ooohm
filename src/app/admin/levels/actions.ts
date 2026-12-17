@@ -1,8 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { LEVEL_NAME_MAX_LENGTH } from "@/domain/people";
-import { createLevel, deleteLevel, renameLevel } from "@/server/services/admin-levels";
+import { LEVEL_NAME_MAX_LENGTH } from "@/modules/people/domain";
+import { createLevel, deleteLevel, renameLevel } from "@/modules/organisation";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";

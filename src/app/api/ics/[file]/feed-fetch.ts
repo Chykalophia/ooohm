@@ -3,7 +3,7 @@ import { feedLogId, tokenFromFeedFileName } from "@/lib/feed-token";
 import { log } from "@/lib/log";
 import type { RateLimiter } from "@/lib/rate-limit";
 import type { ServiceContext } from "@/server/context";
-import { renderCalendarFeed } from "@/server/services/calendar-feeds";
+import { renderCalendarFeed } from "@/modules/calendar";
 
 /** The two limits on the public feed route. */
 export interface FeedLimits {

@@ -23,7 +23,7 @@ to 500 people, and one admin can import up to 500 an hour (separate from the 30-
 person is a `user.created` audit row and event, and each new department a `department.created`, attributed to the
 admin `via: "people_import"`. Invite emails go out after commit when the admin leaves **Email each person their
 invite now** ticked; otherwise people sign in from the sign-in page when they're ready. The rules live in
-`src/domain/people-import.ts`, the use case in `src/server/services/admin-people-import.ts`.
+`src/modules/people/domain/people-import.ts`, the use case in `src/modules/people/application/admin-people-import.ts`.
 
 ## Importing from TimeOff.Management
 
@@ -152,7 +152,7 @@ on hand-worked examples), following TimeOff's rules:
 - remaining = total − used, or 0 for a year before the person started.
 
 **OOOhm's side** is computed after the import, inside the same transaction, by the same balance code the
-dashboard uses (`loadBalances` in `src/server/services/balances.ts`), and after running the year rollover's step
+dashboard uses (`loadBalances` in `src/modules/balances/application/balances.ts`), and after running the year rollover's step
 for last year, exactly as the nightly job will. The compared OOOhm figure is **total − approved days**: the balance
 OOOhm shows, plus the pending days (TimeOff's "new" leave, which TimeOff does not subtract and OOOhm does, showing
 them apart) and plus any days already carried into the next year (which OOOhm counts as spent in the year they

@@ -1,6 +1,6 @@
 # ADR-0007: Keep node:test; add fakes, contracts, component tests and Playwright
 
-- **Status:** Proposed
+- **Status:** Proposed (component tests added in A7)
 - **Date:** 2026-11-15
 
 ## Context

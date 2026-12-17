@@ -16,9 +16,9 @@ import { migrateDatabase, openEmbedded } from "@/db/connect";
 import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
 import { toActor } from "@/domain/actor";
-import { tombstoneEmail } from "@/domain/person-deletion";
-import { deletePerson } from "@/server/services/admin-people-deletion";
-import { deactivatePerson } from "@/server/services/admin-people";
+import { tombstoneEmail } from "@/modules/people/domain";
+import { deletePerson } from "@/modules/people";
+import { deactivatePerson } from "@/modules/people";
 import { createTestContext, skip } from "./harness";
 
 const SEED_EMAIL = "founder@example.org";
@@ -28,11 +28,12 @@ let dir: string;
 let config: EmbeddedConfig;
 
 /** Runs the seed in a child process, as `pnpm db:seed` does, and returns its output. */
-function runSeed(extraEnv: Record<string, string> = {}): string {
-  const env: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: `pglite:${dir}`, SEED_ADMIN_EMAIL: SEED_EMAIL, ...extraEnv };
+function runSeed(extraEnv: Record<string, string> = {}, args = ["scripts/seed.mts"]): string {
+  const env: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: `pglite:${dir}`, SEED_ADMIN_EMAIL: SEED_EMAIL };
   for (const key of ["OOOHM_DB", "OOOHM_DATA_DIR", "VERCEL", "VERCEL_ENV", "SEED_COMPANY_NAME", "SEED_ADMIN_NAME"]) delete env[key];
+  Object.assign(env, extraEnv);
   if (!extraEnv.SEED_ON_DEPLOY) delete env.SEED_ON_DEPLOY;
-  const run = spawnSync(TSX, ["scripts/seed.mts"], { env, encoding: "utf8" });
+  const run = spawnSync(TSX, ["--conditions=react-server", ...args], { env, encoding: "utf8" });
   const output = `${run.stdout}${run.stderr}`;
   assert.equal(run.status, 0, `the seed exits cleanly:\n${output}`);
   return output;
@@ -64,7 +65,7 @@ describe("pnpm db:seed", { skip }, () => {
   after(() => rmSync(dir, { recursive: true, force: true }));
 
   test("never re-creates a first admin who was deleted, on any later start", async () => {
-    runSeed();
+    runSeed({ VERCEL_ENV: "production" }, ["scripts/seed.mts", "--if-production"]);
     const founder = await withDb(async (db) => {
       const [company] = await db.select().from(schema.companies);
       const [first] = await admins(db);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
 import { canAdminister, assertCanAdminister } from "@/domain/admin-permissions";
-import { ManagerApprovalRule, reassignApprover } from "@/domain/approval-rule";
+import { ManagerApprovalRule, reassignApprover } from "@/modules/approvals/domain";
 import { isDomainError, type DomainErrorCode } from "@/domain/errors";
 import {
   assertKeepsAnActiveAdmin,
@@ -13,7 +13,7 @@ import {
   normalizeEmail,
   normalizePersonName,
   type ReportingLine,
-} from "@/domain/people";
+} from "@/modules/people/domain";
 
 function throwsCode(fn: () => unknown, code: DomainErrorCode) {
   assert.throws(fn, (err) => isDomainError(err, code));

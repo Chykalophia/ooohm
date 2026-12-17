@@ -1,3 +1,4 @@
+import "server-only";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -19,8 +20,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { DEFAULT_THEME } from "@/domain/appearance";
-import { DEFAULT_LEAVE_TYPE_COLOR } from "@/domain/leave-type-settings";
+import { DEFAULT_THEME } from "@/modules/organisation/domain";
+import { DEFAULT_LEAVE_TYPE_COLOR } from "@/modules/balances/domain";
 import { COLOR_MODES, DEFAULT_COLOR_MODE } from "@/domain/color-mode";
 
 /** Raw bytes. Both drivers hand back a `Uint8Array` (postgres.js a `Buffer`, which is one). */

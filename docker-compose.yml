@@ -3,7 +3,11 @@ name: ooohm
 # POSTGRES_PASSWORD is placed inside a URL below, so keep it URL-safe
 # (letters, digits, - _ . ~). `openssl rand -hex 24` makes a good one.
 x-app-env: &app-env
-  DATABASE_URL: postgres://ooohm:${POSTGRES_PASSWORD:-ooohm}@db:5432/ooohm
+  # The app's login. To run it without the right to change the schema, create the roles
+  # (deploy/db/roles.sql) and set APP_DATABASE_URL and DATABASE_ERASURE_URL in .env; the
+  # `migrate` service keeps the owner login. See docs/hosting.md#database-roles.
+  DATABASE_URL: ${APP_DATABASE_URL:-postgres://ooohm:${POSTGRES_PASSWORD:-ooohm}@db:5432/ooohm}
+  DATABASE_ERASURE_URL: ${DATABASE_ERASURE_URL:-}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
   BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
   PASSKEY_RP_ID: ${PASSKEY_RP_ID:-}
@@ -108,7 +112,8 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      DATABASE_URL: postgres://ooohm:${POSTGRES_PASSWORD:-ooohm}@db:5432/ooohm
+      DATABASE_URL: ${APP_DATABASE_URL:-postgres://ooohm:${POSTGRES_PASSWORD:-ooohm}@db:5432/ooohm}
+      DATABASE_ERASURE_URL: ${DATABASE_ERASURE_URL:-}
       WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY:?Set WEBHOOK_ENCRYPTION_KEY in .env (openssl rand -base64 32)}
       WEBHOOK_ALLOW_INSECURE: ${WEBHOOK_ALLOW_INSECURE:-false}
       WEBHOOK_ALLOW_PRIVATE: ${WEBHOOK_ALLOW_PRIVATE:-false}

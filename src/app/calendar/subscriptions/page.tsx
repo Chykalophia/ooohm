@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { formatInstantDate } from "@/lib/format";
-import { type FeedSummary, listCalendarFeeds } from "@/server/services/calendar-feeds";
+import { type FeedSummary, listCalendarFeeds } from "@/modules/calendar";
 import { AppPage } from "@/components/layout/app-page";
 import { NoCompany } from "@/components/layout/no-company";
 import { Section } from "@/components/ui/section";

@@ -4,7 +4,7 @@ import { after, before, describe, test } from "node:test";
 import { and, asc, eq, like, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { encodePageKey, type PageCursor, type Paged } from "@/domain/paging";
-import { listPeople, PEOPLE_PAGE_SIZE } from "@/server/services/admin-people";
+import { listPeople, PEOPLE_PAGE_SIZE } from "@/modules/people";
 import {
   cancelLeaveRequest,
   DASHBOARD_REQUESTS,
@@ -12,11 +12,12 @@ import {
   getMyRequest,
   listMyRequests,
   REQUESTS_PAGE_SIZE,
-} from "@/server/services/leave-requests";
-import { createWebhookEndpoint, DELIVERIES_PAGE_SIZE, getWebhookEndpoint } from "@/server/services/webhooks";
+} from "@/modules/leave";
+import { createWebhookEndpoint, DELIVERIES_PAGE_SIZE, getWebhookEndpoint } from "@/modules/integrations";
 import { rejectsWith } from "./assertions";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 /**
  * Walks a list forwards to its end, then backwards to its start, and checks both walks
@@ -186,7 +187,7 @@ describe("long lists page by their keys", { skip }, () => {
     await rejectsWith(getMyRequest(ctx, co.people.ana, few[0].id), "not_found");
     await rejectsWith(getMyRequest(ctx, other.people.cy, few[0].id), "not_found");
     await rejectsWith(getMyRequest(ctx, co.people.bo, "not-an-id"), "not_found");
-    await cancelLeaveRequest(ctx, co.people.bo, few[0].id);
+    await unwrapped(cancelLeaveRequest(ctx, co.people.bo, few[0].id));
     const cancelled = await getMyRequest(ctx, co.people.bo, few[0].id);
     assert.deepEqual([cancelled.request.status, cancelled.request.cancellable], ["cancelled", false]);
   });

@@ -1,6 +1,6 @@
 # ADR-0004: Tenancy enforcement on Postgres + Drizzle (in place of Supabase RLS)
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15, by the owner), amended below
 - **Date:** 2026-11-15
 
 ## Context
@@ -22,6 +22,28 @@ today: `company_id` always comes from the actor, every repository query is scope
    per-operation policies on `current_setting('app.company_id', true)`, set by `set_config('app.company_id', $1, true)`
    at the start of `inTransaction`. Transaction-scoped settings are safe behind Neon's PgBouncer pooler. Policies are
    tested with SQL assertions from `node:test` (pgTAP-equivalent), not pgTAP itself.
+
+## Amendments (A8)
+
+- **RLS scope: six tables, not every table.** `leave_requests`, `leave_request_days`, `allowances`, `audit_log`,
+  `api_keys` and `webhook_endpoints` (migration `0031`). The other tables rely on the repository guard and the
+  tenancy test.
+- **Off until an owner turns it on:** set `DATABASE_RLS=on`, then `pnpm db:rls on` (and `off`, `status`). The
+  policies exist from the migrations. `on` enables and FORCEs them, so they bind every login but a superuser, the owner
+  included: on a single-login install the app is the owner. Embedded PGlite is exempt (one superuser).
+- **Fail-closed (migration `0032`, replacing `0031`'s fail-open policies).** A transaction sees only the company it
+  names in `app.company_id`, or every company when it names a reason in `app.cross_company`. One that names neither
+  sees nothing and can write nothing. Both are set with `set_config(..., true)`, so they never outlive the transaction
+  and are safe behind a transaction pooler.
+- **Every path names its scope.** Writes go through `inTransaction`/`commitThenNotify`; reads through
+  `withCompany(ctx, companyId, ...)`, which with `DATABASE_RLS=on` runs them in a short transaction that names the
+  company, and with it off runs them as before. The reasons to span companies are listed once, in
+  `src/db/tenant-scope.ts`: install, import, the background delivery loops, API-key lookup and the migrate session.
+  Sign-in and calendar-feed lookups read tables without a policy, so they need none.
+- **Proof:** `TEST_RLS=on` runs the Postgres integration suites with the policies forced and the services connected as
+  a restricted login; every test passes. A read path that forgets its company returns nothing there, so a test that
+  covers it fails. CI runs this mode.
+- Tested on PGlite with a restricted role (`tests/integration/rls.test.ts`); not yet on a Postgres server.
 
 ## Consequences
 

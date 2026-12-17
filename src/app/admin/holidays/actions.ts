@@ -1,9 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { HOLIDAY_NAME_MAX_LENGTH, HOLIDAY_RANGE_MAX_DAYS } from "@/domain/holidays";
+import { HOLIDAY_NAME_MAX_LENGTH, HOLIDAY_RANGE_MAX_DAYS } from "@/modules/holidays/domain";
 import { formatCount, formatDateSpan, formatRecountOutcome } from "@/lib/format";
-import { addHoliday, addHolidayRange, addUsFederalHolidays, deleteHolidays, renameHolidays } from "@/server/services/admin-holidays";
+import { addHoliday, addHolidayRange, addUsFederalHolidays, deleteHolidays, renameHolidays } from "@/modules/holidays";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";
@@ -42,7 +42,7 @@ export async function addHolidayAction(_prev: FormState, formData: FormData): Pr
       const { added, skipped, recount } = await addHolidayRange(ctx, actor, { startDate: date, endDate, name });
       const kept = skipped.length > 0 ? ` ${formatCount(skipped.length, "day", "days")} already had a holiday and kept it.` : "";
       return withRecount(
-        `Added ${added[0].name}, ${formatDateSpan(date, endDate)} (${formatCount(added.length, "day", "days")}).${kept}`,
+        `Added ${added[0]!.name}, ${formatDateSpan(date, endDate)} (${formatCount(added.length, "day", "days")}).${kept}`,
         recount,
       );
     },

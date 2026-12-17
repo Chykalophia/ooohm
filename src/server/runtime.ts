@@ -1,13 +1,15 @@
 import "server-only";
 import { after } from "next/server";
-import { db } from "@/db";
+import { db, erasureDb } from "@/db";
 import { issueSignInLink } from "@/lib/auth";
 import { deriveLinkKey } from "@/lib/email-link-token";
 import { env } from "@/lib/env";
 import { createSecretBox } from "@/lib/integration-crypto";
 import { sendMail } from "@/lib/mail";
 import type { ServiceContext } from "./context";
-import { adapterRegistry } from "./integrations/adapter";
+import { adapterRegistry } from "@/modules/integrations/registry";
+import { createUuidIdGenerator } from "@/shared/kernel/id-generator";
+import { tenantIsolation } from "@/db/config";
 
 const secrets = createSecretBox(env.WEBHOOK_ENCRYPTION_KEY);
 const webhookTargets = { allowInsecure: env.WEBHOOK_ALLOW_INSECURE, allowPrivate: env.WEBHOOK_ALLOW_PRIVATE };
@@ -17,7 +19,7 @@ const webhookTargets = { allowInsecure: env.WEBHOOK_ALLOW_INSECURE, allowPrivate
  * in `inline` mode. Kept on `globalThis` so every module graph in the process sees it;
  * this module cannot import the tick itself, which is a service.
  */
-const registry = globalThis as unknown as { ooohmWake?: () => Promise<void> };
+const registry = globalThis as unknown as { ooohmWake?: (() => Promise<void>) | undefined };
 
 /** Registers what `ctx.wake` runs after a change (inline background mode). */
 export function setBackgroundWake(wake: (() => Promise<void>) | undefined): void {
@@ -31,6 +33,9 @@ export function setBackgroundWake(wake: (() => Promise<void>) | undefined): void
 export function serviceContext(): ServiceContext {
   return {
     db,
+    ...(erasureDb ? { erasureDb } : {}),
+    tenantIsolation: tenantIsolation(env.database),
+    ids: createUuidIdGenerator(),
     mailer: sendMail,
     defer: (task) => after(task),
     appUrl: env.BETTER_AUTH_URL.replace(/\/+$/, ""),

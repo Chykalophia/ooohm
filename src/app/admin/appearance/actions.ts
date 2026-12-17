@@ -1,9 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { LOGO_MAX_BYTES, LOGO_RULES } from "@/domain/company-logo";
+import { LOGO_MAX_BYTES, LOGO_RULES } from "@/modules/organisation/domain";
 import { DomainError } from "@/domain/errors";
-import { removeCompanyLogo, updateCompanyAppearance, updateCompanyLogo } from "@/server/services/admin-company";
+import { removeCompanyLogo, updateCompanyAppearance, updateCompanyLogo } from "@/modules/organisation";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";

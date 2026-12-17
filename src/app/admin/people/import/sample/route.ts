@@ -1,6 +1,6 @@
 import { toActor } from "@/domain/actor";
 import { canAdminister } from "@/domain/admin-permissions";
-import { peopleImportSampleCsv } from "@/domain/people-import";
+import { peopleImportSampleCsv } from "@/modules/people/domain";
 import { currentUser } from "@/lib/auth";
 
 /**

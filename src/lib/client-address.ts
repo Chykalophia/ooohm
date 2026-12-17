@@ -1,3 +1,4 @@
+import "server-only";
 import { isIP } from "node:net";
 
 /** The one key every caller shares when no trusted proxy names the client. */
@@ -41,5 +42,13 @@ export function withClientAddress(request: Request, trustedProxyHops: number): R
   const address = clientAddress(request.headers, trustedProxyHops);
   if (address === SHARED_CLIENT) headers.delete(CLIENT_ADDRESS_HEADER);
   else headers.set(CLIENT_ADDRESS_HEADER, address);
-  return new Request(request, { headers });
+  // Built from its parts, not `new Request(request, ...)`: on Node 24 that throws ("Cannot read
+  // private member #state") when `request` is Next's NextRequest, and sign-in breaks.
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  const init: RequestInit & { duplex?: "half" } = { method: request.method, headers, signal: request.signal };
+  if (hasBody) {
+    init.body = request.body;
+    init.duplex = "half";
+  }
+  return new Request(request.url, init);
 }

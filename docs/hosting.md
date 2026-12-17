@@ -29,6 +29,33 @@ is sent twice. The route refuses every call until `CRON_SECRET` (32+ characters,
 **Migrations.** `pnpm db:migrate` applies pending migrations; it is safe to run on every start. Embedded mode also
 migrates when the app starts.
 
+## Database roles
+
+On a Postgres server, run OOOhm with separate logins so a leaked app connection string cannot drop tables or rewrite
+the audit log ([ADR-0006](adr/0006-privileged-database-access.md)):
+
+| Login | Env var | Does |
+| --- | --- | --- |
+| Owner | `DATABASE_ADMIN_URL` (migrate step only) | Migrations: creates and alters tables |
+| `ooohm_app` | `DATABASE_URL` | Requests, the cron route, the worker: reads and writes data, no DDL |
+| `ooohm_erasure` | `DATABASE_ERASURE_URL` (app and worker) | Only erasing a person's data: the one login besides the owner that may change `audit_log` rows |
+
+Create the two roles with [`deploy/db/roles.sql`](../deploy/db/roles.sql) (or in your host's console), as the owner,
+then set the variables. Migration `0030` grants the roles their rights when they exist. Without
+`DATABASE_ADMIN_URL`, one login does everything, as before, and `pnpm db:migrate` says so. Without
+`ooohm_erasure`, the app login keeps its right to change `audit_log`. Embedded PGlite is one process and one
+superuser, so it keeps a single handle.
+
+**Row-level security** (optional, [ADR-0004](adr/0004-tenancy-enforcement-without-supabase.md)): set `DATABASE_RLS=on`
+for the app, the worker and the migrate step, restart them, then run `pnpm db:rls on` (as the owner). Postgres then
+refuses every other company's rows on six tables, to the app login and the owner alike; a superuser is never bound.
+From then on migrations need a direct connection (`DATABASE_URL_UNPOOLED` or `DATABASE_ADMIN_URL`): they refuse a
+transaction pooler.
+`status` shows it, `off` undoes it (set `DATABASE_RLS=off` after). Each read runs in a short transaction that names its
+company, which adds three round trips to each read (begin, naming the company, commit); measure it on your database
+before turning it on in production.
+`pnpm db:seed` and `pnpm import:timeoff` name their own scope and work with it on.
+
 ## Setups
 
 | Setup | Database | Background | Migrations | Backups | Email |

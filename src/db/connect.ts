@@ -1,12 +1,14 @@
+import "server-only";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Logger } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import type { DatabaseConfig, EmbeddedConfig, PostgresConfig } from "./config";
+import { type DatabaseConfig, type EmbeddedConfig, type PostgresConfig, usesTransactionPooler } from "./config";
 import { acquireEmbeddedLock } from "./embedded-lock";
 import * as schema from "./schema";
 import type { Database } from "./types";
+import { CROSS_COMPANY } from "./tenant-scope";
 
 /**
  * Opens the configured database for a process. The app (`./index`), the scripts, the
@@ -142,6 +144,22 @@ export async function migrateDatabase(
     const direct = { ...config, prepare: config.migrationUrl !== config.url || config.prepare };
     const handle = connectPostgres(direct, { url: config.migrationUrl, max: 1 });
     try {
+      // `pnpm db:rls on` forces the tenant policies on the owner too, so a migration that changes
+      // rows must see every company's: name a cross-company reason for this session. Only on a
+      // direct connection, where the session is ours and ends with `close()`; through a
+      // transaction pooler it would stay on a shared server connection and switch row-level
+      // security off for whichever app transaction lands there next.
+      const [forced] = await handle.client<{ on: boolean }[]>`
+        select exists (select 1 from pg_class where relkind = 'r' and relforcerowsecurity and relnamespace = 'public'::regnamespace) as on`;
+      if (forced?.on) {
+        const pooled = config.migrationUrl === config.url ? !config.prepare : usesTransactionPooler(config.migrationUrl);
+        if (pooled) {
+          throw new Error(
+            "Row-level security is forced (pnpm db:rls on), so migrations need a direct connection: set DATABASE_URL_UNPOOLED or DATABASE_ADMIN_URL.",
+          );
+        }
+        await handle.client`select set_config('app.cross_company', ${CROSS_COMPANY.migration}, false)`;
+      }
       await migrate(drizzle(handle.client), { migrationsFolder });
     } finally {
       await handle.close();

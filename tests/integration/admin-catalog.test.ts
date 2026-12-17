@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { getCompanySettings, updateCompanyAppearance, updateCompanySettings } from "@/server/services/admin-company";
-import { getAppearance } from "@/server/services/appearance";
-import { createDepartment, deleteDepartment, listDepartmentsForAdmin, renameDepartment } from "@/server/services/admin-departments";
-import { createLevel, deleteLevel, listLevelsForAdmin } from "@/server/services/admin-levels";
+import { getCompanySettings, updateCompanyAppearance, updateCompanySettings } from "@/modules/organisation";
+import { getAppearance } from "@/modules/organisation";
+import { createDepartment, deleteDepartment, listDepartmentsForAdmin, renameDepartment } from "@/modules/organisation";
+import { createLevel, deleteLevel, listLevelsForAdmin } from "@/modules/organisation";
 import {
   addHoliday,
   addHolidayRange,
@@ -15,7 +15,7 @@ import {
   listHolidaysForAdmin,
   renameHoliday,
   renameHolidays,
-} from "@/server/services/admin-holidays";
+} from "@/modules/holidays";
 import {
   createLeaveType,
   getLeaveTypeForAdmin,
@@ -23,14 +23,15 @@ import {
   reorderLeaveTypes,
   setLeaveTypeArchived,
   updateLeaveType,
-} from "@/server/services/admin-leave-types";
-import { getPersonDetail, getPersonFormOptions, listPeople } from "@/server/services/admin-people";
-import { getBalanceSummary } from "@/server/services/balances";
-import { getDashboard, submitLeaveRequest } from "@/server/services/leave-requests";
-import { isUniqueViolation } from "@/server/repositories/errors";
+} from "@/modules/organisation";
+import { getPersonDetail, getPersonFormOptions, listPeople } from "@/modules/people";
+import { getBalanceSummary } from "@/modules/balances";
+import { getDashboard, submitLeaveRequest } from "@/modules/leave";
+import { isUniqueViolation } from "@/db/errors";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, requestDaysOf, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 const ZERO_UUID = "00000000-0000-4000-8000-000000000000";
 
@@ -212,7 +213,7 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const ctx = createTestContext(t.db);
     const { boss, ana } = co.people;
     const par = await createLeaveType(ctx, boss, leaveType({ defaultAllowanceDays: 5 }));
-    await submitLeaveRequest(ctx, ana, { leaveTypeId: par.id, startDate: "2026-11-16", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: par.id, startDate: "2026-11-16", dayPortion: "full" }));
 
     const edited = await updateLeaveType(ctx, boss, par.id, leaveType({ name: "Parental", code: "PL", defaultAllowanceDays: 8 }));
     assert.deepEqual([edited.name, edited.code, edited.defaultAllowanceDays], ["Parental", "PL", 8]);
@@ -243,7 +244,7 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     assert.deepEqual(shown(detail.balances?.items), dashboardBalances, "the admin person page agrees with the dashboard");
     assert.ok(detail.leaveTypes.has(par.id), "the allowance editor still knows the archived type's settings");
     await rejectsWith(
-      submitLeaveRequest(ctx, ana, { leaveTypeId: par.id, startDate: "2026-11-18", dayPortion: "full" }),
+      unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: par.id, startDate: "2026-11-18", dayPortion: "full" })),
       "leave_type_unavailable",
     );
 
@@ -326,12 +327,12 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { canSelfApprove: true } });
     const ctx = createTestContext(t.db);
     const { boss, ana } = co.people;
-    const request = await submitLeaveRequest(ctx, ana, {
+    const request = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-12-21",
       endDate: "2026-12-25",
       dayPortion: "full",
-    });
+    }));
     assert.deepEqual(await requestDaysOf(t.db, request.id), [{ year: 2026, days: 5 }]);
 
     const { holiday: xmas, recount } = await addHoliday(ctx, boss, { date: "2026-12-25", name: " Christmas " });
@@ -374,12 +375,12 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const ctx = createTestContext(t.db);
     const { boss, ana } = co.people;
     // Mon Dec 21 to Fri Jan 1: nine working days and a weekend.
-    const request = await submitLeaveRequest(ctx, ana, {
+    const request = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-12-21",
       endDate: "2027-01-01",
       dayPortion: "full",
-    });
+    }));
     assert.deepEqual(await requestDaysOf(t.db, request.id), [
       { year: 2026, days: 9 },
       { year: 2027, days: 1 },
@@ -468,12 +469,12 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     assert.ok(settings.timeZones.includes("America/Chicago") && settings.timeZones.includes("UTC"));
     assert.deepEqual(settings.allowancePolicies, ["annual_calendar_year"]);
 
-    const before = await submitLeaveRequest(ctx, ana, {
+    const before = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-11-16",
       endDate: "2026-11-22",
       dayPortion: "full",
-    });
+    }));
     const { company: saved, recount } = await updateCompanySettings(ctx, boss, {
       name: " Acme  Inc ",
       timezone: "Europe/Warsaw",
@@ -490,12 +491,12 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     });
     assert.deepEqual(same.recount, { recounted: 0, nowFree: 0, overdrawn: [] });
 
-    const after = await submitLeaveRequest(ctx, ana, {
+    const after = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-11-30",
       endDate: "2026-12-06",
       dayPortion: "full",
-    });
+    }));
     assert.deepEqual(await requestDaysOf(t.db, before.id), [{ year: 2026, days: 6 }], "the earlier request now counts its Saturday");
     assert.equal(after.days, 6, "and so do new ones");
 

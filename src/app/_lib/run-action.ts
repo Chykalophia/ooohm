@@ -1,7 +1,9 @@
 import "server-only";
-import { type DomainError, type DomainErrorCode, isDomainError } from "@/domain/errors";
+import { DomainError, type DomainErrorCode, isDomainError } from "@/domain/errors";
 import { formatNoWorkingDays, formatShortfall } from "@/lib/format";
 import { log } from "@/lib/log";
+import { isServiceResult } from "@/shared/lib/result";
+import type { ServiceResult } from "@/shared/lib/result";
 
 /** What people see for each expected failure. Calm, specific, and never technical. */
 const MESSAGES: Record<DomainErrorCode, string> = {
@@ -80,11 +82,14 @@ const GENERIC_FAILURE = "Something went wrong. Try again in a moment.";
  */
 export async function runActionWith<S>(
   event: string,
-  work: () => Promise<S>,
+  work: () => Promise<S | ServiceResult<S>>,
   messages: Partial<Record<DomainErrorCode, string>> = {},
 ): Promise<S | ActionError> {
   try {
-    return await work();
+    const result = await work();
+    if (!isServiceResult(result)) return result;
+    if (result.ok) return result.value as S;
+    throw new DomainError(result.error.code, result.error.message, result.error.details);
   } catch (err) {
     if (isDomainError(err)) {
       const message = messages[err.code] ?? messageForError(err, event);

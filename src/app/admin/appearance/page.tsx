@@ -1,66 +1,17 @@
 import type { Metadata } from "next";
-import {
-  CORNER_LABELS,
-  CORNER_STYLES,
-  LAYOUTS,
-  LAYOUT_LABELS,
-  REQUEST_STYLES,
-  REQUEST_STYLE_LABELS,
-  THEMES,
-  THEME_KEYS,
-  type ThemeKey,
-  readAppearance,
-} from "@/domain/appearance";
-import { LOGO_RULES, LOGO_TYPES, appLogoRef, readStoredLogo } from "@/domain/company-logo";
-import { getCompanySettings } from "@/server/services/admin-company";
+import { CORNER_LABELS, CORNER_STYLES, LAYOUTS, LAYOUT_LABELS, REQUEST_STYLES, REQUEST_STYLE_LABELS, THEMES, THEME_KEYS, readAppearance } from "@/modules/organisation/domain";
+import { appLogoRef, readStoredLogo } from "@/modules/organisation/domain";
+import { getCompanySettings } from "@/modules/organisation";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { requireAdminPage } from "@/app/_lib/page-context";
 import { ActionForm } from "@/components/forms/action-form";
-import { InlineAction } from "@/components/forms/inline-action";
-import { CompanyLogo, Logo } from "@/components/layout/logo";
-import { CheckboxField, SelectField, TextField } from "@/components/ui/fields";
-import { card, choiceCard, cx, focusRing, outlineButton } from "@/components/ui/styles";
-import { removeLogoAction, updateAppearanceAction, uploadLogoAction } from "@/app/admin/appearance/actions";
+import { CheckboxField, SelectField } from "@/components/ui/fields";
+import { card, choiceCard, cx, focusRing } from "@/components/ui/styles";
+import { updateAppearanceAction } from "@/app/admin/appearance/actions";
+import { ThemePreview } from "./theme-preview";
+import { LogoCard } from "./logo-card";
 
 export const metadata: Metadata = { title: "Appearance · Admin · OOOhm" };
-
-/** Leave colours for the previews, as a typical company sets them up. */
-const SAMPLE_LEAVE = [
-  ["Vacation", "#4f7cc9"],
-  ["Sick", "#cc8429"],
-  ["Personal", "#8a69c1"],
-] as const;
-
-/**
- * A small, real rendering of a theme: the same tokens the app uses, scoped to this box
- * by `data-ui`, so each option shows its own colours, type and corners.
- */
-function ThemePreview({ theme }: { theme: ThemeKey }) {
-  return (
-    <span data-ui={theme} aria-hidden className="block rounded-xl p-3">
-      <span className="block space-y-2 rounded-2xl border border-border bg-surface p-3">
-        <span className="block text-sm font-semibold" style={{ fontFamily: "var(--display-font)" }}>
-          Request time off
-        </span>
-        <span className="flex flex-wrap gap-1.5">
-          {SAMPLE_LEAVE.map(([name, color]) => (
-            <span key={name} className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px]">
-              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />
-              {name}
-            </span>
-          ))}
-        </span>
-        <span className="block text-[11px] text-muted">3 working days · 8.5 left after</span>
-        <span className="flex items-center gap-2">
-          <span className="rounded-(--button-radius) bg-accent px-3 py-1 text-xs font-medium text-accent-foreground shadow-(--button-shadow)">
-            Send to Jonas
-          </span>
-          <span className="text-xs font-medium text-accent-ink">Cancel</span>
-        </span>
-      </span>
-    </span>
-  );
-}
 
 export default async function AppearancePage() {
   const { actor, ctx, nav } = await requireAdminPage();
@@ -76,44 +27,7 @@ export default async function AppearancePage() {
       title="Appearance"
       description="Choose how OOOhm looks for everyone in your company. People can’t change it for themselves, so pick what fits your team."
     >
-      <section aria-labelledby="logo-heading" className={cx(card, "mb-6 space-y-4")}>
-        <div className="space-y-1">
-          <h2 id="logo-heading" className="text-sm font-medium">
-            Logo
-          </h2>
-          <p className="text-xs text-muted">
-            Shown instead of the OOOhm logo in the header, on the sign-in page and at the top of emails. {LOGO_RULES} A wide logo on a
-            transparent background reads best in light and dark mode.
-          </p>
-        </div>
-        <div id="logo-preview" tabIndex={-1} className={cx("flex min-h-14 items-center rounded-xl border border-border px-4 py-3 text-xl", focusRing)}>
-          {logo ? <CompanyLogo logo={logo} /> : <Logo />}
-          <span className="sr-only">{logo ? "Your logo is set." : "No logo yet: the OOOhm logo shows."}</span>
-        </div>
-        <ActionForm
-          action={uploadLogoAction}
-          submitLabel={logo ? "Replace logo" : "Upload logo"}
-          pendingLabel="Uploading…"
-          resetOnSuccess
-          buttonClassName={outlineButton}
-          className="space-y-4"
-        >
-          <TextField label="Logo file" name="logo" type="file" accept={LOGO_TYPES.join(",")} required />
-        </ActionForm>
-        {logo && (
-          <InlineAction
-            action={removeLogoAction}
-            fields={{}}
-            label="Remove logo"
-            pendingLabel="Removing…"
-            confirm="Remove the logo? The OOOhm logo shows again, and emails already sent show your company’s name instead."
-            confirmLabel="Yes, remove it"
-            variant="danger"
-            // The button goes with the logo: focus the preview, which now reads "No logo yet".
-            focusOnSuccess="logo-preview"
-          />
-        )}
-      </section>
+      <LogoCard logo={logo} />
 
       <section aria-label="Appearance settings" className={card}>
         <ActionForm action={updateAppearanceAction} submitLabel="Save appearance" pendingLabel="Saving…" className="space-y-6">

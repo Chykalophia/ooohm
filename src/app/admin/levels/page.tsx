@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { LEVEL_NAME_MAX_LENGTH } from "@/domain/people";
+import { LEVEL_NAME_MAX_LENGTH } from "@/modules/people/domain";
 import { formatCount } from "@/lib/format";
-import { listLevelsForAdmin } from "@/server/services/admin-levels";
+import { listLevelsForAdmin } from "@/modules/organisation";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { requireAdminPage } from "@/app/_lib/page-context";
 import { Card, Item, ItemList } from "@/components/ui/card";

@@ -1,9 +1,9 @@
 import type { CalendarDate } from "./calendar-date";
-import type { FeedKind } from "./calendar-feed";
+import type { FeedKind } from "@/modules/calendar/domain";
 import type { Role } from "./actor";
-import type { LogoType } from "./company-logo";
+import type { LogoType } from "@/modules/organisation/domain";
 import type { ChangeProcess, ChangeSource, PersonChangeSource } from "./change-source";
-import type { DayPortion, LeaveStatus } from "./leave-request";
+import type { DayPortion, LeaveStatus } from "@/modules/leave/domain";
 
 /**
  * Who or what made a change, as every event payload publishes it in `actor` (added
@@ -65,6 +65,7 @@ export const LEAVE_EVENT_TYPES = {
   rejected: "leave.rejected",
   cancelled: "leave.cancelled",
 } as const;
+/** @public The `leave.*` event names, for webhook consumers (docs/api.md). */
 export type LeaveEventType = (typeof LEAVE_EVENT_TYPES)[keyof typeof LEAVE_EVENT_TYPES];
 
 /**
@@ -166,6 +167,7 @@ export const CALENDAR_FEED_EVENT_TYPES = {
   issued: "calendar_feed.issued",
   revoked: "calendar_feed.revoked",
 } as const;
+/** @public The `calendar_feed.*` event names, for webhook consumers. */
 export type CalendarFeedEventType = (typeof CALENDAR_FEED_EVENT_TYPES)[keyof typeof CALENDAR_FEED_EVENT_TYPES];
 
 /**
@@ -475,7 +477,7 @@ export interface WebhookEndpointEventPayload extends PersonAttribution {
   urlChanged?: boolean;
 }
 
-/** Version 1 payload of `webhook_delivery.redelivered`: the delivery an admin queued again. */
+/** @public Version 1 payload of `webhook_delivery.redelivered`: the delivery an admin queued again. */
 export interface WebhookRedeliveredPayload extends PersonAttribution {
   endpointId: string;
   deliveryId: string;

@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { confirmationMatches, type DeletionBlockers, type DeletionMode } from "@/domain/person-deletion";
+import { confirmationMatches, type DeletionBlockers, type DeletionMode } from "@/modules/people/domain";
 import { IDLE } from "@/components/forms/form-state";
 import { ErrorMessage } from "@/components/forms/form-status";
 import { useFormAction } from "@/components/forms/use-form-action";
 import { PendingLabel } from "@/components/ui/ooo-dots";
-import { type DeleteState, deletePersonAction } from "@/app/admin/people/actions";
+import { type DeleteState, deletePersonAction } from "@/app/admin/people/deletion-actions";
 import { cx, dangerButton, dangerOutlineButton, field, nativeCheck, outlineButton, subtleButton, textLink } from "@/components/ui/styles";
 
 export interface DeletePersonDialogProps {

@@ -9,10 +9,10 @@ TypeScript that can be tested without a browser, a server or a database.
 Dependencies point downward only. A layer never imports from one above it. `pnpm lint` enforces this table
 with per-directory `no-restricted-imports` rules in `eslint.config.mjs`; change both together. Those rules match
 import specifiers, so imports across directories use the `@/` alias and a parent-relative (`../`) import is a
-lint error everywhere under `src/`. `src/server/notifications/templates/**` (email templates) and `src/server/context.ts` (the
+lint error everywhere under `src/`. `src/modules/notifications/application/notifications/templates/**` (email templates) and `src/server/context.ts` (the
 `ServiceContext` type) sit just below services: no Next.js, database, schema, Drizzle, `env`, `auth`, services or
-repositories. The rest of `src/server/notifications` (the catalog of email types and the after-commit sender) sits
-beside services: it may read through repositories (the company accent) but never calls a service. `src/server/integrations/**` (the adapter seam, M6) and `src/server/importers/**` (source readers for
+repositories. The rest of `src/modules/notifications` (the catalog of email types and the after-commit sender) sits
+beside services: it may read through repositories (the company accent) but never calls a service. `src/modules/integrations/application/integrations/**` (the adapter seam, M6) and `src/server/importers/**` (source readers for
 one-time imports, M7: they read another system's files into domain records and never touch OOOhm's database)
 follow the same rules. `src/server/runtime.ts` is the composition root and imports no service or repository.
 `scripts/*.mts` (migrate, seed, rollover, the outbox worker, the TimeOff import) are composition roots for
@@ -23,8 +23,8 @@ processes outside Next: the rollover, the worker and the TimeOff import build th
 | --- | --- | --- | --- |
 | Presentation | `src/app/**` | Pages, layouts, route-specific components, server actions, route handlers | services, `@/server/runtime`, shared UI, domain types, constants and pure functions, `lib` |
 | Shared UI | `src/components/**` | Reusable components and class recipes that render what a page passes in | domain types and pure functions, `lib` (not `env`, `db`, `auth`); never `src/app` or `src/server` |
-| Application (services) | `src/server/services/**` | Use cases, transactions, data-dependent authorization, audit + outbox writes, post-commit email | repositories, domain, `@/server/context`, `@/server/notifications`, `lib` (not `env`, `db`, `auth`) |
-| Data access (repositories) | `src/server/repositories/**` | Drizzle queries only. Every function takes an executor (`db` or `tx`) first | `@/db/schema`, `@/db/types`, domain types |
+| Application (services) | `src/modules/<m>/application/**` | Use cases, transactions, data-dependent authorization, audit + outbox writes, post-commit email | repositories, domain, `@/server/context`, `@/server/notifications`, `lib` (not `env`, `db`, `auth`) |
+| Data access (repositories) | `src/modules/<m>/infrastructure/**` | Drizzle queries only. Every function takes an executor (`db` or `tx`) first | `@/db/schema`, `@/db/types`, domain types |
 | Domain | `src/domain/**` | Pure types, rules and policies. No I/O, no Next.js, no Drizzle, no env | nothing outside `src/domain` |
 | Infrastructure | `src/lib/**`, `src/db/**` | Env, logging, mail transport, auth, formatting, schema, the connection pool | `domain` (pure functions and types, e.g. `toActor` for `requireActor`) |
 
@@ -101,7 +101,7 @@ is skipped or shown twice because rows were added or removed in between (a row a
 earlier pages). The audit log, deliveries and the inbox read their indexes in order; people and a person's requests
 sort a company's (or a person's) rows, which stays small. The key travels as an opaque token in `?after=` /
 `?before=`; each list checks every part (a uuid, a date, an instant, or text up to a length and without NUL) and
-reads anything else as page 1. Repositories build the query with `keysetPage` (`src/server/repositories/keyset.ts`), services read
+reads anything else as page 1. Repositories build the query with `keysetPage` (`src/db/keyset.ts`), services read
 with `readPage`, and pages render `Pager` (Previous, Page N, Next) from `pagerLinks` (`src/app/_lib/paging.ts`),
 which keeps the list's filters. The page number is a label the links count, not an offset. Previous reaching the
 start with less than a page left shows the real first page; any other Previous reads one row past the page to know
@@ -150,9 +150,11 @@ indistinguishable from one that does not exist (`not_found`).
 
 ### Errors
 
-Expected failures throw `DomainError` with a stable `code` (`src/domain/errors.ts`). Server actions run
-service calls through `runActionWith` (`src/app/_lib/run-action.ts`), which maps each code to a calm message and logs
-anything else as `<event>_failed`, returning a generic retry message. Stack traces never reach the browser.
+Expected failures use a stable `DomainError` code (`src/domain/errors.ts`). While services migrate, a use case may
+either throw a `DomainError` or return `ServiceResult<T>` (`src/shared/lib/result.ts`); both forms keep the same
+boundary behavior. Server actions run service calls through `runActionWith` (`src/app/_lib/run-action.ts`), which
+maps each code to a calm message and logs anything else as `<event>_failed`, returning a generic retry message.
+Stack traces never reach the browser.
 
 Some codes carry structured `details` so the message can be specific without parsing text:
 `insufficient_balance` carries the year, the days requested in it and the days left, and `messageForError`
@@ -166,7 +168,7 @@ its codes and command but not the server's reply, which quotes the recipient's a
 
 ### Audit log and events outbox
 
-Every state change calls `recordChange(tx, { source, audit, event })` (`src/server/repositories/change-log.ts`) in
+Every state change calls `recordChange(tx, { source, audit, event })` (`src/modules/audit/infrastructure/drizzle-change-log.repository.ts`) in
 the same transaction as the change; `source` says who or what made it ([below](#attribution-who-or-what-made-a-change)).
 The audit row names the person the change is about in
 `subject_user_id` (a request's requester, an allowance's or feed's owner, a person an admin edited; `null` for
@@ -338,7 +340,7 @@ time zone (`todayInTimeZone`).
 
 ### Email
 
-Every email a change sends goes through one module, `src/server/notifications`:
+Every email a change sends goes through one module, `src/modules/notifications`:
 
 - `catalog.ts` lists each notification type (`leave.requested`, `leave.approved`, …, `invite`) as a
   `NotificationType`: how to build its email from its data, and what to log if that fails.
@@ -353,10 +355,10 @@ entry, and return it from the service. The sign-in link someone asks for on the 
 the module: Better Auth sends it (`src/lib/auth.ts`, template in `src/lib/sign-in-email.ts`), outside any change.
 `tests/unit/email-output.test.ts` pins every email's output; update its snapshot only for a deliberate change.
 
-**Admin → Emails** (`/admin/emails`, `src/server/services/admin-emails.ts`) lets an admin replace one email's subject
+**Admin → Emails** (`/admin/emails`, `src/modules/notifications/application/admin-emails.ts`) lets an admin replace one email's subject
 and message with the company's own words. Each catalog type carries its editable copy (`EditableCopy`): a default
 subject and message written with `{{variable}}` placeholders, the variables it offers (`{{requester}}`, `{{dates}}`,
-`{{days}}`, …), and sample data for the editor's live preview. Rules (`src/domain/email-template.ts`):
+`{{days}}`, …), and sample data for the editor's live preview. Rules (`src/modules/notifications/domain/email-template.ts`):
 
 - Only the subject and the message change. The request's details (the note, who else is off, a decline reason), the
   buttons, the links, the approve note and the layout stay as OOOhm sends them, so no wording can break an approve
@@ -389,7 +391,7 @@ address, and never fail the user's action.
 
 ### Submitting
 
-`submitLeaveRequest` (`src/server/services/leave-requests.ts`):
+`submitLeaveRequest` (`src/modules/leave/application/leave-requests.ts`):
 
 1. Validates the range (`assertValidRange`): real dates, end on or after start, at most 366 calendar days,
    half days (`am`/`pm`) on a single date only. Normalizes the note (trimmed, max 500 characters).
@@ -399,7 +401,7 @@ address, and never fail the user's action.
    people who approve each other submitting at once would deadlock. Under the same lock, a person who has
    created 10 requests (any status) in the last 10 minutes is refused with `rate_limited`, which also caps
    the review and cancellation email one person can cause.
-3. Runs `assessLeaveRequest` (`src/server/services/balances.ts`), the same function the live preview runs:
+3. Runs `assessLeaveRequest` (`src/modules/balances/application/balances.ts`), the same function the live preview runs:
    1. Requires an active, non-archived leave type of the actor's company, and resolves the company's
       allowance policy.
    2. Counts days server-side, split by calendar year: working days (company `working_days`, ISO weekdays)
@@ -428,7 +430,7 @@ requests sent from then on; pending ones stay with their approver. It is audited
 moves with the company if one deployment ever hosts several.
 
 **Added for someone.** An admin (for anyone in the company) or a person's direct manager can add time off for
-them from their Team page (`addLeaveFor`, `src/server/services/leave-on-behalf.ts`; Admin → People links
+them from their Team page (`addLeaveFor`, `src/modules/leave/application/leave-on-behalf.ts`; Admin → People links
 there). It runs the same checks as the person's own submit, under the person's member lock, and is stored as
 theirs with the one adding it as approver, approved on the spot: `leave.requested` then `leave.approved`, both
 with that admin or manager as actor, so the audit log names them. Nobody adds for themself. The person gets an
@@ -444,7 +446,7 @@ that goes through is booked, audited and emailed to the person as usual.
 
 ### Approval rule
 
-`ApprovalRule` (`src/domain/approval-rule.ts`) is pluggable; v1 ships `ManagerApprovalRule` (and
+`ApprovalRule` (`src/modules/approvals/domain/approval-rule.ts`) is pluggable; v1 ships `ManagerApprovalRule` (and
 `HeadsUpApprovalRule` for companies that turned approval off, above):
 
 1. `can_self_approve` → approved on submit.
@@ -463,7 +465,7 @@ pending ──► approved ──► cancelled
    └──────► cancelled
 ```
 
-Nothing else is legal (`src/domain/request-status.ts`). The requester may cancel a pending or approved
+Nothing else is legal (`src/modules/leave/domain/request-status.ts`). The requester may cancel a pending or approved
 request, except **approved leave of a closed year**: one whose end date is before January 1 of the current year in
 the company's time zone (`isClosedYearLeave`). Nobody may cancel that, the requester or an admin; the service
 refuses with `past_year_closed` and the dashboard shows no Cancel button (`getDashboard` returns `cancellable` per
@@ -488,7 +490,7 @@ optional reason (max 500 characters) stored in `decision_note`. Every status cha
 **A stored assignment grants the right to decide only while it still matches the approval rule** (`canDecide`,
 `src/domain/leave-permissions.ts`). When the right rests on the assignment (a non-admin approver, or an admin
 deciding their own request routed to themself), `decideLeaveRequest` reads the requester, their manager, their
-department's manager and the active admins (`loadApprovalContext`, `src/server/services/approval-routing.ts`) in the same transaction and asks `reassignApprover` who should decide now; anyone else gets
+department's manager and the active admins (`loadApprovalContext`, `src/modules/approvals/application/approval-routing.ts`) in the same transaction and asks `reassignApprover` who should decide now; anyone else gets
 `forbidden` and the request is left to the admins, who see every pending request. Its compare-and-set then also
 requires `approver_id` to still be the actor, so it loses (`conflict`) to a concurrent re-route. This closes the
 window a submit leaves open: submit reads the manager and the admins without locking them (a shared lock on the
@@ -518,7 +520,7 @@ credential) otherwise. Adding a provider is one file implementing `MailTransport
 | Cancelled | Requester, plus the approver unless the approver is the person cancelling; while approval is turned off, cancelling time off the person approved themself also tells their manager now (else the fallback admin) |
 | Recounted by a calendar change | Requester only, saying which holiday or the working days changed; not when only the year split moved |
 
-"Who else is off then" (`alsoOffFor`, `src/server/services/also-off.ts`, sentences from `src/domain/overlap.ts`)
+"Who else is off then" (`alsoOffFor`, `src/modules/calendar/application/also-off.ts`, sentences from `src/modules/leave/domain/overlap.ts`)
 is one line about other active people in the requester's department (everyone, when they have none) whose approved
 or pending leave costs a working day within the request's dates: "Nobody else in Design is off then.", "Aisha Khan
 is off then too." or "Also off then: A, B (not approved yet), C and 2 more." Each person is counted once. It names
@@ -528,7 +530,7 @@ calendar shows them, never a note or a balance. The Approvals page shows it unde
 whole page, five when a requester has a department, one more under department scoping) and the review and heads-up
 emails carry it. It is information only and never blocks a request.
 
-Coverage limits (`src/domain/coverage.ts`): a department may set the most of its people off at once
+Coverage limits (`src/modules/leave/domain/coverage.ts`): a department may set the most of its people off at once
 (`departments.max_off`, Admin → Departments, audited as `department.limit_changed`). Past it, the request form's
 live preview (`draftCoverage`), the Approvals page and the review and heads-up emails add one warning: "This would
 put 3 people in Design off on Tue, Mar 3. The limit is 2." It counts the requester plus everyone else in the
@@ -540,7 +542,7 @@ Inactive recipients are skipped. Links use `BETTER_AUTH_URL` as the app's base U
 
 ### Screens
 
-- `/setup` (`runFirstInstall`, `src/server/services/install.ts`): the first install of an empty OOOhm, from the
+- `/setup` (`runFirstInstall`, `src/modules/jobs/application/install.ts`): the first install of an empty OOOhm, from the
   browser. Open only while `SETUP_TOKEN` is set and nothing is installed (no `installation` row, company or person);
   otherwise a 404. With the token it creates the company, the default leave types (PTO first) and the first admin
   (`can_self_approve`), audited as that admin `via: "first_install"`, writes the `installation` marker, and sends them
@@ -595,7 +597,7 @@ Inactive recipients are skipped. Links use `BETTER_AUTH_URL` as the app's base U
 
 ### Policy engine
 
-`AllowancePolicy` (`src/domain/allowance-policy.ts`) is pure and pluggable. `companies.allowance_policy` names
+`AllowancePolicy` (`src/modules/balances/domain/allowance-policy.ts`) is pure and pluggable. `companies.allowance_policy` names
 the policy and `resolveAllowancePolicy(key)` looks it up; an unknown key throws `policy_unavailable` rather
 than falling back, because a fallback would quietly compute wrong balances. A policy answers three questions:
 which periods a request draws from and what it costs in each (`periodsFor`), what a balance is (`balance`),
@@ -627,7 +629,7 @@ also returns each person and type's latest row before the earliest year asked fo
 
 ### Year split, fixed at submit
 
-`splitLeaveDaysByYear` (`src/domain/leave-days.ts`) counts a request's working days per calendar year: Thu
+`splitLeaveDaysByYear` (`src/modules/leave/domain/leave-days.ts`) counts a request's working days per calendar year: Thu
 Dec 31 to Mon Jan 4 (Jan 1 a holiday) is 1 day in the first year and 1 in the next. Submit stores the split in
 `leave_request_days (request_id, year, days)` in the same transaction as the request; the rows always add up
 to `leave_requests.days`, which stays the total. Balances only ever read these rows. A holiday or working-days
@@ -638,7 +640,7 @@ balances sum only `pending` and `approved` requests.
 ### Recount after a calendar change
 
 Adding or deleting a company holiday (one, or the US federal set) and changing the working days run
-`recountLeave` (`src/server/services/leave-recount.ts`) in the same transaction, under `lockCompany`:
+`recountLeave` (`src/modules/leave/application/leave-recount.ts`) in the same transaction, under `lockCompany`:
 
 1. It locks (`FOR UPDATE`) the company's pending and approved requests that include a changed date (every open
    one, for working days), skipping dates before Jan 1 of the current year in the company's time zone. Requests
@@ -720,7 +722,7 @@ line in place of balances; everything else still renders.
 
 ### Year rollover
 
-`runYearRollover(ctx, fromYear?)` (`src/server/services/rollover.ts`) closes a year. For every company, active
+`runYearRollover(ctx, fromYear?)` (`src/modules/balances/application/rollover.ts`) closes a year. For every company, active
 member and active leave type that counts against allowance with `carryover_enabled`, next year's
 `carried_over_days` becomes `clamp(remaining(fromYear) + carried out, 0, carryover_max_days)`, i.e. what was
 left before any earlier carry (no upper bound when the max is null). A missing next-year row is created from
@@ -861,17 +863,17 @@ at most 366 days, which submit checks and the `leave_requests_span_max` constrai
 so the bound hides nothing and the scan reads at most a year before the range instead of the company's whole
 history. `calendar.test.ts` seeds 50 people with seven requests each and pins the count at 4, empty or full, and
 exercises a request of exactly 366 days ending on the range's first day. Grouping, ordering and the grid are pure
-functions in `src/domain/calendar.ts`.
+functions in `src/modules/calendar/application/calendar.ts`.
 
 ### Privacy rule
 
 A member may see who is out, when, and the leave type's name and colour, for the people their calendar scope
 allows (`calendarScopeFor`, above: everyone, unless an admin narrows it for employees). Nobody sees another person's request
 note, decision note or balance on any calendar screen or feed. This is enforced by shape, not by filtering: every
-calendar view and both feeds are built from `CalendarEntry` (`src/domain/calendar.ts`), and the repository's
-calendar queries (`src/server/repositories/calendar.ts`) select only its fields. Notes are left out of the personal
+calendar view and both feeds are built from `CalendarEntry` (`src/modules/calendar/application/calendar.ts`), and the repository's
+calendar queries (`src/modules/calendar/infrastructure/drizzle-calendar.repository.ts`) select only its fields. Notes are left out of the personal
 feed too, since a feed URL can travel further than the app. A person with a blank name is labelled by the part
-of their email before the `@` (`teamLabel`, `src/domain/person.ts`), never the full address, on the team view
+of their email before the `@` (`teamLabel`, `src/modules/people/domain/person.ts`), never the full address, on the team view
 and in the team feed. Emails, which go only to the requester and their approver, still fall back to the full
 address (`personLabel`).
 
@@ -889,7 +891,7 @@ last_used_at, revoked_at)`, migration `0005` (`token_hint`: `0021`).
   unnoticed. The page shows when the feed was created and last fetched, and its last 4 characters
   (`token_hint`, `CHECK`ed; null for links made before `0021`), so people can tell which link a calendar holds.
   The other 39 characters (234 random bits) stay secret.
-- With the new link, the page offers one-tap subscribe links (`addToCalendarLinks`, `src/domain/calendar-feed.ts`):
+- With the new link, the page offers one-tap subscribe links (`addToCalendarLinks`, `src/modules/calendar/domain/calendar-feed.ts`):
   Google (`calendar.google.com/calendar/r?cid=webcal://…`), Apple (`webcal://…`) and Outlook on the web
   (`outlook.office.com/calendar/0/addfromweb?url=…`). Each hands the link to that calendar service, as
   subscribing does anyway.
@@ -951,7 +953,7 @@ last_used_at, revoked_at)`, migration `0005` (`token_hint`: `0021`).
 
 ### ICS format
 
-`src/domain/ics.ts` is a pure RFC 5545 writer, unit tested in `tests/unit/ics.test.ts` against a strict parser
+`src/modules/calendar/domain/ics.ts` is a pure RFC 5545 writer, unit tested in `tests/unit/ics.test.ts` against a strict parser
 (`tests/support/ics-parser.ts`) that integration tests use on real feeds too.
 
 - `VCALENDAR` with `VERSION:2.0`, `PRODID`, `CALSCALE:GREGORIAN`, `METHOD:PUBLISH`, `X-WR-CALNAME` and `NAME`
@@ -975,8 +977,8 @@ several hours, up to about a day), whatever `REFRESH-INTERVAL` says.
 
 ## Reports
 
-`/reports` (`getLeaveReport`, `src/server/services/reports.ts`; the rules are pure functions in
-`src/domain/reports.ts`) shows how much time off was taken in a year, for admins and managers only
+`/reports` (`getLeaveReport`, `src/modules/reports/application/queries/get-leave-report.ts`; the rules are pure functions in
+`src/modules/reports/domain/reports.ts`) shows how much time off was taken in a year, for admins and managers only
 (`canViewReports`): anyone else gets the 404 page, and the header shows the **Reports** link only to them.
 
 - **Scope** (`reportScopeFor`): an admin sees the whole company; a manager sees the people who report to them
@@ -1010,12 +1012,12 @@ several hours, up to about a day), whatever `REFRESH-INTERVAL` says.
 
 ## Admin (M5)
 
-v1 runs one company per deployment. Every admin use case lives in `src/server/services/admin-*.ts` (people,
+v1 runs one company per deployment. Every admin use case lives in `src/modules/*/application/admin-*.ts` (people,
 departments, leave types, allowances, holidays, company) and `audit-log.ts`, and every one of them:
 
 - starts with `assertCanAdminister(actor)` (`src/domain/admin-permissions.ts`): admins only, refused with
   `forbidden` whatever the page did;
-- for writes, re-reads the actor inside the transaction (`assertActiveAdmin`, `src/server/services/admin-access.ts`),
+- for writes, re-reads the actor inside the transaction (`assertActiveAdmin`, `src/modules/audit/application/admin-access.ts`),
   so an admin demoted or deactivated a moment ago is already refused;
 - scopes every query by `actor.companyId`; an id from another company reads as `not_found`;
 - writes `audit_log` and an `events_outbox` row in the same transaction (`recordAdminChange`), and records
@@ -1061,7 +1063,7 @@ person's **member lock** (`lockMember`), as the M3 rule requires of every writer
 - **Invite limit**: 30 invites and resends per admin per hour, counted from the audit log under the company
   lock (`rate_limited` beyond that), so it holds across restarts.
 - **Edit** (`updatePerson`): name, department, manager, role, self-approval. The email is the sign-in identity
-  and is not editable. Manager rules (`assertValidManager`, `src/domain/people.ts`): none is fine (an admin
+  and is not editable. Manager rules (`assertValidManager`, `src/modules/people/domain/people.ts`): none is fine (an admin
   approves); otherwise an active member of the company, not the person, and not someone who reports to them,
   directly or through others (the walk follows inactive people too, since reactivating one would close the
   loop). A current manager who has since been deactivated stays pickable and is kept when the form is saved
@@ -1083,7 +1085,7 @@ person's **member lock** (`lockMember`), as the M3 rule requires of every writer
 - **Deactivate** (`deactivatePerson`), in one transaction: `is_active = false`; every session deleted (and the
   session hook already refuses new ones); every live calendar link revoked (`calendar_feed.revoked`, reason
   `deactivated`); their own requests untouched. **Pending requests they were assigned to approve are
-  reassigned** (`reassignApprover`, `src/domain/approval-rule.ts`): the same rule as at submit minus
+  reassigned** (`reassignApprover`, `src/modules/approvals/domain/approval-rule.ts`): the same rule as at submit minus
   self-approval, so the requester's active manager, else the longest-standing other active admin, else the
   requester if they are an admin, else nobody (`approver_id` null; admins see every pending request anyway).
   Each move is a compare-and-set on `pending` and the old approver, writes `leave.reassigned`, and emails the
@@ -1150,7 +1152,7 @@ with the same `summarizeBalances` the dashboard uses.
 ### Holidays
 
 List by year (2000 to 2100), add (one per date), rename, delete, and add the eleven US federal holidays (ten before 2021) for a
-year on their observed dates (`usFederalHolidays`, `src/domain/holidays.ts`: Saturday → Friday, Sunday → Monday,
+year on their observed dates (`usFederalHolidays`, `src/modules/holidays/domain/holidays.ts`: Saturday → Friday, Sunday → Monday,
 so a Saturday New Year's Day belongs to Dec 31 of the year before), skipping dates that already have one. Adding
 or deleting holidays recounts the requests on those dates in open years
 ([Recount after a calendar change](#recount-after-a-calendar-change)); the confirmation says how many were
@@ -1170,7 +1172,7 @@ also holds the deletion grace option ([The grace option](#the-grace-option)); `c
 
 `/admin/appearance` (`updateCompanyAppearance`): the theme everyone in the company sees, an optional accent colour
 and a corner style, all chosen by an admin (never per person; light or dark is per person, above). Themes are a fixed list (`THEMES` in
-`src/domain/appearance.ts`); each keeps one accent colour. The root layout reads the look on every request
+`src/modules/organisation/application/appearance.ts`); each keeps one accent colour. The root layout reads the look on every request
 (`getAppearance`, which falls back to the default on any error so a page never fails on it) and sets `data-ui`,
 `data-corners` and, for a custom accent, the accent tokens on `<html>`. `globals.css` keys each theme's tokens
 (colours, fonts, radii, shadows) on those attributes; fonts are self-hosted from `@fontsource-variable` packages,
@@ -1191,7 +1193,7 @@ whole company and switch back.
 `company.updated` carries `theme`, `accentColor`, `corners`, `requestStyle`, `layout` and `logo`.
 
 The same page sets the company's logo (`updateCompanyLogo`, `removeCompanyLogo`). The file is judged by its bytes,
-never its name or claimed type (`readLogoImage`, `src/domain/company-logo.ts`): PNG or JPEG only, up to 512 KB and 4096
+never its name or claimed type (`readLogoImage`, `src/modules/organisation/domain/company-logo.ts`): PNG or JPEG only, up to 512 KB and 4096
 pixels a side. SVG is refused because it can carry script and Outlook draws neither SVG nor WebP. The bytes live on the
 company row (`companies.logo`, with its SHA-256, type and size beside it; a check keeps the five set or cleared together),
 so no file store is needed on any host. `GET /logo/<sha256>.<png|jpg>` serves it publicly, like the favicon, because the
@@ -1218,7 +1220,7 @@ their API keys.
 - **Five queries a page**, whatever it holds: company (time zone), people, departments and leave types in
   parallel (for the pickers and for naming ids inside before/after snapshots), then the page, whose actor and
   subject names, and API key name and prefix, come from joins. Adapter names come from the registry.
-- Summaries are pure (`describeAuditChange`, `src/domain/audit.ts`): changed fields only, ids named ("Manager:
+- Summaries are pure (`describeAuditChange`, `src/modules/audit/domain/audit.ts`): changed fields only, ids named ("Manager:
   Ana → Ben"), an unknown id described rather than shown.
 
 ### Screens
@@ -1232,8 +1234,8 @@ without React's automatic reset) and show the reason with `role="alert"` in `err
 
 ## People lifecycle and privacy (M8)
 
-A person moves through at most three states, each a deliberate admin action (`src/server/services/admin-people.ts`,
-`src/server/services/admin-people-deletion.ts`; rules in `src/domain/person-deletion.ts`):
+A person moves through at most three states, each a deliberate admin action (`src/modules/people/application/admin-people.ts`,
+`src/modules/people/application/admin-people-deletion.ts`; rules in `src/modules/people/domain/person-deletion.ts`):
 
 | State | How | Signs in | Shows in People | Reversible |
 | --- | --- | --- | --- | --- |
@@ -1421,7 +1423,7 @@ service tx ─► events_outbox ──(worker: dispatch)──► webhook_delive
 Every state change already writes an `events_outbox` row in its transaction (`recordChange`). The **outbox
 worker** (`scripts/worker.mts`, `pnpm worker`, the compose `worker` service) turns those rows into deliveries:
 
-1. **Dispatch** (`dispatchOutboxBatch`, `src/server/services/outbox-dispatch.ts`). In one transaction: claim up
+1. **Dispatch** (`dispatchOutboxBatch`, `src/modules/integrations/application/outbox-dispatch.ts`). In one transaction: claim up
    to 100 undispatched rows, oldest first, with `FOR UPDATE SKIP LOCKED`; create a `webhook_deliveries` row for
    every enabled, live endpoint of the event's company that subscribes to its type and **existed when the event
    was written** (an endpoint never receives history); create an `adapter_deliveries` row for every registered
@@ -1429,7 +1431,7 @@ worker** (`scripts/worker.mts`, `pnpm worker`, the compose `worker` service) tur
    `adapter_handles_failed`, so a faulty adapter cannot stall dispatch); set `delivered_at` (read it as "dispatched"). The delivery's `body` is
    the envelope as JSON, fixed now so every retry sends the same bytes. Unique `(endpoint, event)` and
    `(adapter, event)` indexes make a repeat harmless.
-2. **Deliver** (`deliverDueWebhooks`, `src/server/services/webhook-delivery.ts`). Claim up to 20 due deliveries
+2. **Deliver** (`deliverDueWebhooks`, `src/modules/integrations/application/webhook-delivery.ts`). Claim up to 20 due deliveries
    (`status = 'pending' and next_attempt_at <= now`, enabled live endpoint) in one `UPDATE ... WHERE id IN
    (SELECT ... FOR UPDATE SKIP LOCKED)` that also **leases** them: `attempts + 1`, `next_attempt_at = now + 2
    min`. Then, 8 at a time and outside any transaction: open the endpoint's secret, sign, POST with a 10-second
@@ -1440,7 +1442,7 @@ worker** (`scripts/worker.mts`, `pnpm worker`, the compose `worker` service) tur
    another and are **claimed one at a time**, just before each call, so the 2-minute lease always covers the one
    call it guards: a slow adapter never leaves queued claims whose leases run out and get re-claimed by another
    worker while the first is still working through its batch.
-3. **Retry schedule** (`retryDelayMs`, `src/domain/integrations.ts`, shared): after attempt 1 to 7 fails, wait
+3. **Retry schedule** (`retryDelayMs`, `src/modules/integrations/application/integrations.ts`, shared): after attempt 1 to 7 fails, wait
    1 min, 5 min, 30 min, 2 h, 6 h, 12 h, 24 h, each ±10% jitter; the 8th failure marks it `failed`. Success is a
    2xx. Anything else is a failure: other statuses (3xx included: redirects are never followed), timeouts,
    refused or blocked addresses, an unreadable secret (`secret_unreadable`, e.g. after the key changed).
@@ -1482,7 +1484,7 @@ codes, never a URL, secret, signature or body (`webhook-delivery.test.ts` checks
 
 ### Scheduled jobs
 
-`runDueJobs` (`src/server/services/scheduled-jobs.ts`) runs the daily jobs: `year_rollover` (the M3
+`runDueJobs` (`src/modules/jobs/application/scheduled-jobs.ts`) runs the daily jobs: `year_rollover` (the M3
 `runYearRollover`), `integration_retention` and `scheduled_scrub` (`runDueScrubs`, full-scrub deletes whose grace
 period has ended; see [People lifecycle](#people-lifecycle-and-privacy-m8)). A worker claims a job with an atomic compare-and-set on its
 `scheduled_jobs` row (`UPDATE ... SET next_run_at = now + 1 h WHERE name = $1 AND next_run_at <= now`): of
@@ -1500,12 +1502,12 @@ sessions that expired more than a day ago. Unused links name every address typed
 
 ### Webhooks
 
-Admin use cases are in `src/server/services/webhooks.ts`, screens under `/admin/webhooks`. They follow the admin
+Admin use cases are in `src/modules/integrations/application/webhooks.ts`, screens under `/admin/webhooks`. They follow the admin
 rules ([Admin](#admin-m5)): `assertCanAdminister`, `assertActiveAdmin` in the transaction, company scoping (an id
 from another company, or a deleted endpoint, is `not_found`), and `audit_log` + outbox in the same transaction.
 
 - **Create** takes the company lock and allows at most 20 live endpoints per company (`limit_reached`), since
-  every event fans out to each. The URL is checked (`normalizeWebhookUrl`, `src/domain/webhook-target.ts`):
+  every event fans out to each. The URL is checked (`normalizeWebhookUrl`, `src/modules/integrations/domain/webhook-target.ts`):
   absolute, at most 2,048 characters, no credentials or fragment, `https:` unless `WEBHOOK_ALLOW_INSECURE`
   (`insecure_url`), and, unless `WEBHOOK_ALLOW_PRIVATE`, not an IP literal in a blocked range nor an obviously
   local name such as `localhost`, `*.local`, `*.internal` or a single label (`blocked_address`). Event types must
@@ -1548,10 +1550,10 @@ to 64 KB, and only a 200-character excerpt is stored.
 Route handlers under `src/app/api/v1/*/route.ts` are one line each: `apiGet` (`_lib/api-get.ts`) builds the
 context, then `handleApiRequest` (`_lib/handler.ts`, injectable and tested without Next) authenticates, rate
 limits and maps errors; the route parses the query with zod (`_lib/query.ts`) and calls one service in
-`src/server/services/api-v1.ts`, whose queries are in `src/server/repositories/api-reads.ts` and the existing
+`src/modules/integrations/application/api-v1.ts`, whose queries are in `src/modules/integrations/infrastructure/drizzle-api-reads.repository.ts` and the existing
 repositories.
 
-- **Keys** (`src/server/services/api-keys.ts`, screen `/admin/api-keys`): `ooohm_` + 32 random bytes, shown once,
+- **Keys** (`src/modules/integrations/application/api-keys.ts`, screen `/admin/api-keys`): `ooohm_` + 32 random bytes, shown once,
   stored as SHA-256 hex under a unique index (a plain hash suffices for 256 random bits) with an 8-character
   `prefix` for admins to tell keys apart. At most 50 live keys per company. `scopes text[]` is `CHECK`ed to
   `read`/`write`; v1 grants `read` and every endpoint requires it (`assertScope`), so `write` endpoints can come
@@ -1593,7 +1595,7 @@ a later committed one shows, and that both arrive after the cursor once it commi
 
 ### Adapters
 
-`src/server/integrations/adapter.ts` defines the seam; `installed.ts` lists what a deployment registers, and is
+`src/modules/integrations/application/integrations/adapter.ts` defines the seam; `installed.ts` lists what a deployment registers, and is
 **empty in v1** (`adapters.test.ts` and the unit tests assert it).
 
 ```ts
@@ -1614,11 +1616,11 @@ every `AdapterContext` carries it. An adapter that a company must connect first 
 configuration (say an `adapter_installations` table read through a new `AdapterContext` field) is the part a
 first real adapter adds.
 
-Adapters never touch the database (lint enforces it: `src/server/integrations/**` may not import the pool,
+Adapters never touch the database (lint enforces it: `src/modules/integrations/application/integrations/**` may not import the pool,
 schema, Drizzle, `env`, `auth`, services or repositories). Outbound, the worker delivers envelopes to them
 exactly as to webhooks (`adapter_deliveries`, same claim, lease and retry schedule; a delivery whose adapter is
 no longer registered fails its attempts with `adapter_not_registered` and resumes if it comes back). Inbound,
-`applyInboundSync` (`src/server/services/inbound-sync.ts`) writes what they return:
+`applyInboundSync` (`src/modules/integrations/application/inbound-sync.ts`) writes what they return:
 
 - **People**, matched by lowercased email, in one transaction under the company lock: a person of this company is
   renamed if the name differs (`user.updated`); an unknown email creates an employee with no department or
@@ -1639,7 +1641,7 @@ pointing at webhooks and API keys. `adapters.test.ts` proves the seam with a tes
 with a failure, a scheduled retry and success; failure after 8 attempts; inbound people and allowances with audit
 and events.
 
-To add one: implement `Adapter` in `src/server/integrations/adapters/<name>.ts` and list it in `installed.ts`.
+To add one: implement `Adapter` in `src/modules/integrations/application/integrations/adapters/<name>.ts` and list it in `installed.ts`.
 Nothing else changes. Configuration and credentials per company are not modelled yet; the first real adapter
 will add them to `AdapterContext`, not to core code.
 
@@ -1654,7 +1656,7 @@ SQLite file ──(readTimeOffSqlite, node:sqlite, read-only)──► TimeOffSn
                      report ◄──(reconcile: loadBalances)◄── one transaction ◄──(importTimeOff)────────────┘
 ```
 
-- **Reader** (`src/server/importers/timeoff/sqlite-reader.ts`): opens the file with Node's built-in `node:sqlite`
+- **Reader** (`src/modules/import/infrastructure/timeoff-sqlite-reader.ts`): opens the file with Node's built-in `node:sqlite`
   (Node 22.13+, no native dependency) read-only and returns plain records (`src/domain/timeoff/source.ts`). Table
   and column names are matched against the spellings TimeOff's Sequelize models have used; a missing required one
   stops the import with what the file does have.
@@ -1662,8 +1664,8 @@ SQLite file ──(readTimeOffSqlite, node:sqlite, read-only)──► TimeOffSn
   loop breaking), departments, leave types (the allowance pool decision), holidays, allowance rows, requests (half
   days split into single-day requests, days counted with OOOhm's `splitLeaveDaysByYear`), and TimeOff's own
   balance for every person and year (`src/domain/timeoff/balance.ts`). Refusals are `DomainError("import_refused")`.
-- **Service** (`src/server/services/timeoff-import.ts`): one `db.transaction` for everything, with bulk writes from
-  `src/server/repositories/imports.ts`. It runs the year rollover's step for last year
+- **Service** (`src/modules/import/application/timeoff-import.ts`): one `db.transaction` for everything, with bulk writes from
+  `src/modules/import/infrastructure/drizzle-imports.repository.ts`. It runs the year rollover's step for last year
   (`recarryMemberLeaveType`, with a `record` hook that audits each change as `import.allowance` instead of the
   rollover's `balance.adjusted` event) for every imported active person, so the reconciliation sees what the
   nightly job will leave, then compares through `loadBalances` (the dashboard's balance code). Pending requests
@@ -1685,7 +1687,7 @@ SQLite file ──(readTimeOffSqlite, node:sqlite, read-only)──► TimeOffSn
 - **CLI-only**: `importTimeOff` takes no `Actor` (there is no session); it resolves `actorEmail` (`--actor`) to an
   active admin of the target company inside the transaction, after people are imported, and refuses otherwise.
   That names who made the change; it is not a sign-in, since whoever runs the CLI already holds the database
-  credentials. The lint rules forbid `src/app` from importing it or `src/server/importers/*`.
+  credentials. The lint rules forbid `src/app` from importing it or `src/modules/import/**`.
 
 ## Hosting: database and background modes
 
@@ -1714,7 +1716,7 @@ pool-size and embedded handling cannot differ between them.
 The `Database` type is the driver-neutral `PgDatabase`. The query builder behaves the same on both drivers; what a raw
 `execute()` returns does not (postgres.js: an array of rows; PGlite: `{ rows }`), so the three statements the builder
 cannot express (the `UPDATE ... FROM ... SKIP LOCKED` delivery claims, the retention deletes) go through
-`executeRows` (`src/db/rows.ts`). Driver errors differ too: `violatedConstraint` (`src/server/repositories/errors.ts`)
+`executeRows` (`src/db/rows.ts`). Driver errors differ too: `violatedConstraint` (`src/db/errors.ts`)
 reads postgres.js's `constraint_name` and PGlite's `constraint` behind drizzle's wrapper.
 
 What embedded mode needed checking, and how each behaves on PGlite (`pnpm test:integration:embedded` runs every
@@ -1730,7 +1732,7 @@ integration test on it):
 
 ### Background modes
 
-Background work is one function, `runTick` (`src/server/services/background-tick.ts`): a bounded pass that
+Background work is one function, `runTick` (`src/modules/jobs/application/background-tick.ts`): a bounded pass that
 dispatches outbox events, delivers due webhook deliveries, then due adapter deliveries, then runs a due daily job
 (and delivers what that job wrote), each step repeating while it finds work and the budget lasts (`OOOHM_TICK_BUDGET_MS`,
 15 s). When the budget runs out no new work starts; webhook attempts in flight finish (10 s at most) and an adapter
@@ -1742,7 +1744,7 @@ Who calls it is `OOOHM_BACKGROUND` (`src/lib/background-mode.ts`):
 
 - `worker` (the default; compose sets it): `scripts/worker.mts` runs each step in its own loop.
 - `inline` (the default on Vercel and in embedded mode): **after a transaction that wrote outbox events commits**,
-  the services' after-commit seam (`inTransaction` and `commitThenNotify` in `src/server/services/notify.ts`, which every
+  the services' after-commit seam (`inTransaction` and `commitThenNotify` in `src/modules/notifications/application/notify.ts`, which every
   service the app calls goes through to record a change) calls `ctx.defer(ctx.wake)`. `recordChange` marks the transaction that wrote an event,
   so a refused or rolled-back change, or a read, wakes nothing. In the app `defer` is `after()`, so the tick runs after
   the response and Vercel keeps the function alive for it (`waitUntil`); it never blocks or fails the request, and an
@@ -1792,9 +1794,11 @@ backup retention is what bounds how long a deleted person's data survives ([host
 
 | Command | What | Needs |
 | --- | --- | --- |
-| `pnpm test` | Unit tests in `tests/unit/` (domain rules incl. manager loops and the last-admin guard, settings validation, allowance policy, year split, federal holidays, calendar grid, ICS writer, audit summaries, change sources and their labels, email templates, formatting, TimeOff's balance rules and the import mapping, which read a synthetic TimeOff SQLite file built at test time; the hosting pieces: database and background-mode configuration, pooler detection, trimmed env values, the embedded directory lock, the cron route's authorization and the tick scheduler; the past-year cancel rule; deleting people: tombstone names and emails, the guards, the confirmation, payload redaction and CSV escaping) | nothing |
+| `pnpm test` | Unit tests in `tests/unit/` plus architecture fitness tests in `tests/architecture/` (domain rules incl. manager loops and the last-admin guard, settings validation, allowance policy, year split, federal holidays, calendar grid, ICS writer, audit summaries, change sources and their labels, email templates, formatting, TimeOff's balance rules and the import mapping, which read a synthetic TimeOff SQLite file built at test time; the hosting pieces: database and background-mode configuration, pooler detection, trimmed env values, the embedded directory lock, the cron route's authorization and the tick scheduler; the past-year cancel rule; deleting people: tombstone names and emails, the guards, the confirmation, payload redaction and CSV escaping; action/route guards, server-only imports and dependency-boundary fitness) | nothing |
+| `pnpm test:coverage` | The same unit and architecture suites, with Node's built-in coverage report printed in the log; report only, no threshold | nothing |
+| `pnpm arch` / `pnpm madge` | Dependency boundaries and an independent zero-cycle check | nothing |
 | `pnpm test:integration` | Service tests in `tests/integration/` against real Postgres, including every admin service (happy path, non-admin refused, another company's ids not found, audit and outbox rows) and the audit viewer's paging, filters, query count and plan; the integration layer: dispatch fan-out, two concurrent workers, retries and backoff on a fake clock and transport, redelivery, ping, rotation, API auth, rate limits, pagination, company scoping, query counts, OpenAPI coverage, the adapter seam, scheduled jobs and retention; the TimeOff import: dry run untouched, apply reconciled to zero, re-run refused (same file, or any later export into an imported company, even with `--force`), the fixture carried forward to a later year reconciling, mismatch rolled back, admin guard, non-empty company, the `--actor` admin (unknown or non-admin refused with nothing written), audit rows and the single `import.completed` attributed to that admin via `timeoff_import`; past-year leave refused for the requester and an admin, in the company's time zone, including an imported 2025 request; the background tick: inline after a change (and not after a refused one), a due retry, three ticks at once, the budget, daily jobs; deleting people (`person-deletion.test.ts`): both modes (exactly which rows go and stay, the counts in the one audit row, the one `user.deleted` event), every guard, the grace option (scheduled, undo, the daily job, attribution), re-inviting a released address, a kept-records delete withdrawing their pending request, outbox, delivery, import and settings-label redaction including a pending delivery that must not leak and one in flight when the delete commits, a namesake untouched (free text included), the CSV export, and a no-trace scan of every text, varchar, json(b) and text[] column of every table (read from `information_schema`, so new tables are covered) for the name parts and email after a full scrub | `TEST_DATABASE_URL` |
-| `pnpm test:integration:embedded` | The same suites on embedded PGlite (`TEST_DATABASE_URL=pglite:memory`: an in-memory database per file, migrated as embedded mode migrates). Two tests that need two connections at once are skipped (`needsServer`) | nothing |
+| `pnpm test:integration:embedded` | The same suites on embedded PGlite (`TEST_DATABASE_URL=pglite:memory`: an in-memory database per file, migrated as embedded mode migrates), run one file at a time because PGlite has one connection. Two tests that need two connections at once are skipped (`needsServer`) | nothing |
 
 The unit suite also covers the integration layer's pure parts (HMAC vector, headers and verification, backoff,
 IPv4/IPv6 range checks including mapped forms, URL rules, envelope, encryption round trip and tamper detection,

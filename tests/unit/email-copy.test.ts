@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { normalizeEmailCopy } from "@/domain/email-template";
-import { renderInviteEmail } from "@/server/notifications/templates/invite";
-import { LEAVE_KINDS, type LeaveSummary, leaveVariables, renderLeaveEmail } from "@/server/notifications/templates/leave";
+import { normalizeEmailCopy } from "@/modules/notifications/domain";
+import { renderInviteEmail } from "@/modules/notifications";
+import { LEAVE_KINDS, type LeaveSummary, leaveVariables, renderLeaveEmail } from "@/modules/notifications";
 
 const leave = (over: Partial<LeaveSummary> = {}): LeaveSummary => ({
   requesterName: "Ana Ruiz",

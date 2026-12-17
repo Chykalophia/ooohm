@@ -1,7 +1,9 @@
+import "server-only";
 import type { Database } from "@/db/types";
-import type { TargetPolicy } from "@/domain/webhook-target";
+import type { TargetPolicy } from "@/modules/integrations/domain";
 import type { SecretBox } from "@/lib/integration-crypto";
-import type { AdapterRegistry } from "@/server/integrations/adapter";
+import type { AdapterRegistry } from "@/modules/integrations/adapter";
+import type { IdGenerator } from "@/shared/kernel/id-generator";
 
 export interface MailMessage {
   to: string;
@@ -20,6 +22,19 @@ export type Mailer = (message: MailMessage) => Promise<void>;
  */
 export interface ServiceContext {
   db: Database;
+  /**
+   * Row-level security is on (`DATABASE_RLS=on`): reads then run through `withCompany`
+   * in a transaction that names their company, since an unscoped one sees nothing.
+   * Absent or false: they run as plain queries on `db`.
+   */
+  tenantIsolation?: boolean;
+  /**
+   * A handle whose role may change `audit_log` rows (`DATABASE_ERASURE_URL`), used only
+   * by the erasure of a person's data. Absent: `db` does it (one role, or embedded).
+   */
+  erasureDb?: Database;
+  /** Generates unique record and event IDs; injectable for deterministic tests. */
+  ids: IdGenerator;
   mailer: Mailer;
   /**
    * Schedules work to run after the current transaction has committed and, in the
@@ -59,5 +74,5 @@ export interface ServiceContext {
    * soon: in the app's `inline` background mode. The services' after-commit seam calls it
    * through `defer`, only after a transaction that wrote outbox events. Never throws.
    */
-  wake?: () => Promise<void>;
+  wake?: (() => Promise<void>) | undefined;
 }

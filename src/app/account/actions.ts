@@ -1,11 +1,12 @@
 "use server";
 
 import { z } from "zod";
-import { PERSON_NAME_MAX_LENGTH } from "@/domain/people";
+import { PERSON_NAME_MAX_LENGTH } from "@/modules/people/domain";
 import { COLOR_MODES } from "@/domain/color-mode";
-import { renameSelf, setColorMode } from "@/server/services/account";
+import { renameSelf, setColorMode } from "@/modules/people";
 import type { FormState } from "@/components/forms/form-state";
 import { runFormAction } from "@/app/_lib/server-action";
+import { map } from "@/shared/lib/result";
 
 /** A refusal on your own account: it was deactivated (or deleted) since the page loaded. */
 const ACCOUNT_LOCKED_MESSAGE = "Your account can't be changed right now. Sign in again.";
@@ -21,8 +22,7 @@ export async function renameSelfAction(_prev: FormState, formData: FormData): Pr
     formData,
     nameSchema,
     async (ctx, actor, { name }) => {
-      await renameSelf(ctx, actor, name);
-      return "Saved.";
+      return map(await renameSelf(ctx, actor, name), () => "Saved.");
     },
     { invalidInput: NAME_LENGTH_MESSAGE, messages: { invalid_input: NAME_LENGTH_MESSAGE, forbidden: ACCOUNT_LOCKED_MESSAGE } },
   );

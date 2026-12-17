@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { isDomainError } from "@/domain/errors";
-import { buildImportPlan, type ImportPlan, leaveSegments, leaveTypeCodeFor } from "@/domain/timeoff/mapping";
-import type { TimeOffSnapshot } from "@/domain/timeoff/source";
-import { parseTimeOffDate, parseTimeOffTimestamp, readTimeOffSqlite } from "@/server/importers/timeoff/sqlite-reader";
+import { buildImportPlan, type ImportPlan, leaveSegments, leaveTypeCodeFor } from "@/modules/import/domain";
+import type { TimeOffSnapshot } from "@/modules/import/domain";
+import { parseTimeOffDate, parseTimeOffTimestamp, readTimeOffSqlite } from "@/modules/import/read-model";
 import { buildTimeOffFixture, FIXTURE_EXPECTED_2026, FIXTURE_QUINN_2027, type FixtureData, fixtureLeave, T, U } from "../support/timeoff-fixture";
 
 let dir: string;

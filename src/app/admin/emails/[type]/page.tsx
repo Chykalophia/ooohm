@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getEmailForAdmin, previewEmail } from "@/server/services/admin-emails";
+import { getEmailForAdmin, previewEmail } from "@/modules/notifications";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { orNotFound, requireAdminPage } from "@/app/_lib/page-context";
 import { BackLink } from "@/components/ui/section";

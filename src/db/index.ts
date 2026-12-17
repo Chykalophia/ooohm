@@ -1,3 +1,4 @@
+import "server-only";
 import { env } from "@/lib/env";
 import { connectPostgres, type DatabaseHandle, migrateDatabase, openEmbedded } from "./connect";
 import * as schema from "./schema";
@@ -39,6 +40,19 @@ const embeddedProxy = new Proxy({} as Database, {
 });
 
 export const db: Database = env.database.kind === "postgres" ? postgresDb() : embeddedProxy;
+
+/**
+ * The handle erasure uses (`DATABASE_ERASURE_URL`), the only login besides the owner's that
+ * may change `audit_log`. Undefined when none is configured, and in embedded mode.
+ */
+function erasureHandle(): Database | undefined {
+  if (env.database.kind !== "postgres" || env.database.erasureUrl === undefined) return undefined;
+  const g = globalThis as unknown as { ooohmErasureDb?: DatabaseHandle };
+  g.ooohmErasureDb ??= connectPostgres(env.database, { url: env.database.erasureUrl, max: 2 });
+  return g.ooohmErasureDb.db;
+}
+
+export const erasureDb: Database | undefined = erasureHandle();
 
 /** Which kind of database the app runs on: `postgres` or `embedded`. */
 export const databaseKind = env.database.kind;

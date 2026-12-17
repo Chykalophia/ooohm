@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { formatExpiring } from "@/lib/format";
-import { hasPasskey } from "@/server/services/account";
-import { shouldSuggestCalendarFeed } from "@/server/services/calendar-feeds";
-import { getDashboard } from "@/server/services/leave-requests";
+import { hasPasskey } from "@/modules/people";
+import { shouldSuggestCalendarFeed } from "@/modules/calendar";
+import { getDashboard } from "@/modules/leave";
 import { AppPage } from "@/components/layout/app-page";
 import { NoCompany } from "@/components/layout/no-company";
 import { BalanceSummary } from "@/components/leave/balance-summary";

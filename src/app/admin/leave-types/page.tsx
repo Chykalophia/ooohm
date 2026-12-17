@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { normalizeHexColor, readableTextColor } from "@/lib/color";
 import { formatDays } from "@/lib/format";
-import { type LeaveTypeRow, listLeaveTypesForAdmin } from "@/server/services/admin-leave-types";
+import { type LeaveTypeRow, listLeaveTypesForAdmin } from "@/modules/organisation";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { requireAdminPage } from "@/app/_lib/page-context";
 import { Item, ItemList } from "@/components/ui/card";

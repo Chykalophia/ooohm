@@ -19,6 +19,7 @@ import { log } from "@/lib/log";
 import { passkeyRelyingParty } from "@/lib/passkey-rp";
 import { sendMail } from "@/lib/mail";
 import { DEFAULT_EMAIL_ACCENT, type EmailAccent, emailAccent } from "@/lib/email-layout";
+import { taintObject } from "@/lib/taint";
 import { renderSignInEmail, SIGN_IN_LINK_MINUTES } from "@/lib/sign-in-email";
 import { discardSignInLink, mayEmailSignInLink } from "@/lib/sign-in-throttle";
 
@@ -172,6 +173,9 @@ export async function issueSignInLink(email: string): Promise<string> {
   return linkCapture.issue((key) => auth.api.signInMagicLink({ body: inviteLinkRequest(email, key), headers: new Headers() }));
 }
 
+/** What React says when a page hands the whole signed-in user to a Client Component. */
+export const SIGNED_IN_USER_TAINT = "Do not pass the whole signed-in user to a Client Component. Pass the fields it needs.";
+
 /**
  * The signed-in, active user, or `null`. For route handlers, which answer 401 rather than redirect.
  *
@@ -181,7 +185,7 @@ export async function issueSignInLink(email: string): Promise<string> {
 export const currentUser = cache(async (): Promise<Session["user"] | null> => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session || session.user.isActive === false) return null;
-  return session.user;
+  return taintObject(SIGNED_IN_USER_TAINT, session.user);
 });
 
 /** Data access layer entry point: the signed-in user, or a redirect to /sign-in. */

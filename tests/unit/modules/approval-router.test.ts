@@ -1,15 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvalRuleFor } from "@/modules/approvals/domain";
-import { createApprovalRouter, currentApprover } from "@/modules/approvals/router";
+import { DomainError } from "@/domain/errors";
+import { type ApprovalRule, approvalRuleFor, reassignApprover } from "@/modules/approvals/domain";
+import { fromDomainError, ok } from "@/shared/lib/result";
 import { type Scenario, createInMemoryApprovalWorld } from "../../support/approval-world";
 
 const required = approvalRuleFor("required");
 const headsUp = approvalRuleFor("heads_up");
 
+/** The rule's decision as submit's route port takes it, with `no_approver` as an error value. */
+async function decide(rule: ApprovalRule, context: Parameters<ApprovalRule["resolve"]>[0]) {
+  try {
+    return ok(rule.resolve(context));
+  } catch (error) {
+    if (error instanceof DomainError) return fromDomainError(error);
+    throw error;
+  }
+}
+
 async function route(scenario: Scenario, who: string, rule = required) {
   const w = createInMemoryApprovalWorld(scenario);
-  const result = await createApprovalRouter(w.reader, rule).route(w.requester(who));
+  const result = await decide(rule, await w.reader.load(w.requester(who)));
   return { w, result };
 }
 
@@ -57,7 +68,7 @@ test("a company's only admin routes to themself", async () => {
 // Re-routing: who should hold a pending request after an admin change.
 async function approverAfter(scenario: Scenario, who: string) {
   const w = createInMemoryApprovalWorld(scenario);
-  return { w, approver: await currentApprover(w.reader, required, w.requester(who)) };
+  return { w, approver: reassignApprover(required, await w.reader.load(w.requester(who))) };
 }
 
 test("when the approver is deactivated the request moves to the longest-standing admin", async () => {

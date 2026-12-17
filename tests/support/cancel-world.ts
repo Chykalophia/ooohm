@@ -1,7 +1,7 @@
 import type { Actor } from "@/domain/actor";
 import type { CancelLeavePorts } from "@/modules/leave/application/cancel-leave-request";
-import type { LeaveRequestRepository, StoredLeaveRequest } from "@/modules/leave/ports";
-import { createInMemoryLeaveRequestRepository } from "./in-memory-leave-request-repository";
+import type { StoredLeaveRequest } from "@/modules/leave/ports";
+import { createInMemoryLeaveRequests } from "./in-memory-leave-requests";
 
 export interface Person {
   id: string;
@@ -22,7 +22,7 @@ export function createCancelWorld(options: {
   /** Makes the compare-and-set lose, as when another request changed the row first. */
   loseRace?: boolean;
 }) {
-  const requests: LeaveRequestRepository & { all(): readonly StoredLeaveRequest[] } = createInMemoryLeaveRequestRepository();
+  const requests = createInMemoryLeaveRequests();
   const recorded: { before: StoredLeaveRequest; after: StoredLeaveRequest }[] = [];
   const settings = options.settings === undefined ? { timezone: "UTC", approvalMode: "required" } : options.settings;
   const people = new Map(options.people.map((p) => [p.id, p]));

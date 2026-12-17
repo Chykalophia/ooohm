@@ -41,6 +41,7 @@ import { recordAllowanceChange } from "@/modules/balances/application/allowance-
 import { type AllowanceDefaults, loadAllowanceDefaults } from "@/modules/balances/application/balances";
 import { inTransaction } from "@/modules/notifications";
 import { payload, snapshot } from "@/modules/balances/application/allowance-rule-removal";
+import { withCompany } from "@/server/tenant";
 
 export interface AllowanceRuleInput extends Placement {
   leaveTypeId: string;
@@ -69,23 +70,25 @@ export async function listAllowanceRulesForAdmin(ctx: ServiceContext, actor: Act
  * @throws DomainError `forbidden`.
  */
 export async function getAllowanceRulesForm(ctx: ServiceContext, actor: Actor, leaveTypeId: string) {
-  assertCanAdminister(actor);
-  const [rules, departments, levels] = await Promise.all([
-    isUuid(leaveTypeId) ? listAllowanceRules(ctx.db, actor.companyId, leaveTypeId) : [],
-    listDepartments(ctx.db, actor.companyId),
-    listLevels(ctx.db, actor.companyId),
-  ]);
-  const departmentName = new Map(departments.map((d) => [d.id, d.name]));
-  const levelName = new Map(levels.map((l) => [l.id, l.name]));
-  return {
-    rules: rules.map((r) => ({
-      ...r,
-      departmentName: r.departmentId ? (departmentName.get(r.departmentId) ?? null) : null,
-      levelName: r.levelId ? (levelName.get(r.levelId) ?? null) : null,
-    })),
-    departments: departments.map(({ id, name }) => ({ id, name })),
-    levels,
-  };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const [rules, departments, levels] = await Promise.all([
+      isUuid(leaveTypeId) ? listAllowanceRules(ctx.db, actor.companyId, leaveTypeId) : [],
+      listDepartments(ctx.db, actor.companyId),
+      listLevels(ctx.db, actor.companyId),
+    ]);
+    const departmentName = new Map(departments.map((d) => [d.id, d.name]));
+    const levelName = new Map(levels.map((l) => [l.id, l.name]));
+    return {
+      rules: rules.map((r) => ({
+        ...r,
+        departmentName: r.departmentId ? (departmentName.get(r.departmentId) ?? null) : null,
+        levelName: r.levelId ? (levelName.get(r.levelId) ?? null) : null,
+      })),
+      departments: departments.map(({ id, name }) => ({ id, name })),
+      levels,
+    };
+  });
 }
 
 /**

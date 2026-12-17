@@ -1,7 +1,7 @@
 import type { Actor } from "@/domain/actor";
 import type { RemoveLeavePorts } from "@/modules/leave/application/remove-leave-for";
 import type { StoredLeaveRequest } from "@/modules/leave/ports";
-import { createInMemoryLeaveRequestRepository } from "./in-memory-leave-request-repository";
+import { createInMemoryLeaveRequests } from "./in-memory-leave-requests";
 
 export interface Member {
   id: string;
@@ -19,7 +19,7 @@ export function createRemoveWorld(options: {
   leaveTypes?: Record<string, string>;
   loseRace?: boolean;
 }) {
-  const requests = createInMemoryLeaveRequestRepository();
+  const requests = createInMemoryLeaveRequests();
   const recorded: { before: StoredLeaveRequest; after: StoredLeaveRequest }[] = [];
   const recarried: { personId: string; requestId: string; today: string }[] = [];
   const people = new Map(options.people.map((p) => [p.id, p]));

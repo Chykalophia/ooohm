@@ -15,6 +15,7 @@ import { lockCompany } from "@/modules/organisation/read-model";
 import { deleteEmailTemplate, findEmailTemplate, listEmailTemplates, upsertEmailTemplate } from "@/modules/notifications/infrastructure/drizzle-email-templates.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications/application/notify";
+import { withCompany } from "@/server/tenant";
 
 /**
  * The email editor (Admin → Emails): each email's subject and message, in the company's
@@ -59,9 +60,11 @@ function normalizeFor(kind: NotificationKind, input: { subject: string; message:
 
 /** @throws DomainError `forbidden`. */
 export async function listEmailsForAdmin(ctx: ServiceContext, actor: Actor): Promise<EmailListItem[]> {
-  assertCanAdminister(actor);
-  const saved = new Set((await listEmailTemplates(ctx.db, actor.companyId)).map((r) => r.type));
-  return KINDS.map((type) => ({ type, ...labelOf(type), customized: saved.has(type) }));
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const saved = new Set((await listEmailTemplates(ctx.db, actor.companyId)).map((r) => r.type));
+    return KINDS.map((type) => ({ type, ...labelOf(type), customized: saved.has(type) }));
+  });
 }
 
 function labelOf(kind: NotificationKind) {
@@ -78,17 +81,19 @@ function labelOf(kind: NotificationKind) {
  * @throws DomainError `forbidden` or `not_found`.
  */
 export async function getEmailForAdmin(ctx: ServiceContext, actor: Actor, type: string) {
-  assertCanAdminister(actor);
-  const kind = kindOf(type);
-  const row = await findEmailTemplate(ctx.db, actor.companyId, kind);
-  const { copy } = NOTIFICATION_TYPES[kind];
-  return {
-    type: kind,
-    ...labelOf(kind),
-    variables: copy.variables,
-    defaults: copy.defaults,
-    saved: row ? usableCopy(kind, { subject: row.subject, message: row.message }) : null,
-  };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const kind = kindOf(type);
+    const row = await findEmailTemplate(ctx.db, actor.companyId, kind);
+    const { copy } = NOTIFICATION_TYPES[kind];
+    return {
+      type: kind,
+      ...labelOf(kind),
+      variables: copy.variables,
+      defaults: copy.defaults,
+      saved: row ? usableCopy(kind, { subject: row.subject, message: row.message }) : null,
+    };
+  });
 }
 
 /**

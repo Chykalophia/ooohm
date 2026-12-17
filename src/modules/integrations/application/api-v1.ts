@@ -24,6 +24,7 @@ import { listHolidayRows } from "@/modules/holidays/read-model";
 import { listAllLeaveTypes, listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import { companyEventExists, listCompanyEvents } from "@/modules/integrations/infrastructure/drizzle-outbox.repository";
 import { allowanceYearsFor, balanceInputs, loadAllowanceDefaults } from "@/modules/balances";
+import { withCompany } from "@/server/tenant";
 
 export const API_DEFAULT_PAGE_SIZE = 100;
 export const API_MAX_PAGE_SIZE = 200;
@@ -78,45 +79,49 @@ export interface ApiUser {
 
 /** People of the company (active and not), by id. One query. */
 export async function listUsersForApi(ctx: ServiceContext, client: ApiClient, q: { cursor?: string | undefined; limit: number }): Promise<Page<ApiUser>> {
-  assertScope(client, "read");
-  const after = q.cursor ? decodeCursor(q.cursor, ["id"]).id : undefined;
-  const rows = await listUsersPage(ctx.db, { companyId: client.companyId, afterId: after, limit: q.limit });
-  return page(
-    rows,
-    q.limit,
-    (r) => ({
-      id: r.id,
-      name: r.name,
-      email: r.email,
-      department: r.departmentId ? { id: r.departmentId, name: r.departmentName ?? "" } : null,
-      managerId: r.managerId,
-      role: r.role,
-      isActive: r.isActive,
-      createdAt: r.createdAt.toISOString(),
-    }),
-    (r) => ({ id: r.id }),
-  );
+  return withCompany(ctx, client.companyId, async (ctx) => {
+    assertScope(client, "read");
+    const after = q.cursor ? decodeCursor(q.cursor, ["id"]).id : undefined;
+    const rows = await listUsersPage(ctx.db, { companyId: client.companyId, afterId: after, limit: q.limit });
+    return page(
+      rows,
+      q.limit,
+      (r) => ({
+        id: r.id,
+        name: r.name,
+        email: r.email,
+        department: r.departmentId ? { id: r.departmentId, name: r.departmentName ?? "" } : null,
+        managerId: r.managerId,
+        role: r.role,
+        isActive: r.isActive,
+        createdAt: r.createdAt.toISOString(),
+      }),
+      (r) => ({ id: r.id }),
+    );
+  });
 }
 
 /** Every leave type, archived ones too (flagged), in display order. One query. */
 export async function listLeaveTypesForApi(ctx: ServiceContext, client: ApiClient) {
-  assertScope(client, "read");
-  const rows = await listAllLeaveTypes(ctx.db, client.companyId);
-  return {
-    data: rows.map((t) => ({
-      id: t.id,
-      code: t.code,
-      name: t.name,
-      color: t.color,
-      isPaid: t.isPaid,
-      countsAgainstAllowance: t.countsAgainstAllowance,
-      defaultAllowanceDays: t.defaultAllowanceDays,
-      carryoverEnabled: t.carryoverEnabled,
-      carryoverMaxDays: t.carryoverMaxDays,
-      sortOrder: t.sortOrder,
-      archived: t.archivedAt !== null,
-    })),
-  };
+  return withCompany(ctx, client.companyId, async (ctx) => {
+    assertScope(client, "read");
+    const rows = await listAllLeaveTypes(ctx.db, client.companyId);
+    return {
+      data: rows.map((t) => ({
+        id: t.id,
+        code: t.code,
+        name: t.name,
+        color: t.color,
+        isPaid: t.isPaid,
+        countsAgainstAllowance: t.countsAgainstAllowance,
+        defaultAllowanceDays: t.defaultAllowanceDays,
+        carryoverEnabled: t.carryoverEnabled,
+        carryoverMaxDays: t.carryoverMaxDays,
+        sortOrder: t.sortOrder,
+        archived: t.archivedAt !== null,
+      })),
+    };
+  });
 }
 
 export interface LeaveRequestQuery {
@@ -135,35 +140,37 @@ export interface LeaveRequestQuery {
  * @throws DomainError `invalid_input` for a bad cursor or `to` before `from`.
  */
 export async function listLeaveRequestsForApi(ctx: ServiceContext, client: ApiClient, q: LeaveRequestQuery) {
-  assertScope(client, "read");
-  if (q.from && q.to && q.to < q.from) throw new DomainError("invalid_input", "`to` is before `from`.");
-  let after: { startDate: string; id: string } | undefined;
-  if (q.cursor) {
-    const c = decodeCursor(q.cursor, ["s", "i"]);
-    // A real date, not only its shape: Postgres refuses `2026-02-30` with a 500.
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(c.s) || !isCalendarDate(c.s) || !isUuid(c.i)) throw new DomainError("invalid_input", "That cursor is not valid.");
-    after = { startDate: c.s, id: c.i };
-  }
-  const rows = await listLeaveRequestsPage(ctx.db, { companyId: client.companyId, ...q, after });
-  return page(
-    rows,
-    q.limit,
-    (r) => ({
-      id: r.id,
-      userId: r.userId,
-      leaveTypeId: r.leaveTypeId,
-      startDate: r.startDate,
-      endDate: r.endDate,
-      dayPortion: r.dayPortion,
-      days: r.days,
-      status: r.status,
-      approverId: r.approverId,
-      decidedAt: iso(r.decidedAt),
-      createdAt: r.createdAt.toISOString(),
-      updatedAt: r.updatedAt.toISOString(),
-    }),
-    (r) => ({ s: r.startDate, i: r.id }),
-  );
+  return withCompany(ctx, client.companyId, async (ctx) => {
+    assertScope(client, "read");
+    if (q.from && q.to && q.to < q.from) throw new DomainError("invalid_input", "`to` is before `from`.");
+    let after: { startDate: string; id: string } | undefined;
+    if (q.cursor) {
+      const c = decodeCursor(q.cursor, ["s", "i"]);
+      // A real date, not only its shape: Postgres refuses `2026-02-30` with a 500.
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(c.s) || !isCalendarDate(c.s) || !isUuid(c.i)) throw new DomainError("invalid_input", "That cursor is not valid.");
+      after = { startDate: c.s, id: c.i };
+    }
+    const rows = await listLeaveRequestsPage(ctx.db, { companyId: client.companyId, ...q, after });
+    return page(
+      rows,
+      q.limit,
+      (r) => ({
+        id: r.id,
+        userId: r.userId,
+        leaveTypeId: r.leaveTypeId,
+        startDate: r.startDate,
+        endDate: r.endDate,
+        dayPortion: r.dayPortion,
+        days: r.days,
+        status: r.status,
+        approverId: r.approverId,
+        decidedAt: iso(r.decidedAt),
+        createdAt: r.createdAt.toISOString(),
+        updatedAt: r.updatedAt.toISOString(),
+      }),
+      (r) => ({ s: r.startDate, i: r.id }),
+    );
+  });
 }
 
 export interface ApiBalance {
@@ -194,42 +201,46 @@ export interface ApiBalance {
  * @throws DomainError `policy_unavailable` when the company's policy is unknown.
  */
 export async function listBalancesForApi(ctx: ServiceContext, client: ApiClient, q: { year?: number | undefined; userId?: string | undefined }) {
-  assertScope(client, "read");
-  const [settings, types, people] = await Promise.all([
-    findCompanySettings(ctx.db, client.companyId),
-    listLeaveTypesWithAllowance(ctx.db, client.companyId),
-    listBalanceSubjects(ctx.db, client.companyId, q.userId),
-  ]);
-  if (!settings) throw new DomainError("no_company");
-  const policy = resolveAllowancePolicy(settings.allowancePolicy);
-  const year = q.year ?? yearInTimeZone(settings.timezone, ctx.now());
-  const userIds = people.map((p) => p.id);
-  const [allowanceRows, bookedRows, defaults] = await Promise.all([
-    listAllowances(ctx.db, { userIds, years: allowanceYearsFor([year]) }),
-    sumBookedDays(ctx.db, { userIds, years: [year] }),
-    loadAllowanceDefaults(ctx.db, client.companyId, userIds),
-  ]);
-  const inputs = balanceInputs(allowanceRows, bookedRows, defaults);
-  const data: ApiBalance[] = userIds.flatMap((userId) =>
-    types.flatMap((t): ApiBalance[] => {
-      if (t.archived && !inputs.allowanceRow(userId, t.id, year) && !inputs.hasBooked(userId, t.id, year)) return [];
-      const b = inputs.balance(policy, t, userId, year);
-      // Field by field: a field a future policy adds to the domain Balance must not leak
-      // into the versioned public payload unannounced.
-      const base = { userId, leaveTypeId: t.id, year, tracked: b.tracked, used: b.used, pending: b.pending };
-      if (!b.tracked) return [{ ...base, allowance: null, carriedOver: null, adjustment: null, total: null, carriedOut: null, remaining: null }];
-      return [{ ...base, allowance: b.allowance, carriedOver: b.carriedOver, adjustment: b.adjustment, total: b.total, carriedOut: b.carriedOut, remaining: b.remaining }];
-    }),
-  );
-  return { year, data };
+  return withCompany(ctx, client.companyId, async (ctx) => {
+    assertScope(client, "read");
+    const [settings, types, people] = await Promise.all([
+      findCompanySettings(ctx.db, client.companyId),
+      listLeaveTypesWithAllowance(ctx.db, client.companyId),
+      listBalanceSubjects(ctx.db, client.companyId, q.userId),
+    ]);
+    if (!settings) throw new DomainError("no_company");
+    const policy = resolveAllowancePolicy(settings.allowancePolicy);
+    const year = q.year ?? yearInTimeZone(settings.timezone, ctx.now());
+    const userIds = people.map((p) => p.id);
+    const [allowanceRows, bookedRows, defaults] = await Promise.all([
+      listAllowances(ctx.db, { userIds, years: allowanceYearsFor([year]) }),
+      sumBookedDays(ctx.db, { userIds, years: [year] }),
+      loadAllowanceDefaults(ctx.db, client.companyId, userIds),
+    ]);
+    const inputs = balanceInputs(allowanceRows, bookedRows, defaults);
+    const data: ApiBalance[] = userIds.flatMap((userId) =>
+      types.flatMap((t): ApiBalance[] => {
+        if (t.archived && !inputs.allowanceRow(userId, t.id, year) && !inputs.hasBooked(userId, t.id, year)) return [];
+        const b = inputs.balance(policy, t, userId, year);
+        // Field by field: a field a future policy adds to the domain Balance must not leak
+        // into the versioned public payload unannounced.
+        const base = { userId, leaveTypeId: t.id, year, tracked: b.tracked, used: b.used, pending: b.pending };
+        if (!b.tracked) return [{ ...base, allowance: null, carriedOver: null, adjustment: null, total: null, carriedOut: null, remaining: null }];
+        return [{ ...base, allowance: b.allowance, carriedOver: b.carriedOver, adjustment: b.adjustment, total: b.total, carriedOut: b.carriedOut, remaining: b.remaining }];
+      }),
+    );
+    return { year, data };
+  });
 }
 
 /** The company's holidays in one year (default: the current year in its time zone), by date. Two queries. */
 export async function listHolidaysForApi(ctx: ServiceContext, client: ApiClient, q: { year?: number | undefined }) {
-  assertScope(client, "read");
-  const { year } = await companyYear(ctx, client, q.year);
-  const rows = await listHolidayRows(ctx.db, client.companyId, `${year}-01-01`, `${year}-12-31`);
-  return { year, data: rows.map((h) => ({ id: h.id, date: h.date, name: h.name })) };
+  return withCompany(ctx, client.companyId, async (ctx) => {
+    assertScope(client, "read");
+    const { year } = await companyYear(ctx, client, q.year);
+    const rows = await listHolidayRows(ctx.db, client.companyId, `${year}-01-01`, `${year}-12-31`);
+    return { year, data: rows.map((h) => ({ id: h.id, date: h.date, name: h.name })) };
+  });
 }
 
 /**
@@ -246,11 +257,13 @@ export async function listEventsForApi(
   client: ApiClient,
   q: { after?: string | undefined; limit: number },
 ): Promise<{ data: EventEnvelope[]; hasMore: boolean }> {
-  assertScope(client, "read");
-  if (q.after !== undefined && (!isUuid(q.after) || !(await companyEventExists(ctx.db, client.companyId, q.after)))) {
-    throw new DomainError("invalid_input", "`after` is not an event of this company.");
-  }
-  const rows = await listCompanyEvents(ctx.db, { companyId: client.companyId, afterId: q.after, limit: q.limit + 1 });
-  const more = rows.length > q.limit;
-  return { data: (more ? rows.slice(0, q.limit) : rows).map(buildEnvelope), hasMore: more };
+  return withCompany(ctx, client.companyId, async (ctx) => {
+    assertScope(client, "read");
+    if (q.after !== undefined && (!isUuid(q.after) || !(await companyEventExists(ctx.db, client.companyId, q.after)))) {
+      throw new DomainError("invalid_input", "`after` is not an event of this company.");
+    }
+    const rows = await listCompanyEvents(ctx.db, { companyId: client.companyId, afterId: q.after, limit: q.limit + 1 });
+    const more = rows.length > q.limit;
+    return { data: (more ? rows.slice(0, q.limit) : rows).map(buildEnvelope), hasMore: more };
+  });
 }

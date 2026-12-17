@@ -1,7 +1,7 @@
 import type { Actor } from "@/domain/actor";
 import type { DecideLeavePorts } from "@/modules/approvals/application/decide-leave-request";
 import type { StoredLeaveRequest } from "@/modules/leave/ports";
-import { createInMemoryLeaveRequestRepository } from "./in-memory-leave-request-repository";
+import { createInMemoryLeaveRequests } from "./in-memory-leave-requests";
 
 export interface Person {
   id: string;
@@ -17,7 +17,7 @@ export function createDecideWorld(options: {
   /** Who the approval rule picks now, by requester. */
   picks?: Record<string, string | null>;
 }) {
-  const requests = createInMemoryLeaveRequestRepository();
+  const requests = createInMemoryLeaveRequests();
   const recorded: { event: string; before: StoredLeaveRequest; after: StoredLeaveRequest }[] = [];
   const people = new Map(options.people.map((p) => [p.id, p]));
   const ports = (actor: Actor): DecideLeavePorts => ({

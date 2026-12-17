@@ -225,6 +225,13 @@
       "when": 1794408000000,
       "tag": "0031_tenant_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1794494400000,
+      "tag": "0032_tenant_policies_fail_closed",
+      "breakpoints": true
     }
   ]
 }

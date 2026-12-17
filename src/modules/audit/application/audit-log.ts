@@ -19,6 +19,7 @@ import { listLevels } from "@/modules/organisation";
 import { findCompany } from "@/modules/organisation/read-model";
 import { listAllLeaveTypes } from "@/modules/organisation/read-model";
 import { listPeopleNames } from "@/modules/people/read-model";
+import { withCompany } from "@/server/tenant";
 
 /** Rows per page the viewer offers; the first is the default. */
 export const AUDIT_PAGE_SIZES = [25, 50, 100] as const;
@@ -180,52 +181,54 @@ function searchFor(raw: string | undefined, people: readonly { id: string; name:
  * @throws DomainError `forbidden` for a non-admin, `no_company`.
  */
 export async function getAuditLog(ctx: ServiceContext, actor: Actor, filter: AuditLogFilter) {
-  assertCanAdminister(actor);
-  const action = filter.action && isAuditAction(filter.action) ? filter.action : undefined;
-  const from = filter.from && isCalendarDate(filter.from) ? filter.from : undefined;
-  const to = filter.to && isCalendarDate(filter.to) ? filter.to : undefined;
-  const { company, people, names } = await loadAuditNaming(ctx, actor.companyId);
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const action = filter.action && isAuditAction(filter.action) ? filter.action : undefined;
+    const from = filter.from && isCalendarDate(filter.from) ? filter.from : undefined;
+    const to = filter.to && isCalendarDate(filter.to) ? filter.to : undefined;
+    const { company, people, names } = await loadAuditNaming(ctx, actor.companyId);
 
-  const search = searchFor(filter.query, people);
-  const query = {
-    companyId: actor.companyId,
-    search: search?.matches,
-    action,
-    actorId: personId(filter.actorId),
-    subjectUserId: personId(filter.subjectUserId),
-    from,
-    to,
-    timezone: company.timezone,
-    oldestFirst: filter.oldestFirst === true,
-  };
-  const size = pageSize(filter.size);
-  const page = await readPage({
-    cursor: filter.page,
-    size,
-    checks: AUDIT_KEY,
-    read: (request, limit) => listAuditPage(ctx.db, { ...query, page: request }, limit),
-    keyOf: (r) => [r.cursor, r.id],
-  });
-
-  return {
-    timezone: company.timezone,
-    entries: page.items.map((r) => toAuditEntry(ctx, r, names)),
-    previous: page.previous,
-    next: page.next,
-    oldestFirst: query.oldestFirst,
-    size,
-    filters: {
-      query: search?.text,
+    const search = searchFor(filter.query, people);
+    const query = {
+      companyId: actor.companyId,
+      search: search?.matches,
       action,
       actorId: personId(filter.actorId),
       subjectUserId: personId(filter.subjectUserId),
       from,
       to,
-    },
-    // Pickers never offer deleted people; their rows still name them (above).
-    people: people.filter((p) => !p.deleted).map((p) => ({ id: p.id, label: personLabel(p) })),
-    actions: Object.entries(AUDIT_ACTION_LABELS).map(([value, label]) => ({ value, label })),
-  };
+      timezone: company.timezone,
+      oldestFirst: filter.oldestFirst === true,
+    };
+    const size = pageSize(filter.size);
+    const page = await readPage({
+      cursor: filter.page,
+      size,
+      checks: AUDIT_KEY,
+      read: (request, limit) => listAuditPage(ctx.db, { ...query, page: request }, limit),
+      keyOf: (r) => [r.cursor, r.id],
+    });
+
+    return {
+      timezone: company.timezone,
+      entries: page.items.map((r) => toAuditEntry(ctx, r, names)),
+      previous: page.previous,
+      next: page.next,
+      oldestFirst: query.oldestFirst,
+      size,
+      filters: {
+        query: search?.text,
+        action,
+        actorId: personId(filter.actorId),
+        subjectUserId: personId(filter.subjectUserId),
+        from,
+        to,
+      },
+      // Pickers never offer deleted people; their rows still name them (above).
+      people: people.filter((p) => !p.deleted).map((p) => ({ id: p.id, label: personLabel(p) })),
+      actions: Object.entries(AUDIT_ACTION_LABELS).map(([value, label]) => ({ value, label })),
+    };
+  });
 }
 
 /** Rows read per query by {@link listAuditEntriesAbout}. */
@@ -239,17 +242,19 @@ const ABOUT_BATCH = 1_000;
  * @throws DomainError `forbidden` for a non-admin, `no_company`.
  */
 export async function listAuditEntriesAbout(ctx: ServiceContext, actor: Actor, subjectUserId: string, max: number): Promise<AuditLogEntry[]> {
-  assertCanAdminister(actor);
-  const { company, names } = await loadAuditNaming(ctx, actor.companyId);
-  const entries: AuditLogEntry[] = [];
-  let page: PageRequest | undefined;
-  while (entries.length < max) {
-    const limit = Math.min(ABOUT_BATCH, max - entries.length);
-    const rows = await listAuditPage(ctx.db, { companyId: actor.companyId, subjectUserId, timezone: company.timezone, page }, limit);
-    entries.push(...rows.map((r) => toAuditEntry(ctx, r, names)));
-    const last = rows.at(-1);
-    if (rows.length < limit || !last) break;
-    page = { direction: "after", key: [last.cursor, last.id] };
-  }
-  return entries;
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const { company, names } = await loadAuditNaming(ctx, actor.companyId);
+    const entries: AuditLogEntry[] = [];
+    let page: PageRequest | undefined;
+    while (entries.length < max) {
+      const limit = Math.min(ABOUT_BATCH, max - entries.length);
+      const rows = await listAuditPage(ctx.db, { companyId: actor.companyId, subjectUserId, timezone: company.timezone, page }, limit);
+      entries.push(...rows.map((r) => toAuditEntry(ctx, r, names)));
+      const last = rows.at(-1);
+      if (rows.length < limit || !last) break;
+      page = { direction: "after", key: [last.cursor, last.id] };
+    }
+    return entries;
+  });
 }

@@ -20,6 +20,7 @@ import { type CompanyRow, findCompany, lockCompany, updateCompany } from "@/modu
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { NOTHING_RECOUNTED, type RecountOutcome, recountLeave } from "@/modules/leave";
 import { commitThenNotify, inTransaction } from "@/modules/notifications";
+import { withCompany } from "@/server/tenant";
 
 function snapshot(row: CompanyRow) {
   return {
@@ -77,12 +78,14 @@ async function changeCompany(
  * @throws DomainError `forbidden` or `no_company`.
  */
 export async function getCompanySettings(ctx: ServiceContext, actor: Actor) {
-  assertCanAdminister(actor);
-  const company = await findCompany(ctx.db, actor.companyId);
-  if (!company) throw new DomainError("no_company");
-  const zones = [...supportedTimeZones()];
-  if (!zones.includes(company.timezone)) zones.push(company.timezone);
-  return { company, timeZones: zones.sort(), allowancePolicies: [...ALLOWANCE_POLICY_KEYS] };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const company = await findCompany(ctx.db, actor.companyId);
+    if (!company) throw new DomainError("no_company");
+    const zones = [...supportedTimeZones()];
+    if (!zones.includes(company.timezone)) zones.push(company.timezone);
+    return { company, timeZones: zones.sort(), allowancePolicies: [...ALLOWANCE_POLICY_KEYS] };
+  });
 }
 
 /**

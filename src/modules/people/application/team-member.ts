@@ -20,6 +20,7 @@ import { listActiveLeaveTypesWithAllowance, listLeaveTypesWithAllowance } from "
 import { findPerson } from "@/modules/people/infrastructure/drizzle-users.repository";
 import { summarizeBalances } from "@/modules/balances";
 import { scopeOf } from "@/modules/calendar";
+import { withCompany } from "@/server/tenant";
 
 /** How far back "Recently" looks, and how far ahead "Coming up" does, in days. */
 const RECENT_DAYS = 60;
@@ -48,70 +49,72 @@ const AHEAD_DAYS = 365;
  * @throws DomainError `not_found`, `no_company`.
  */
 export async function getTeamMember(ctx: ServiceContext, actor: Actor, userId: string) {
-  if (!isUuid(userId)) throw new DomainError("not_found");
-  const { company, person } = await findVisibleMember(ctx, actor, userId);
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    if (!isUuid(userId)) throw new DomainError("not_found");
+    const { company, person } = await findVisibleMember(ctx, actor, userId);
 
-  const now = ctx.now();
-  const today = todayInTimeZone(company.timezone, now);
-  const from = fromEpochDay(toEpochDay(today) - RECENT_DAYS);
-  const to = fromEpochDay(toEpochDay(today) + AHEAD_DAYS);
-  // Who manages them (their manager, or their department's) decides the details, the add form and corrections.
-  const [department, manager] = await Promise.all([
-    person.departmentId ? findDepartment(ctx.db, actor.companyId, person.departmentId) : undefined,
-    person.managerId ? findPerson(ctx.db, actor.companyId, person.managerId) : undefined,
-  ]);
-  const owned = { id: person.id, companyId: actor.companyId, managerId: person.managerId, departmentManagerId: department?.managerId ?? null };
-  const showDetails = canSeeLeaveDetails(actor, owned, company.managersSeeDetails);
-  const year = yearInTimeZone(company.timezone, now);
-  const canAdd = canAddLeaveFor(actor, owned);
-  const canCorrect = canCorrectLeaveFor(actor, owned);
-  // Someone who may correct the person's leave also sees this year's from before the recent window.
-  const yearStart = `${year}-01-01`;
-  const readFrom = canCorrect && yearStart < from ? yearStart : from;
+    const now = ctx.now();
+    const today = todayInTimeZone(company.timezone, now);
+    const from = fromEpochDay(toEpochDay(today) - RECENT_DAYS);
+    const to = fromEpochDay(toEpochDay(today) + AHEAD_DAYS);
+    // Who manages them (their manager, or their department's) decides the details, the add form and corrections.
+    const [department, manager] = await Promise.all([
+      person.departmentId ? findDepartment(ctx.db, actor.companyId, person.departmentId) : undefined,
+      person.managerId ? findPerson(ctx.db, actor.companyId, person.managerId) : undefined,
+    ]);
+    const owned = { id: person.id, companyId: actor.companyId, managerId: person.managerId, departmentManagerId: department?.managerId ?? null };
+    const showDetails = canSeeLeaveDetails(actor, owned, company.managersSeeDetails);
+    const year = yearInTimeZone(company.timezone, now);
+    const canAdd = canAddLeaveFor(actor, owned);
+    const canCorrect = canCorrectLeaveFor(actor, owned);
+    // Someone who may correct the person's leave also sees this year's from before the recent window.
+    const yearStart = `${year}-01-01`;
+    const readFrom = canCorrect && yearStart < from ? yearStart : from;
 
-  const [holidays, leave, balances, addLeave] = await Promise.all([
-    listHolidays(ctx.db, actor.companyId, readFrom, to),
-    listPersonLeave(ctx.db, actor.companyId, person.id, readFrom, to),
-    showDetails ? personBalances(ctx, actor, person, company.allowancePolicy, year) : null,
-    canAdd ? addLeaveForm(ctx, actor, today, company.workingDays) : null,
-  ]);
+    const [holidays, leave, balances, addLeave] = await Promise.all([
+      listHolidays(ctx.db, actor.companyId, readFrom, to),
+      listPersonLeave(ctx.db, actor.companyId, person.id, readFrom, to),
+      showDetails ? personBalances(ctx, actor, person, company.allowancePolicy, year) : null,
+      canAdd ? addLeaveForm(ctx, actor, today, company.workingDays) : null,
+    ]);
 
-  const shown = entriesCostingDaysIn(leave, { first: readFrom, last: to, workingDays: company.workingDays, holidays });
-  const entries = shown.map(({ days, note, decisionNote, ...entry }) => ({
-    ...entry,
-    details: showDetails ? { days, note, decisionNote } : null,
-    /** Whether the viewer may remove it to correct the record (`removeLeaveFor`): their manager or an admin, for approved leave of the open year. */
-    removable: canCorrect && canRemoveOn(entry, today),
-  }));
-  return {
-    person: {
-      id: person.id,
-      name: teamLabel(person),
-      departmentName: department?.name ?? null,
-      managerName: manager ? teamLabel(manager) : null,
-      isMe: person.id === actor.id,
-    },
-    /** Leave that ends today or later, earliest first. */
-    upcoming: entries.filter((e) => e.endDate >= today),
-    /** Leave that ended in the last {@link RECENT_DAYS} days, latest first. */
-    recent: entries.filter((e) => e.endDate < today && e.endDate >= from).reverse(),
-    /**
-     * For their manager or an admin only (`[]` for anyone else): this year's leave that ended
-     * before the recent window, latest first, so it can still be corrected.
-     */
-    earlier: entries.filter((e) => e.endDate < from).reverse(),
-    recentDays: RECENT_DAYS,
-    /** The company's current year, which `earlier` covers. */
-    year,
-    /**
-     * This year's balances, for those allowed to see them (types with nothing allotted
-     * and nothing booked left out, as on Home); `null` otherwise, or when the policy is unknown.
-     */
-    balances: showDetails && balances ? { ...balances, items: balances.items.filter((i) => !isEmptyBalance(i.balance)) } : null,
-    showDetails,
-    /** The add-time-off form's leave types and default date, for an admin or their manager; `null` for anyone else. */
-    addLeave,
-  };
+    const shown = entriesCostingDaysIn(leave, { first: readFrom, last: to, workingDays: company.workingDays, holidays });
+    const entries = shown.map(({ days, note, decisionNote, ...entry }) => ({
+      ...entry,
+      details: showDetails ? { days, note, decisionNote } : null,
+      /** Whether the viewer may remove it to correct the record (`removeLeaveFor`): their manager or an admin, for approved leave of the open year. */
+      removable: canCorrect && canRemoveOn(entry, today),
+    }));
+    return {
+      person: {
+        id: person.id,
+        name: teamLabel(person),
+        departmentName: department?.name ?? null,
+        managerName: manager ? teamLabel(manager) : null,
+        isMe: person.id === actor.id,
+      },
+      /** Leave that ends today or later, earliest first. */
+      upcoming: entries.filter((e) => e.endDate >= today),
+      /** Leave that ended in the last {@link RECENT_DAYS} days, latest first. */
+      recent: entries.filter((e) => e.endDate < today && e.endDate >= from).reverse(),
+      /**
+       * For their manager or an admin only (`[]` for anyone else): this year's leave that ended
+       * before the recent window, latest first, so it can still be corrected.
+       */
+      earlier: entries.filter((e) => e.endDate < from).reverse(),
+      recentDays: RECENT_DAYS,
+      /** The company's current year, which `earlier` covers. */
+      year,
+      /**
+       * This year's balances, for those allowed to see them (types with nothing allotted
+       * and nothing booked left out, as on Home); `null` otherwise, or when the policy is unknown.
+       */
+      balances: showDetails && balances ? { ...balances, items: balances.items.filter((i) => !isEmptyBalance(i.balance)) } : null,
+      showDetails,
+      /** The add-time-off form's leave types and default date, for an admin or their manager; `null` for anyone else. */
+      addLeave,
+    };
+  });
 }
 
 /** The company and the active person `userId`, if the actor may see them. @throws DomainError `not_found`, `no_company`. */

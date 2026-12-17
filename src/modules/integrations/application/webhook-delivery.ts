@@ -9,6 +9,11 @@ import { log } from "@/lib/log";
 import { describeTransportError, MAX_RESPONSE_BYTES, type WebhookFetch } from "@/lib/safe-fetch";
 import type { ServiceContext } from "@/server/context";
 import { type ClaimedWebhookDelivery, claimDueDeliveries, type DeliveryOutcome, recordDeliveryOutcome, releaseDeliveryClaims } from "@/modules/integrations/infrastructure/drizzle-webhooks.repository";
+import { CROSS_COMPANY, crossCompany } from "@/db/tenant-scope";
+import { withCompany } from "@/server/tenant";
+
+/** Delivery runs over every company's queue: each of its reads and writes names that reason. */
+const BACKGROUND = crossCompany(CROSS_COMPANY.background);
 
 /** Deliveries claimed per batch. */
 export const DELIVERY_BATCH_SIZE = 20;
@@ -146,7 +151,7 @@ async function recordOutcome(ctx: ServiceContext, claim: DeliveryClaim, recorded
   try {
     // Dropped: the lease ran out and another worker took the delivery over; its attempt
     // is the one that counts, so this one is neither tallied nor logged as an outcome.
-    if (!(await recordDeliveryOutcome(ctx.db, claim, recorded))) {
+    if (!(await withCompany(ctx, BACKGROUND, (c) => recordDeliveryOutcome(c.db, claim, recorded)))) {
       log.warn(fields, "webhook_delivery_outcome_dropped");
       return false;
     }
@@ -175,7 +180,7 @@ function tally(result: DeliveryRunResult, recorded: DeliveryOutcome, fields: Log
 
 async function releaseUnstarted(ctx: ServiceContext, unstarted: Parameters<typeof releaseDeliveryClaims>[1], at: Date): Promise<void> {
   try {
-    const released = await releaseDeliveryClaims(ctx.db, unstarted, at);
+    const released = await withCompany(ctx, BACKGROUND, (c) => releaseDeliveryClaims(c.db, unstarted, at));
     log.info({ released }, "webhook_deliveries_released");
   } catch (err) {
     // Their leases run out instead; each costs one attempt.
@@ -206,11 +211,13 @@ export async function deliverDueWebhooks(ctx: ServiceContext, deps: DeliveryDeps
   const random = deps.random ?? Math.random;
   if (deps.signal?.aborted) return { attempted: 0, delivered: 0, retried: 0, failed: 0 };
   const start = now();
-  const claims = await claimDueDeliveries(ctx.db, {
-    now: start,
-    leaseUntil: new Date(start.getTime() + DELIVERY_LEASE_MS),
-    limit: deps.limit ?? DELIVERY_BATCH_SIZE,
-  });
+  const claims = await withCompany(ctx, BACKGROUND, (c) =>
+    claimDueDeliveries(c.db, {
+      now: start,
+      leaseUntil: new Date(start.getTime() + DELIVERY_LEASE_MS),
+      limit: deps.limit ?? DELIVERY_BATCH_SIZE,
+    }),
+  );
   const result: DeliveryRunResult = { attempted: claims.length, delivered: 0, retried: 0, failed: 0 };
   const run = { fetch: deps.fetch, timeoutMs: deps.timeoutMs ?? DELIVERY_TIMEOUT_MS };
 

@@ -9,14 +9,11 @@ dependency points one way.
 
 ## Ports (A4)
 
-- `@/modules/leave/ports` owns `ApprovalRouter` (who decides this request?); `router.ts` here implements it over an
-  `ApprovalContextReader` and the company's `ApprovalRule`, so approvals depends on leave and not the other way round.
 - `ports.ts`: `ApprovalContextReader`, with `application/approval-context-reader.ts` wrapping `loadApprovalContext` (still
   the one routing loader) and `tests/support/approval-world.ts` as the in-memory reader. Both pass
   `tests/support/approval-context-reader.contract.ts`.
 - `currentApprover` answers "who should hold this pending request now?" for re-routing after an admin change.
+- Submit routes through its own port: `approvalRuleFor(mode).resolve(await loadApprovalContext(...))`.
+  `tests/unit/modules/approval-router.test.ts` runs the same rules on the in-memory reader.
 
 `decideLeaveRequest` returns a `ServiceResult` (see the leave README).
-
-**Not yet:** `submitLeaveRequest` still builds its context with `loadApprovalContext` directly rather than calling the
-router.

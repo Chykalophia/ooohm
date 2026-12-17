@@ -88,12 +88,3 @@ const wroteEvents = new WeakSet<Transaction>();
 export function wroteOutboxEvents(tx: Transaction): boolean {
   return wroteEvents.has(tx);
 }
-
-/**
- * Records the company a transaction acts for in `app.company_id`, for the rest of that
- * transaction only (so it is safe behind a transaction pooler). Row-level security, when
- * an owner has turned it on (ADR-0004), reads it to refuse another company's rows.
- */
-export async function scopeTransactionTo(tx: Transaction, companyId: string): Promise<void> {
-  await tx.execute(sql`select set_config('app.company_id', ${companyId}, true)`);
-}

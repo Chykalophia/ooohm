@@ -9,7 +9,7 @@ import { isUuid } from "@/domain/ids";
 import { isCursorInstant, type PageCursor, readPage } from "@/domain/paging";
 import { nextWorkingDay, WORKING_DAY_LOOKAHEAD } from "@/modules/leave/domain";
 import { assertValidRange, normalizeNote } from "@/modules/leave/domain";
-import { assertTransition, canCancelOn } from "@/modules/leave/domain";
+import { canCancelOn } from "@/modules/leave/domain";
 import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
@@ -35,9 +35,11 @@ import { currentApprover } from "@/modules/approvals";
 import { approveLinkFor } from "@/modules/approvals";
 import { assessLeaveRequest, draftRange, type LeaveDraft, summarizeBalances } from "@/modules/balances";
 import { alsoOffFor, alsoOffText } from "@/modules/calendar";
-import { activeContacts, recordLeaveChange, summarize } from "@/modules/audit/recording";
-import { commitThenNotify, type Notification } from "@/modules/notifications";
+import { activeContacts, recordLeaveChange } from "@/modules/audit/recording";
+import { commitThenNotify } from "@/modules/notifications";
 import { type CancelLeavePorts, cancelLeaveCore } from "@/modules/leave/application/cancel-leave-request";
+import { type SubmitLeavePorts, submitLeaveCore } from "@/modules/leave/application/submit-leave-request";
+import { withCompany } from "@/server/tenant";
 
 /** What a person fills in to ask for time off. */
 export interface SubmitLeaveInput extends LeaveDraft {
@@ -53,109 +55,8 @@ export const DASHBOARD_REQUESTS = 5;
 /** A requests page's key: `[start_date, created_at, id]`. */
 const REQUEST_KEY = [isCalendarDate, isCursorInstant, isUuid] as const;
 
-/**
- * Most requests one person may submit per {@link SUBMIT_WINDOW_MINUTES}, counting
- * ones since cancelled. Each submit can email an approver, and each cancel of it
- * emails them again, so this also caps how much mail one person can cause.
- */
-export const SUBMIT_LIMIT = 10;
-export const SUBMIT_WINDOW_MINUTES = 10;
-
-type Assessment = Awaited<ReturnType<typeof assessLeaveRequest>>;
-type Decision = ReturnType<ApprovalRule["resolve"]>;
-
-/** Stores the assessed request as the actor's, then approves it when the decision says so; each step is recorded. */
-async function storeSubmitted(
-  ctx: ServiceContext,
-  tx: Transaction,
-  actor: Actor,
-  input: { assessment: Assessment; decision: Decision; note: string | null },
-): Promise<LeaveRequestRow> {
-  const { assessment, decision, note } = input;
-  const created = await insertLeaveRequest(tx, {
-    companyId: actor.companyId,
-    userId: actor.id,
-    leaveTypeId: assessment.leaveType.id,
-    ...assessment.range,
-    days: assessment.days,
-    note,
-    status: "pending",
-    approverId: decision.approverId,
-  });
-  await insertRequestDays(tx, created.id, assessment.charges);
-  await recordLeaveChange(tx, { event: "requested", before: null, after: created, source: actor.source });
-
-  if (decision.kind !== "auto_approve") return created;
-  assertTransition("pending", "approved");
-  const approved = await updateStatusIfCurrent(
-    tx,
-    { companyId: actor.companyId, id: created.id, from: "pending" },
-    { status: "approved", decidedAt: ctx.now() },
-  );
-  if (!approved) throw new DomainError("conflict");
-  await recordLeaveChange(tx, { event: "approved", before: created, after: approved, source: actor.source });
-  return approved;
-}
-
-/** Who else is off on the request's dates, scoped to the requester's department as on the Approvals page. */
-async function alsoOffLineFor(tx: Transaction, actor: Actor, final: LeaveRequestRow, readerId: string) {
-  const person = await findPerson(tx, actor.companyId, actor.id);
-  const department = person?.departmentId ? await findDepartment(tx, actor.companyId, person.departmentId) : undefined;
-  const request = { ...final, userId: actor.id, departmentId: department?.id ?? null, departmentName: department?.name ?? null };
-  return alsoOffText((await alsoOffFor(tx, actor.companyId, [request], readerId)).get(final.id));
-}
-
-/** The emails a submit sends after commit: to the requester, whoever is told, or the approver asked. */
-async function submitNotifications(
-  ctx: ServiceContext,
-  tx: Transaction,
-  actor: Actor,
-  facts: { final: LeaveRequestRow; typeName: string; decision: Decision; informId: string | null; headsUp: boolean },
-): Promise<Notification[]> {
-  const { final, typeName, decision, informId, headsUp } = facts;
-  const contacts = await activeContacts(tx, actor.companyId, [actor.id, decision.approverId, ...(informId ? [informId] : [])]);
-  const me = contacts.get(actor.id);
-  const approver = contacts.get(decision.approverId);
-  const told = informId ? contacts.get(informId) : undefined;
-  const leave = summarize(final, me, typeName);
-  const mail: Notification[] = [];
-  const alsoOffLine = (readerId: string) => alsoOffLineFor(tx, actor, final, readerId);
-  if (headsUp) {
-    if (me) {
-      mail.push({ type: "leave.booked", to: me.email, data: { requestId: final.id, recipientName: me.name, leave, link: `${ctx.appUrl}/` } });
-    }
-    if (told) {
-      mail.push({
-        type: "leave.heads_up",
-        to: told.email,
-        data: { requestId: final.id, recipientName: told.name, leave, alsoOff: await alsoOffLine(told.id), link: `${ctx.appUrl}/calendar` },
-      });
-    }
-  } else if (decision.kind === "auto_approve") {
-    if (me) {
-      mail.push({
-        type: "leave.approved",
-        to: me.email,
-        data: { requestId: final.id, recipientName: me.name, leave, reason: null, link: `${ctx.appUrl}/` },
-      });
-    }
-  } else if (approver && approver.id !== actor.id) {
-    const alsoOff = await alsoOffLine(approver.id);
-    mail.push({
-      type: "leave.requested",
-      to: approver.email,
-      data: {
-        requestId: final.id,
-        recipientName: approver.name,
-        leave,
-        alsoOff,
-        link: `${ctx.appUrl}/approvals`,
-        approveLink: approveLinkFor(ctx, final.id, approver.id),
-      },
-    });
-  }
-  return mail;
-}
+// The submit cap lives with the use case; re-exported here, where callers have always found it.
+export { SUBMIT_LIMIT, SUBMIT_WINDOW_MINUTES } from "@/modules/leave/application/submit-leave-request";
 
 /**
  * Submits a leave request for the actor and routes it for approval.
@@ -202,33 +103,47 @@ async function submitLeave(
   const note = normalizeNote(input.note);
   if (!isUuid(input.leaveTypeId)) throw new DomainError("leave_type_unavailable");
 
-  return commitThenNotify(ctx, actor.companyId, async (tx) => {
+  return commitThenNotify(ctx, actor.companyId, (tx) =>
+    submitLeaveCore(submitPortsFor(ctx, tx, actor, rule), { actor, now: ctx.now(), appUrl: ctx.appUrl }, { draft: input, note }),
+  );
+}
+
+/** The requester as `lockMember` returns them. */
+type Requester = NonNullable<Awaited<ReturnType<typeof lockMember>>>;
+
+/** {@link SubmitLeavePorts} over one open transaction; `rule` replaces the company's approval mode when given. */
+function submitPortsFor(ctx: ServiceContext, tx: Transaction, actor: Actor, rule?: ApprovalRule): SubmitLeavePorts<LeaveRequestRow, Requester> {
+  const { companyId } = actor;
+  return {
     // Shared with other submits, exclusive with a holiday or working-days change, which
     // recounts submitted requests: a request is never counted with a calendar that is
-    // being replaced. Taken before the member lock, the order every service locks in.
-    await shareLockCompany(tx, actor.companyId);
-    const requester = await lockMember(tx, actor.companyId, actor.id);
-    if (!requester?.isActive) throw new DomainError("forbidden");
-    // Counted under the member lock, so parallel submits cannot all slip under the cap.
-    if ((await countRecentRequests(tx, actor.id, SUBMIT_WINDOW_MINUTES)) >= SUBMIT_LIMIT) {
-      throw new DomainError("rate_limited");
-    }
+    // being replaced.
+    shareLockCompany: () => shareLockCompany(tx, companyId),
+    lockRequester: () => lockMember(tx, companyId, actor.id),
+    countRecentRequests: (minutes) => countRecentRequests(tx, actor.id, minutes),
+    assess: (draft) => assessLeaveRequest(tx, actor, draft),
+    companySettings: () => findCompanySettings(tx, companyId),
+    route: async (requester, settings) =>
+      (rule ?? approvalRuleFor(readApprovalMode(settings.approvalMode))).resolve(await loadApprovalContext(tx, companyId, requester)),
+    insertRequest: async (request, charges) => {
+      const created = await insertLeaveRequest(tx, request);
+      await insertRequestDays(tx, created.id, charges);
+      return created;
+    },
+    setApproved: (created, decidedAt) => updateStatusIfCurrent(tx, { companyId, id: created.id, from: "pending" }, { status: "approved", decidedAt }),
+    recordChange: (event, before, after) => recordLeaveChange(tx, { event, before, after, source: actor.source }),
+    contacts: (ids) => activeContacts(tx, companyId, ids),
+    alsoOffLine: (request, readerId) => alsoOffLineFor(tx, actor, request, readerId),
+    approveLink: (requestId, approverId) => approveLinkFor(ctx, requestId, approverId),
+  };
+}
 
-    const assessment = await assessLeaveRequest(tx, actor, input);
-    const { leaveType } = assessment;
-
-    const settings = await findCompanySettings(tx, actor.companyId);
-    if (!settings) throw new DomainError("no_company");
-    const decision = (rule ?? approvalRuleFor(readApprovalMode(settings.approvalMode))).resolve(
-      await loadApprovalContext(tx, actor.companyId, requester),
-    );
-    const informId = decision.kind === "auto_approve" ? (decision.informId ?? null) : null;
-    const headsUp = decision.kind === "auto_approve" && decision.informId !== undefined;
-
-    const final = await storeSubmitted(ctx, tx, actor, { assessment, decision, note });
-    const mail = await submitNotifications(ctx, tx, actor, { final, typeName: leaveType.name, decision, informId, headsUp });
-    return { result: { ...final, headsUp }, notify: mail };
-  });
+/** Who else is off on the request's dates, scoped to the requester's department as on the Approvals page. */
+async function alsoOffLineFor(tx: Transaction, actor: Actor, final: LeaveRequestRow, readerId: string) {
+  const person = await findPerson(tx, actor.companyId, actor.id);
+  const department = person?.departmentId ? await findDepartment(tx, actor.companyId, person.departmentId) : undefined;
+  const request = { ...final, userId: actor.id, departmentId: department?.id ?? null, departmentName: department?.name ?? null };
+  return alsoOffText((await alsoOffFor(tx, actor.companyId, [request], readerId)).get(final.id));
 }
 
 /**
@@ -283,23 +198,25 @@ const EXPIRY_NUDGE_FROM = "11-01";
  * @throws DomainError `no_company`.
  */
 export async function listMyRequests(ctx: ServiceContext, actor: Actor, page?: PageCursor) {
-  const [settings, requests] = await Promise.all([
-    findCompanySettings(ctx.db, actor.companyId),
-    readPage({
-      cursor: page,
-      size: REQUESTS_PAGE_SIZE,
-      checks: REQUEST_KEY,
-      read: (request, limit) => listRequestsForUser(ctx.db, actor.companyId, actor.id, limit, request),
-      keyOf: (r) => [r.startDate, r.cursor, r.id],
-    }),
-  ]);
-  if (!settings) throw new DomainError("no_company");
-  const today = todayInTimeZone(settings.timezone, ctx.now());
-  return {
-    items: requests.items.map((r) => ({ ...r, cancellable: canCancelOn(r, today) })),
-    previous: requests.previous,
-    next: requests.next,
-  };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const [settings, requests] = await Promise.all([
+      findCompanySettings(ctx.db, actor.companyId),
+      readPage({
+        cursor: page,
+        size: REQUESTS_PAGE_SIZE,
+        checks: REQUEST_KEY,
+        read: (request, limit) => listRequestsForUser(ctx.db, actor.companyId, actor.id, limit, request),
+        keyOf: (r) => [r.startDate, r.cursor, r.id],
+      }),
+    ]);
+    if (!settings) throw new DomainError("no_company");
+    const today = todayInTimeZone(settings.timezone, ctx.now());
+    return {
+      items: requests.items.map((r) => ({ ...r, cancellable: canCancelOn(r, today) })),
+      previous: requests.previous,
+      next: requests.next,
+    };
+  });
 }
 
 /**
@@ -311,15 +228,17 @@ export async function listMyRequests(ctx: ServiceContext, actor: Actor, page?: P
  *   `no_company`.
  */
 export async function getMyRequest(ctx: ServiceContext, actor: Actor, id: string) {
-  if (!isUuid(id)) throw new DomainError("not_found");
-  const [settings, request] = await Promise.all([
-    findCompanySettings(ctx.db, actor.companyId),
-    findRequestOfUser(ctx.db, actor.companyId, actor.id, id),
-  ]);
-  if (!settings) throw new DomainError("no_company");
-  if (!request) throw new DomainError("not_found");
-  const today = todayInTimeZone(settings.timezone, ctx.now());
-  return { request: { ...request, cancellable: canCancelOn(request, today) }, timezone: settings.timezone };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    if (!isUuid(id)) throw new DomainError("not_found");
+    const [settings, request] = await Promise.all([
+      findCompanySettings(ctx.db, actor.companyId),
+      findRequestOfUser(ctx.db, actor.companyId, actor.id, id),
+    ]);
+    if (!settings) throw new DomainError("no_company");
+    if (!request) throw new DomainError("not_found");
+    const today = todayInTimeZone(settings.timezone, ctx.now());
+    return { request: { ...request, cancellable: canCancelOn(request, today) }, timezone: settings.timezone };
+  });
 }
 
 /** How far back "usually decides within…" looks, and how many decisions it needs first. */
@@ -368,67 +287,69 @@ function expiringItems(
  * @throws DomainError `no_company` when the actor's company is missing.
  */
 export async function getDashboard(ctx: ServiceContext, actor: Actor) {
-  const [settings, types, requests] = await Promise.all([
-    findCompanySettings(ctx.db, actor.companyId),
-    listLeaveTypesWithAllowance(ctx.db, actor.companyId),
-    // One more than shown, to know whether "Your requests" holds more.
-    listRequestsForUser(ctx.db, actor.companyId, actor.id, DASHBOARD_REQUESTS + 1),
-  ]);
-  if (!settings) throw new DomainError("no_company");
-  const now = ctx.now();
-  const today = todayInTimeZone(settings.timezone, now);
-  const lookaheadEnd = fromEpochDay(toEpochDay(today) + WORKING_DAY_LOOKAHEAD - 1);
-  const shown = requests.slice(0, DASHBOARD_REQUESTS);
-  // Who has each of my pending requests, and how long they usually take to decide.
-  const waitingOn = [...new Set(shown.filter((r) => r.status === "pending" && r.approverId && r.approverId !== actor.id).map((r) => r.approverId as string))];
-  const [balances, holidays, waits] = await Promise.all([
-    dashboardBalances(ctx, actor, settings.allowancePolicy, types, yearInTimeZone(settings.timezone, now)),
-    listHolidayDates(ctx.db, actor.companyId, today, lookaheadEnd),
-    medianDecisionHours(ctx.db, {
-      companyId: actor.companyId,
-      approverIds: waitingOn,
-      since: new Date(now.getTime() - TYPICAL_WAIT_DAYS * 86_400_000),
-      minSamples: TYPICAL_WAIT_MIN_DECISIONS,
-    }),
-  ]);
-  const typicalWait = new Map(waits.map((w) => [w.approverId, w.hours]));
-  return {
-    /**
-     * The person's latest {@link DASHBOARD_REQUESTS} requests (latest dates first), each
-     * with whether it can be cancelled today ({@link canCancelOn}).
-     */
-    requests: shown.map((r) => ({
-      ...r,
-      cancellable: canCancelOn(r, today),
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const [settings, types, requests] = await Promise.all([
+      findCompanySettings(ctx.db, actor.companyId),
+      listLeaveTypesWithAllowance(ctx.db, actor.companyId),
+      // One more than shown, to know whether "Your requests" holds more.
+      listRequestsForUser(ctx.db, actor.companyId, actor.id, DASHBOARD_REQUESTS + 1),
+    ]);
+    if (!settings) throw new DomainError("no_company");
+    const now = ctx.now();
+    const today = todayInTimeZone(settings.timezone, now);
+    const lookaheadEnd = fromEpochDay(toEpochDay(today) + WORKING_DAY_LOOKAHEAD - 1);
+    const shown = requests.slice(0, DASHBOARD_REQUESTS);
+    // Who has each of my pending requests, and how long they usually take to decide.
+    const waitingOn = [...new Set(shown.filter((r) => r.status === "pending" && r.approverId && r.approverId !== actor.id).map((r) => r.approverId as string))];
+    const [balances, holidays, waits] = await Promise.all([
+      dashboardBalances(ctx, actor, settings.allowancePolicy, types, yearInTimeZone(settings.timezone, now)),
+      listHolidayDates(ctx.db, actor.companyId, today, lookaheadEnd),
+      medianDecisionHours(ctx.db, {
+        companyId: actor.companyId,
+        approverIds: waitingOn,
+        since: new Date(now.getTime() - TYPICAL_WAIT_DAYS * 86_400_000),
+        minSamples: TYPICAL_WAIT_MIN_DECISIONS,
+      }),
+    ]);
+    const typicalWait = new Map(waits.map((w) => [w.approverId, w.hours]));
+    return {
       /**
-       * For a pending request with someone else: how long its approver usually takes, in
-       * hours (their median over {@link TYPICAL_WAIT_DAYS} days), or `null` with too
-       * little history to say.
+       * The person's latest {@link DASHBOARD_REQUESTS} requests (latest dates first), each
+       * with whether it can be cancelled today ({@link canCancelOn}).
        */
-      typicalWaitHours: r.status === "pending" && r.approverId ? (typicalWait.get(r.approverId) ?? null) : null,
-    })),
-    /** `required` or `heads_up` (approval turned off): how the request form words itself. */
-    approvalMode: readApprovalMode(settings.approvalMode),
-    /** Whether the person has more requests than the dashboard shows. */
-    moreRequests: requests.length > DASHBOARD_REQUESTS,
-    /**
-     * The form's default start date: the first working day from today (in the
-     * company's time zone), so the pre-filled request is never worth zero days.
-     */
-    defaultDate: nextWorkingDay(today, { workingDays: settings.workingDays, holidays }),
-    /** Active leave types in display order; the first is the form's default. */
-    leaveTypes: types.filter((t) => !t.archived).map(({ id, name, code, color }) => ({ id, name, code, color })),
-    /**
-     * The person's balances, without types they have no days of at all (nothing
-     * allotted and nothing booked), so "0 left of 0" never shows. Admin views keep them.
-     */
-    balances: balances && { ...balances, items: balances.items.filter((i) => !isEmptyBalance(i.balance)) },
-    /**
-     * From November 1 (company time zone): days of the main leave type (the first active
-     * one, the form's default, usually vacation) that will not carry into next year, so
-     * Home can say so once. Only that type: nobody should be told to use up sick days.
-     * Empty before November, and when nothing is left to lose.
-     */
-    expiring: balances && today >= `${balances.year}-${EXPIRY_NUDGE_FROM}` ? expiringItems(types, balances.items, settings.allowancePolicy) : [],
-  };
+      requests: shown.map((r) => ({
+        ...r,
+        cancellable: canCancelOn(r, today),
+        /**
+         * For a pending request with someone else: how long its approver usually takes, in
+         * hours (their median over {@link TYPICAL_WAIT_DAYS} days), or `null` with too
+         * little history to say.
+         */
+        typicalWaitHours: r.status === "pending" && r.approverId ? (typicalWait.get(r.approverId) ?? null) : null,
+      })),
+      /** `required` or `heads_up` (approval turned off): how the request form words itself. */
+      approvalMode: readApprovalMode(settings.approvalMode),
+      /** Whether the person has more requests than the dashboard shows. */
+      moreRequests: requests.length > DASHBOARD_REQUESTS,
+      /**
+       * The form's default start date: the first working day from today (in the
+       * company's time zone), so the pre-filled request is never worth zero days.
+       */
+      defaultDate: nextWorkingDay(today, { workingDays: settings.workingDays, holidays }),
+      /** Active leave types in display order; the first is the form's default. */
+      leaveTypes: types.filter((t) => !t.archived).map(({ id, name, code, color }) => ({ id, name, code, color })),
+      /**
+       * The person's balances, without types they have no days of at all (nothing
+       * allotted and nothing booked), so "0 left of 0" never shows. Admin views keep them.
+       */
+      balances: balances && { ...balances, items: balances.items.filter((i) => !isEmptyBalance(i.balance)) },
+      /**
+       * From November 1 (company time zone): days of the main leave type (the first active
+       * one, the form's default, usually vacation) that will not carry into next year, so
+       * Home can say so once. Only that type: nobody should be told to use up sick days.
+       * Empty before November, and when nothing is left to lose.
+       */
+      expiring: balances && today >= `${balances.year}-${EXPIRY_NUDGE_FROM}` ? expiringItems(types, balances.items, settings.allowancePolicy) : [],
+    };
+  });
 }

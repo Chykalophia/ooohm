@@ -54,7 +54,7 @@ const erasureHandle =
   env.database.kind === "postgres" && env.database.erasureUrl !== undefined
     ? connectPostgres(env.database, { url: env.database.erasureUrl, max: 2 })
     : undefined;
-const ctx = scriptContext(handle.db, "worker", {
+const ctx = scriptContext(handle.db, env.database, "worker", {
   ...(erasureHandle ? { erasureDb: erasureHandle.db } : {}),
   secrets: createSecretBox(env.WEBHOOK_ENCRYPTION_KEY),
   webhookTargets,

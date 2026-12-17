@@ -20,6 +20,7 @@ import { recordAdminChange } from "@/modules/audit/recording";
 import { personPayload, personSnapshot } from "@/modules/people/application/admin-people";
 import { inTransaction } from "@/modules/notifications";
 import { fromDomainError, ok, type ServiceResult } from "@/shared/lib/result";
+import { withCompany } from "@/server/tenant";
 
 export interface Account {
   name: string;
@@ -42,28 +43,32 @@ export interface Account {
  * @throws DomainError `not_found` when the person no longer exists.
  */
 export async function getAccount(ctx: ServiceContext, actor: Actor): Promise<Account> {
-  const me = await findPerson(ctx.db, actor.companyId, actor.id);
-  if (!me) throw new DomainError("not_found");
-  const [department, manager, passkeys, settings] = await Promise.all([
-    me.departmentId ? findDepartment(ctx.db, actor.companyId, me.departmentId) : undefined,
-    me.managerId ? findPerson(ctx.db, actor.companyId, me.managerId) : undefined,
-    listPasskeysOf(ctx.db, me.id),
-    findCompanySettings(ctx.db, actor.companyId),
-  ]);
-  return {
-    name: me.name,
-    email: me.email,
-    role: me.role,
-    department: department?.name ?? null,
-    manager: manager ? manager.name || manager.email : null,
-    passkeys: passkeys.map((p) => ({ id: p.id, name: p.name, createdAt: p.createdAt, synced: p.deviceType === "multiDevice" })),
-    timezone: settings?.timezone ?? "UTC",
-  };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const me = await findPerson(ctx.db, actor.companyId, actor.id);
+    if (!me) throw new DomainError("not_found");
+    const [department, manager, passkeys, settings] = await Promise.all([
+      me.departmentId ? findDepartment(ctx.db, actor.companyId, me.departmentId) : undefined,
+      me.managerId ? findPerson(ctx.db, actor.companyId, me.managerId) : undefined,
+      listPasskeysOf(ctx.db, me.id),
+      findCompanySettings(ctx.db, actor.companyId),
+    ]);
+    return {
+      name: me.name,
+      email: me.email,
+      role: me.role,
+      department: department?.name ?? null,
+      manager: manager ? manager.name || manager.email : null,
+      passkeys: passkeys.map((p) => ({ id: p.id, name: p.name, createdAt: p.createdAt, synced: p.deviceType === "multiDevice" })),
+      timezone: settings?.timezone ?? "UTC",
+    };
+  });
 }
 
 /** Whether the actor has added a passkey yet; Home suggests one until they have. One read. */
 export async function hasPasskey(ctx: ServiceContext, actor: Actor): Promise<boolean> {
-  return hasPasskeyOf(ctx.db, actor.id);
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    return hasPasskeyOf(ctx.db, actor.id);
+  });
 }
 
 /**

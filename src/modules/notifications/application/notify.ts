@@ -3,18 +3,17 @@ import type { Transaction } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
 import type { Notification } from "@/modules/notifications/application/notifications/catalog";
 import { sendAfterCommit } from "@/modules/notifications/application/notifications/send";
-import { scopeTransactionTo, wroteOutboxEvents } from "@/modules/audit/read-model";
+import { wroteOutboxEvents } from "@/modules/audit/read-model";
+import { scopeTransaction, type TenantScope } from "@/db/tenant-scope";
 
 export type { Notification } from "@/modules/notifications/application/notifications/catalog";
 
 /**
- * Names a transaction that deliberately spans companies or has none yet (the outbox
- * dispatcher, the year rollover, the first install). Every other transaction names its company.
+ * The company a transaction acts for, or a named cross-company reason
+ * (`crossCompany(CROSS_COMPANY.x)` from `@/db/tenant-scope`). There is no "no company": with
+ * row-level security on, a transaction that names none sees nothing.
  */
-export const ANY_COMPANY = null;
-
-/** The company a transaction acts for, or {@link ANY_COMPANY}. */
-export type CompanyScope = string | typeof ANY_COMPANY;
+export type CompanyScope = TenantScope;
 
 /**
  * Runs `work` in a transaction for `scope` and, once it has committed, wakes the background
@@ -25,7 +24,8 @@ export type CompanyScope = string | typeof ANY_COMPANY;
  *
  * The transaction records its company in `app.company_id` (transaction-local, so safe
  * behind a pooler). Row-level security, when an owner turns it on (`pnpm db:rls on`,
- * ADR-0004), uses it to refuse rows of another company, whatever the query forgot.
+ * ADR-0004), uses it to refuse rows of another company, whatever the query forgot, and to
+ * refuse every row to a transaction that named no scope.
  */
 export async function inTransaction<T>(ctx: ServiceContext, scope: CompanyScope, work: (tx: Transaction) => Promise<T>): Promise<T> {
   const { result, wrote } = await transact(ctx, scope, work);
@@ -40,7 +40,7 @@ async function transact<T>(
 ): Promise<{ result: T; wrote: boolean }> {
   let wrote = false;
   const result = await ctx.db.transaction(async (tx) => {
-    if (scope !== ANY_COMPANY) await scopeTransactionTo(tx, scope);
+    await scopeTransaction(tx, scope);
     const value = await work(tx);
     wrote = wroteOutboxEvents(tx);
     return value;

@@ -31,6 +31,8 @@ import {
 import { findCompany, lockCompany } from "@/modules/organisation/read-model";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications";
+import { withCompany } from "@/server/tenant";
+import { CROSS_COMPANY, crossCompany } from "@/db/tenant-scope";
 
 /** `last_used_at` is written at most once per this window per key. */
 export const KEY_USE_STAMP_MS = 60_000;
@@ -49,9 +51,11 @@ function payload(row: ApiKeyRow): Unattributed<ApiKeyEventPayload> {
  * @throws DomainError `forbidden`.
  */
 export async function listApiKeys(ctx: ServiceContext, actor: Actor) {
-  assertCanAdminister(actor);
-  const [company, keys] = await Promise.all([findCompany(ctx.db, actor.companyId), listApiKeyRows(ctx.db, actor.companyId)]);
-  return { timezone: company?.timezone ?? "UTC", keys };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const [company, keys] = await Promise.all([findCompany(ctx.db, actor.companyId), listApiKeyRows(ctx.db, actor.companyId)]);
+    return { timezone: company?.timezone ?? "UTC", keys };
+  });
 }
 
 /**
@@ -126,11 +130,12 @@ export async function revokeApiKey(ctx: ServiceContext, actor: Actor, id: string
  */
 export async function authenticateApiKey(ctx: ServiceContext, key: string): Promise<ApiClient | null> {
   const hash = hashToken(key);
-  const row = await findLiveKeyByHash(ctx.db, hash);
+  // The key names its company; until it is found, the lookup spans companies by design.
+  const row = await withCompany(ctx, crossCompany(CROSS_COMPANY.credentialLookup), (c) => findLiveKeyByHash(c.db, hash));
   if (!row || !sameDigest(row.keyHash, hash)) return null;
   const now = ctx.now();
   if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() >= KEY_USE_STAMP_MS) {
-    await stampKeyUsed(ctx.db, row.id, now, new Date(now.getTime() - KEY_USE_STAMP_MS));
+    await withCompany(ctx, row.companyId, (c) => stampKeyUsed(c.db, row.id, now, new Date(now.getTime() - KEY_USE_STAMP_MS)));
   }
   return { keyId: row.id, companyId: row.companyId, scopes: row.scopes.filter(isApiScope) };
 }

@@ -33,6 +33,7 @@ import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording"
 import { beginAdminChange, inviteEmail, inviterName, personPayload, personSnapshot } from "@/modules/people/application/admin-people";
 import { rerouteApprovals } from "@/modules/approvals";
 import { commitThenNotify, type Notification } from "@/modules/notifications";
+import { withCompany } from "@/server/tenant";
 
 /** Most people one admin may add by import in {@link PEOPLE_IMPORT_WINDOW_MINUTES}. */
 export const PEOPLE_IMPORT_HOURLY_LIMIT = 500;
@@ -77,9 +78,11 @@ async function planFile(ex: Executor, companyId: string, csv: string): Promise<P
  *   message to show when the file cannot be read as an import file.
  */
 export async function previewPeopleImport(ctx: ServiceContext, actor: Actor, csv: string): Promise<PeopleImportPreview> {
-  assertCanAdminister(actor);
-  await assertActiveAdmin(ctx.db, actor);
-  return planFile(ctx.db, actor.companyId, csv);
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    await assertActiveAdmin(ctx.db, actor);
+    return planFile(ctx.db, actor.companyId, csv);
+  });
 }
 
 /**

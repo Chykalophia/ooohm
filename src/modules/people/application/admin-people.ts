@@ -66,6 +66,7 @@ import { cancelScheduledScrubIn } from "@/modules/people/application/admin-peopl
 import { type BalanceSummary, loadAllowanceDefaults, summarizeBalances } from "@/modules/balances";
 import { revokeFeedsOnDeactivation } from "@/modules/calendar";
 import { commitThenNotify, type Notification } from "@/modules/notifications";
+import { withCompany } from "@/server/tenant";
 
 /** Most invites (new or resent) one admin may send per {@link INVITE_WINDOW_MINUTES}. */
 export const INVITE_LIMIT = 30;
@@ -216,21 +217,23 @@ export async function inviterName(tx: Transaction, actor: Actor): Promise<string
  * @throws DomainError `forbidden` for a non-admin, `no_company`.
  */
 export async function listPeople(ctx: ServiceContext, actor: Actor, filter: Omit<PeopleFilter, "page">, page?: PageCursor) {
-  assertCanAdminister(actor);
-  const departmentId = filter.departmentId && isUuid(filter.departmentId) ? filter.departmentId : undefined;
-  const [people, departments, company] = await Promise.all([
-    readPage({
-      cursor: page,
-      size: PEOPLE_PAGE_SIZE,
-      checks: PEOPLE_KEY,
-      read: (request, limit) => listPeopleRows(ctx.db, actor.companyId, { ...filter, departmentId, page: request }, limit),
-      keyOf: (p) => [p.sortName, p.email],
-    }),
-    listDepartments(ctx.db, actor.companyId),
-    findCompany(ctx.db, actor.companyId),
-  ]);
-  if (!company) throw new DomainError("no_company");
-  return { people: people.items, previous: people.previous, next: people.next, departments, timezone: company.timezone };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const departmentId = filter.departmentId && isUuid(filter.departmentId) ? filter.departmentId : undefined;
+    const [people, departments, company] = await Promise.all([
+      readPage({
+        cursor: page,
+        size: PEOPLE_PAGE_SIZE,
+        checks: PEOPLE_KEY,
+        read: (request, limit) => listPeopleRows(ctx.db, actor.companyId, { ...filter, departmentId, page: request }, limit),
+        keyOf: (p) => [p.sortName, p.email],
+      }),
+      listDepartments(ctx.db, actor.companyId),
+      findCompany(ctx.db, actor.companyId),
+    ]);
+    if (!company) throw new DomainError("no_company");
+    return { people: people.items, previous: people.previous, next: people.next, departments, timezone: company.timezone };
+  });
 }
 
 /**
@@ -238,26 +241,28 @@ export async function listPeople(ctx: ServiceContext, actor: Actor, filter: Omit
  * may report to (active, not themself, no reporting loop). Three queries in parallel.
  */
 export async function getPersonFormOptions(ctx: ServiceContext, actor: Actor, personId: string | null) {
-  assertCanAdminister(actor);
-  const [departments, levels, lines, names] = await Promise.all([
-    listDepartments(ctx.db, actor.companyId),
-    listLevels(ctx.db, actor.companyId),
-    listReportingLines(ctx.db, actor.companyId),
-    listPeopleNames(ctx.db, actor.companyId),
-  ]);
-  const allowed = new Set(managerCandidates(personId, lineMap(lines)));
-  // Keep the person's current manager pickable even when no longer valid (e.g.
-  // deactivated), so saving other fields never silently clears it. Saving it unchanged
-  // is allowed; choosing it anew is not.
-  const current = personId ? lines.find((l) => l.id === personId)?.managerId : null;
-  return {
-    departments,
-    /** Empty when the company uses no levels; the form then leaves the field out. */
-    levels,
-    managers: names
-      .filter((n) => allowed.has(n.id) || n.id === current)
-      .map((n) => ({ id: n.id, label: n.isActive ? personLabel(n) : `${personLabel(n)} (deactivated)` })),
-  };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const [departments, levels, lines, names] = await Promise.all([
+      listDepartments(ctx.db, actor.companyId),
+      listLevels(ctx.db, actor.companyId),
+      listReportingLines(ctx.db, actor.companyId),
+      listPeopleNames(ctx.db, actor.companyId),
+    ]);
+    const allowed = new Set(managerCandidates(personId, lineMap(lines)));
+    // Keep the person's current manager pickable even when no longer valid (e.g.
+    // deactivated), so saving other fields never silently clears it. Saving it unchanged
+    // is allowed; choosing it anew is not.
+    const current = personId ? lines.find((l) => l.id === personId)?.managerId : null;
+    return {
+      departments,
+      /** Empty when the company uses no levels; the form then leaves the field out. */
+      levels,
+      managers: names
+        .filter((n) => allowed.has(n.id) || n.id === current)
+        .map((n) => ({ id: n.id, label: n.isActive ? personLabel(n) : `${personLabel(n)} (deactivated)` })),
+    };
+  });
 }
 
 /**
@@ -271,38 +276,40 @@ export async function getPersonFormOptions(ctx: ServiceContext, actor: Actor, pe
  *   actor's company.
  */
 export async function getPersonDetail(ctx: ServiceContext, actor: Actor, userId: string, year?: number) {
-  assertCanAdminister(actor);
-  const [person, company, types] = await Promise.all([
-    findPerson(ctx.db, actor.companyId, userId),
-    findCompany(ctx.db, actor.companyId),
-    listLeaveTypesWithAllowance(ctx.db, actor.companyId),
-  ]);
-  if (!person) throw new DomainError("not_found");
-  if (!company) throw new DomainError("no_company");
-  const balanceYear = year ?? yearInTimeZone(company.timezone, ctx.now());
-  const defaults = await loadAllowanceDefaults(ctx.db, actor.companyId, [person.id]);
-  const balances: BalanceSummary | null = await summarizeBalances(ctx.db, { id: person.id, companyId: actor.companyId }, {
-    allowancePolicy: company.allowancePolicy,
-    types,
-    year: balanceYear,
-    defaults,
-  }).catch((err: unknown) => {
-    if (!isDomainError(err, "policy_unavailable")) throw err;
-    log.error({ err, companyId: actor.companyId }, "allowance_policy_unavailable");
-    return null;
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const [person, company, types] = await Promise.all([
+      findPerson(ctx.db, actor.companyId, userId),
+      findCompany(ctx.db, actor.companyId),
+      listLeaveTypesWithAllowance(ctx.db, actor.companyId),
+    ]);
+    if (!person) throw new DomainError("not_found");
+    if (!company) throw new DomainError("no_company");
+    const balanceYear = year ?? yearInTimeZone(company.timezone, ctx.now());
+    const defaults = await loadAllowanceDefaults(ctx.db, actor.companyId, [person.id]);
+    const balances: BalanceSummary | null = await summarizeBalances(ctx.db, { id: person.id, companyId: actor.companyId }, {
+      allowancePolicy: company.allowancePolicy,
+      types,
+      year: balanceYear,
+      defaults,
+    }).catch((err: unknown) => {
+      if (!isDomainError(err, "policy_unavailable")) throw err;
+      log.error({ err, companyId: actor.companyId }, "allowance_policy_unavailable");
+      return null;
+    });
+    return {
+      person,
+      timezone: company.timezone,
+      year: balanceYear,
+      /** Allowances of years before this one are closed; see `firstEditableAllowanceYear`. */
+      firstEditableYear: firstEditableAllowanceYear(yearInTimeZone(company.timezone, ctx.now())),
+      balances,
+      /** Each type's allowance settings, by id, for the allowance editor: the default is this person's (allowance rules applied). */
+      leaveTypes: new Map(
+        types.map((t) => [t.id, { countsAgainstAllowance: t.countsAgainstAllowance, defaultAllowanceDays: defaults(person.id, t) }]),
+      ),
+    };
   });
-  return {
-    person,
-    timezone: company.timezone,
-    year: balanceYear,
-    /** Allowances of years before this one are closed; see `firstEditableAllowanceYear`. */
-    firstEditableYear: firstEditableAllowanceYear(yearInTimeZone(company.timezone, ctx.now())),
-    balances,
-    /** Each type's allowance settings, by id, for the allowance editor: the default is this person's (allowance rules applied). */
-    leaveTypes: new Map(
-      types.map((t) => [t.id, { countsAgainstAllowance: t.countsAgainstAllowance, defaultAllowanceDays: defaults(person.id, t) }]),
-    ),
-  };
 }
 
 /**
@@ -528,7 +535,7 @@ export async function deactivatePerson(ctx: ServiceContext, actor: Actor, userId
     const now = ctx.now();
     const after = await updatePersonRow(tx, actor.companyId, before.id, { isActive: false });
     const sessionsRevoked = await deleteSessionsOf(tx, before.id);
-    const feedsRevoked = await revokeFeedsOnDeactivation(tx, before.id, actor.source, now);
+    const feedsRevoked = await revokeFeedsOnDeactivation(tx, actor.companyId, before.id, actor.source, now);
     const { reassigned, notify } = await rerouteApprovals(ctx, tx, actor, await listPendingAssignedTo(tx, actor.companyId, before.id));
 
     await recordAdminChange(tx, actor, {

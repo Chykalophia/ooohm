@@ -3,6 +3,7 @@
  * worker). None of them sends email or signs anyone in, so those refuse loudly rather
  * than drop anything silently; there is no app URL, and `defer` runs its task at once.
  */
+import { type DatabaseConfig, tenantIsolation } from "../src/db/config";
 import type { Database } from "../src/db/types";
 import { STRICT_TARGET_POLICY, type TargetPolicy } from "../src/modules/integrations/domain/webhook-target";
 import { type SecretBox, unavailableSecretBox } from "../src/lib/integration-crypto";
@@ -11,6 +12,7 @@ import { type AdapterRegistry, createAdapterRegistry } from "../src/modules/inte
 import { createUuidIdGenerator } from "../src/shared/kernel/id-generator";
 
 /**
+ * @param database The config `db` was opened from: with `DATABASE_RLS=on` every read then names its company.
  * @param name The process as it reads in an error, e.g. "rollover job" gives "The rollover
  *   job does not send email."
  * @param options.secrets Default: a box that refuses, for processes without the key.
@@ -20,6 +22,7 @@ import { createUuidIdGenerator } from "../src/shared/kernel/id-generator";
  */
 export function scriptContext(
   db: Database,
+  database: DatabaseConfig,
   name: string,
   options: { secrets?: SecretBox; webhookTargets?: TargetPolicy; adapters?: AdapterRegistry; erasureDb?: Database } = {},
 ): ServiceContext {
@@ -28,6 +31,7 @@ export function scriptContext(
   };
   return {
     db,
+    tenantIsolation: tenantIsolation(database),
     ...(options.erasureDb ? { erasureDb: options.erasureDb } : {}),
     ids: createUuidIdGenerator(),
     mailer: refuse("send email"),

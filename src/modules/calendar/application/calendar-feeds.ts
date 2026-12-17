@@ -33,6 +33,8 @@ import { lockMember } from "@/modules/people/read-model";
 import { toTeamEntry } from "@/modules/calendar/application/calendar";
 import { inTransaction } from "@/modules/notifications";
 import { scopeOf } from "@/modules/calendar/application/calendar-scope";
+import { withCompany } from "@/server/tenant";
+import { scopeTransaction } from "@/db/tenant-scope";
 
 /** A live feed as its owner sees it. The link itself is never shown again after issue. */
 export interface FeedSummary {
@@ -48,6 +50,20 @@ function snapshot(row: CalendarFeedRow) {
 }
 
 async function recordFeedChange(
+  tx: Transaction,
+  change: { event: "issued" | "revoked"; before: CalendarFeedRow | null; after: CalendarFeedRow; source: PersonChangeSource; reason: CalendarFeedRevokeReason | null },
+  scope: string,
+): Promise<void> {
+  const { after } = change;
+  // A link left from a company the person has since left is recorded under that company,
+  // so the transaction names it for this one row and then its own company again.
+  if (after.companyId === scope) return writeFeedChange(tx, change);
+  await scopeTransaction(tx, after.companyId);
+  await writeFeedChange(tx, change);
+  await scopeTransaction(tx, scope);
+}
+
+async function writeFeedChange(
   tx: Transaction,
   change: { event: "issued" | "revoked"; before: CalendarFeedRow | null; after: CalendarFeedRow; source: PersonChangeSource; reason: CalendarFeedRevokeReason | null },
 ): Promise<void> {
@@ -80,16 +96,18 @@ export async function listCalendarFeeds(
   ctx: ServiceContext,
   actor: Actor,
 ): Promise<{ timezone: string; feeds: Record<FeedKind, FeedSummary | null> }> {
-  const [settings, rows] = await Promise.all([
-    findCompanySettings(ctx.db, actor.companyId),
-    listLiveFeeds(ctx.db, actor.id),
-  ]);
-  if (!settings) throw new DomainError("no_company");
-  const summary = (kind: FeedKind) => {
-    const row = rows.find((r) => r.kind === kind);
-    return row ? { createdAt: row.createdAt, lastUsedAt: row.lastUsedAt, hint: row.tokenHint } : null;
-  };
-  return { timezone: settings.timezone, feeds: { personal: summary("personal"), team: summary("team") } };
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const [settings, rows] = await Promise.all([
+      findCompanySettings(ctx.db, actor.companyId),
+      listLiveFeeds(ctx.db, actor.id),
+    ]);
+    if (!settings) throw new DomainError("no_company");
+    const summary = (kind: FeedKind) => {
+      const row = rows.find((r) => r.kind === kind);
+      return row ? { createdAt: row.createdAt, lastUsedAt: row.lastUsedAt, hint: row.tokenHint } : null;
+    };
+    return { timezone: settings.timezone, feeds: { personal: summary("personal"), team: summary("team") } };
+  });
 }
 
 /** Runs `work` for the actor under their member lock, refusing an inactive member. */
@@ -109,8 +127,10 @@ async function asMember<T>(ctx: ServiceContext, actor: Actor, work: (tx: Transac
  * doesn't count, since it serves nothing here. Two queries.
  */
 export async function shouldSuggestCalendarFeed(ctx: ServiceContext, actor: Actor): Promise<boolean> {
-  const [approved, linked] = await Promise.all([hasApprovedRequest(ctx.db, actor.companyId, actor.id), hasLiveFeedIn(ctx.db, actor.companyId, actor.id)]);
-  return approved && !linked;
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    const [approved, linked] = await Promise.all([hasApprovedRequest(ctx.db, actor.companyId, actor.id), hasLiveFeedIn(ctx.db, actor.companyId, actor.id)]);
+    return approved && !linked;
+  });
 }
 
 /**
@@ -133,12 +153,12 @@ export async function issueCalendarFeed(ctx: ServiceContext, actor: Actor, kind:
     const now = ctx.now();
     const old = await revokeLiveFeed(tx, { userId: actor.id, kind }, now);
     if (old) {
-      await recordFeedChange(tx, { event: "revoked", before: { ...old, revokedAt: null }, after: old, source: actor.source, reason: "regenerated" });
+      await recordFeedChange(tx, { event: "revoked", before: { ...old, revokedAt: null }, after: old, source: actor.source, reason: "regenerated" }, actor.companyId);
     }
     const token = generateFeedToken();
     const tokenHint = feedTokenHint(token);
     const row = await insertFeed(tx, { companyId: actor.companyId, userId: actor.id, kind, tokenHash: hashToken(token), tokenHint, createdAt: now });
-    await recordFeedChange(tx, { event: "issued", before: null, after: row, source: actor.source, reason: null });
+    await recordFeedChange(tx, { event: "issued", before: null, after: row, source: actor.source, reason: null }, actor.companyId);
     return { token, url: `${ctx.appUrl}${feedPath(token)}`, feed: { createdAt: row.createdAt, lastUsedAt: null, hint: tokenHint } };
   });
 }
@@ -154,7 +174,7 @@ export async function revokeCalendarFeed(ctx: ServiceContext, actor: Actor, kind
   return asMember(ctx, actor, async (tx) => {
     const old = await revokeLiveFeed(tx, { userId: actor.id, kind }, ctx.now());
     if (!old) return false;
-    await recordFeedChange(tx, { event: "revoked", before: { ...old, revokedAt: null }, after: old, source: actor.source, reason: "turned_off" });
+    await recordFeedChange(tx, { event: "revoked", before: { ...old, revokedAt: null }, after: old, source: actor.source, reason: "turned_off" }, actor.companyId);
     return true;
   });
 }
@@ -163,13 +183,14 @@ export async function revokeCalendarFeed(ctx: ServiceContext, actor: Actor, kind
  * Turns off every live feed link of a person being deactivated, inside the caller's
  * transaction (which holds their member lock). Each revoke writes `audit_log` and a
  * `calendar_feed.revoked` event with reason `deactivated` and the admin as actor.
+ * `companyId` is the company the caller's transaction names.
  *
  * @returns How many links were turned off.
  */
-export async function revokeFeedsOnDeactivation(tx: Transaction, userId: string, admin: PersonChangeSource, at: Date): Promise<number> {
+export async function revokeFeedsOnDeactivation(tx: Transaction, companyId: string, userId: string, admin: PersonChangeSource, at: Date): Promise<number> {
   const revoked = await revokeAllLiveFeeds(tx, userId, at);
   for (const row of revoked) {
-    await recordFeedChange(tx, { event: "revoked", before: { ...row, revokedAt: null }, after: row, source: admin, reason: "deactivated" });
+    await recordFeedChange(tx, { event: "revoked", before: { ...row, revokedAt: null }, after: row, source: admin, reason: "deactivated" }, companyId);
   }
   return revoked.length;
 }
@@ -214,21 +235,24 @@ export async function renderCalendarFeed(
   const feed = await findLiveFeedByHash(ctx.db, hashToken(token));
   if (!feed) return null;
   if (options.admit && !options.admit(feed.id)) throw new DomainError("rate_limited");
+  // The link names its company: everything it shows is read as that company.
+  return withCompany(ctx, feed.companyId, async (ctx) => {
 
-  const now = ctx.now();
-  const staleBefore = new Date(now.getTime() - TOUCH_INTERVAL_MS);
-  const stale = feed.lastUsedAt === null || feed.lastUsedAt < staleBefore;
-  const { from, to } = feedWindow(todayInTimeZone(feed.timezone, now));
-  const calendarName = feedCalendarName(feed.kind, feed.companyName);
-  const [content] = await Promise.all([
-    feed.kind === "personal"
-      ? listPersonalEntries(ctx.db, feed.companyId, feed.userId, from, to).then(
-          (entries): FeedContent => ({ kind: "personal", calendarName, entries }),
-        )
-      : scopeOf(ctx.db, feed.companyId, { id: feed.userId, role: feed.ownerRole, managerId: feed.ownerManagerId, departmentId: feed.ownerDepartmentId }, feed)
-          .then((scope) => listTeamEntries(ctx.db, feed.companyId, from, to, { scope }))
-          .then((rows): FeedContent => ({ kind: "team", calendarName, entries: rows.map(toTeamEntry) })),
-    stale ? touchFeed(ctx.db, feed.id, now, staleBefore) : undefined,
-  ]);
-  return { feedId: feed.id, kind: feed.kind, body: serializeCalendar(buildFeedCalendar(content, now)) };
+    const now = ctx.now();
+    const staleBefore = new Date(now.getTime() - TOUCH_INTERVAL_MS);
+    const stale = feed.lastUsedAt === null || feed.lastUsedAt < staleBefore;
+    const { from, to } = feedWindow(todayInTimeZone(feed.timezone, now));
+    const calendarName = feedCalendarName(feed.kind, feed.companyName);
+    const [content] = await Promise.all([
+      feed.kind === "personal"
+        ? listPersonalEntries(ctx.db, feed.companyId, feed.userId, from, to).then(
+            (entries): FeedContent => ({ kind: "personal", calendarName, entries }),
+          )
+        : scopeOf(ctx.db, feed.companyId, { id: feed.userId, role: feed.ownerRole, managerId: feed.ownerManagerId, departmentId: feed.ownerDepartmentId }, feed)
+            .then((scope) => listTeamEntries(ctx.db, feed.companyId, from, to, { scope }))
+            .then((rows): FeedContent => ({ kind: "team", calendarName, entries: rows.map(toTeamEntry) })),
+      stale ? touchFeed(ctx.db, feed.id, now, staleBefore) : undefined,
+    ]);
+    return { feedId: feed.id, kind: feed.kind, body: serializeCalendar(buildFeedCalendar(content, now)) };
+  });
 }

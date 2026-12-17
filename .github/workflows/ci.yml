@@ -48,6 +48,8 @@ jobs:
         run: pnpm arch
       - name: Check dependency cycles
         run: pnpm madge
+      - name: Unused files, exports and dependencies
+        run: pnpm knip
       - name: Unit and architecture tests with coverage report
         run: pnpm test:coverage
       - name: Component tests
@@ -58,6 +60,11 @@ jobs:
         run: pnpm test:integration
         env:
           TEST_DATABASE_URL: postgres://ooohm:ooohm@127.0.0.1:5432/ooohm
+      - name: PostgreSQL integration tests with row-level security forced
+        run: pnpm test:integration
+        env:
+          TEST_DATABASE_URL: postgres://ooohm:ooohm@127.0.0.1:5432/ooohm
+          TEST_RLS: "on"
       - name: Build
         run: pnpm build
         env:

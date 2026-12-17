@@ -94,7 +94,7 @@ try {
 const source = { sha256: createHash("sha256").update(bytes).digest("hex"), fileName: basename(options.file) };
 
 const handle = await openDatabase(config, { purpose: "pnpm import:timeoff", max: 2 });
-const ctx = scriptContext(handle.db, "importer");
+const ctx = scriptContext(handle.db, config, "importer");
 
 function pad(value: string, width: number, right = false): string {
   return right ? value.padStart(width) : value.padEnd(width);

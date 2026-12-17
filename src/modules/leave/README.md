@@ -9,16 +9,11 @@ Layers: `domain/`, `application/` (use cases), `infrastructure/drizzle-leave-req
 
 ## Domain model (A3)
 
-- `domain/date-range.ts`, `day-count.ts`: `DateRange` and `DayCount` values, built through functions that return a
-  `ServiceResult` (an error value, never a throw).
-- `domain/leave-request-aggregate.ts`: `submitRequest`, `cancelRequest`, `decideRequest`: pure functions over a
-  readonly `LeaveRequest` that return the new request and the events the change records. No database or clock: the
-  company's `today` and the requester's other active requests are passed in. They wrap the existing rules
-  (`assertValidRange`, `rangesOverlap`, `assertCancellableOn`), which keep their throwing form for the use cases that
-  call them today.
-- `ports.ts` (a leaf entry, so infrastructure and application can both import it): `LeaveRequestRepository`, with `infrastructure/drizzle-leave-request-store.ts` as the
-  Drizzle implementation and `tests/support/in-memory-leave-request-repository.ts` as the fake. Both run the same
-  contract, `tests/support/leave-request-repository.contract.ts`.
+- `domain/`: the pure rules the use cases call (`assertValidRange`, `rangesOverlap`, `assertCancellableOn`, the status
+  machine, day counting, coverage). They throw a `DomainError`, so a refusal inside a unit of work rolls it back.
+- `ports.ts` (a leaf entry, so infrastructure and application can both import it): `StoredLeaveRequest`, the plain value
+  the use cases work on (a table row never leaves infrastructure), and `RoutingRequester`, the requester as approval
+  routing needs them.
 
 **Results (ADR-0003).** `submitLeaveRequest`, `cancelLeaveRequest`, `addLeaveFor` and `removeLeaveFor` (and approvals'
 `decideLeaveRequest`) return a `ServiceResult`. Inside the unit of work a refusal is still thrown, so the transaction
@@ -33,7 +28,9 @@ is no general unit-of-work port: each use case names the few questions it asks.
 Removing leave on behalf (`application/remove-leave-for.ts`, `tests/support/remove-world.ts`) and approvals' decision
 (`decide-leave-request.ts`) follow the same pattern.
 
-**Not yet:** submit, add on behalf and recount are not split this way; the queries (`getDashboard`, `listMyRequests`, `getMyRequest`, `previewLeaveFor`, `recountLeave`) still
-throw. The use cases take a Drizzle transaction and call other modules' read models directly, so they do not yet run on
-`InMemoryLeaveRequestRepository`, and they do not call the aggregate or the router: that needs a unit-of-work port and
-ports for those reads.
+Submit (`submit-leave-request.ts`), add on behalf (`add-leave-for.ts`) and recount (`recount-leave-core.ts`) follow it
+too, each run on a fake world in `tests/support/`; `previewLeaveFor` reuses add-for's access and balance-hiding rules.
+The fake worlds keep requests in `tests/support/in-memory-leave-requests.ts`.
+
+**Not yet:** the queries (`getDashboard`, `listMyRequests`, `getMyRequest`, `previewLeaveFor`) still throw rather than
+return a `ServiceResult`, and read other modules' read models directly.

@@ -1,13 +1,12 @@
 import "server-only";
 import type { Actor } from "@/domain/actor";
 import { remainingAfter, resolveAllowancePolicy, type RequestCost } from "@/modules/balances/domain";
-import { DomainError, isDomainError } from "@/domain/errors";
+import { DomainError } from "@/domain/errors";
 import { LEAVE_ADD_REFUSED_AUDIT_ACTION } from "@/domain/events";
 import { isUuid } from "@/domain/ids";
 import { personLabel } from "@/modules/people/domain";
-import { canAddLeaveFor, canSeeLeaveDetails, type PersonOwnership } from "@/domain/leave-permissions";
+import type { PersonOwnership } from "@/domain/leave-permissions";
 import { assertValidRange, normalizeNote } from "@/modules/leave/domain";
-import { assertTransition } from "@/modules/leave/domain";
 import type { Executor, Transaction } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
 import { attempt, type ServiceResult } from "@/shared/lib/result";
@@ -20,11 +19,22 @@ import { countRecentRequests, findLeaveRequest, insertLeaveRequest, lockLeaveReq
 import { findLeaveTypeForAdmin } from "@/modules/organisation/read-model";
 import { findPerson, lockPerson, type PersonRow } from "@/modules/people/read-model";
 import { assessLeaveRequest, draftRange, type LeaveDraft } from "@/modules/balances";
-import { activeContacts, recordLeaveChange, summarize } from "@/modules/audit/recording";
-import { SUBMIT_LIMIT, SUBMIT_WINDOW_MINUTES, type SubmitLeaveInput } from "@/modules/leave/application/leave-requests";
-import { commitThenNotify, type Notification } from "@/modules/notifications";
+import { activeContacts, recordLeaveChange } from "@/modules/audit/recording";
+import type { SubmitLeaveInput } from "@/modules/leave/application/leave-requests";
+import { commitThenNotify } from "@/modules/notifications";
 import { type RemoveLeavePorts, removeLeaveCore } from "@/modules/leave/application/remove-leave-for";
 import { recarryMemberLeaveType } from "@/modules/balances";
+import { withCompany } from "@/server/tenant";
+import {
+  type AddForAccessPorts,
+  addForAccess,
+  addLeaveForCore,
+  assessShown,
+  type OnBehalfPorts,
+  REFUSED_ADD_LIMIT,
+} from "@/modules/leave/application/add-leave-for";
+
+export { REFUSED_ADD_LIMIT };
 
 /**
  * The facts about `person` that decide who manages them ({@link PersonOwnership}):
@@ -35,35 +45,17 @@ async function ownershipOf(ex: Executor, companyId: string, person: Pick<PersonR
   return { id: person.id, companyId, managerId: person.managerId, departmentManagerId: department?.managerId ?? null };
 }
 
-/**
- * Who `actor` would add time off for, and whether they may see that person's balance:
- * the person must be active, and `actor` an admin, their direct manager or their
- * department's manager ({@link canAddLeaveFor}). Read with `person` from the caller's executor, so submit
- * checks under its lock.
- */
-async function checkAddFor(ex: Executor, actor: Actor, person: PersonRow | undefined) {
-  if (!person?.isActive) throw new DomainError("not_found");
-  const owned = await ownershipOf(ex, actor.companyId, person);
-  if (!canAddLeaveFor(actor, owned)) throw new DomainError("forbidden");
-  const company = await findCompany(ex, actor.companyId);
-  if (!company) throw new DomainError("no_company");
-  return { seesBalance: canSeeLeaveDetails(actor, owned, company.managersSeeDetails) };
+/** {@link AddForAccessPorts} over `ex`: the preview reads with `ctx.db`, the add under its locks. */
+function accessPortsFor(ex: Executor, companyId: string): AddForAccessPorts<PersonRow> {
+  return {
+    ownershipOf: (person) => ownershipOf(ex, companyId, person),
+    company: () => findCompany(ex, companyId),
+  };
 }
 
-/**
- * Runs {@link assessLeaveRequest} for `person`, hiding how many days they have left from
- * someone who may not see their balance (a manager, while the company keeps balances
- * from managers): a shortfall then says only that the days aren't there. Otherwise a
- * shortfall names the person, so its message reads "Ana only has…".
- */
-async function assessFor(ex: Executor, actor: Actor, person: PersonRow, draft: LeaveDraft, seesBalance: boolean) {
-  try {
-    return await assessLeaveRequest(ex, { id: person.id, companyId: actor.companyId }, draft);
-  } catch (err) {
-    if (!isDomainError(err, "insufficient_balance")) throw err;
-    if (!seesBalance || !err.details || !("year" in err.details)) throw new DomainError("insufficient_balance");
-    throw new DomainError("insufficient_balance", undefined, { ...err.details, person: personLabel(person) });
-  }
+/** {@link assessLeaveRequest} for `person`, its shortfall shown or hidden as {@link assessShown} says. */
+function assessFor(ex: Executor, actor: Actor, person: PersonRow, draft: LeaveDraft, seesBalance: boolean) {
+  return assessShown(() => assessLeaveRequest(ex, { id: person.id, companyId: actor.companyId }, draft), person, seesBalance);
 }
 
 /**
@@ -84,124 +76,16 @@ export async function previewLeaveFor(
   userId: string,
   draft: LeaveDraft,
 ): Promise<{ cost: RequestCost; personName: string }> {
-  if (!isUuid(userId)) throw new DomainError("not_found");
-  const person = await findPerson(ctx.db, actor.companyId, userId);
-  const { seesBalance } = await checkAddFor(ctx.db, actor, person);
-  const assessment = seesBalance
-    ? await assessFor(ctx.db, actor, person as PersonRow, draft, seesBalance)
-    : await assessLeaveRequest(ctx.db, { id: userId, companyId: actor.companyId }, draft, { checkBalance: false });
-  const years = assessment.charges.map(({ year, days, before }) => ({ year, days, remainingAfter: seesBalance ? remainingAfter(before, days) : null }));
-  return { cost: { days: assessment.days, years }, personName: personLabel(person as PersonRow) };
-}
-
-/**
- * How many adds for one person, refused for want of days, someone who may not see their
- * balance gets in {@link REFUSED_ADD_WINDOW_MINUTES} before {@link addLeaveFor} stops
- * taking theirs for that person: enough to retry a mistyped date, too few to narrow a
- * balance down by halves.
- */
-export const REFUSED_ADD_LIMIT = 3;
-export const REFUSED_ADD_WINDOW_MINUTES = 24 * 60;
-
-type Assessment = Awaited<ReturnType<typeof assessFor>>;
-
-/** The rate limits on adds for `subject`, checked under their lock before the balance is looked at. */
-async function assertAddAllowed(tx: Transaction, actor: Actor, subject: PersonRow, seesBalance: boolean) {
-  if ((await countRecentRequests(tx, subject.id, SUBMIT_WINDOW_MINUTES)) >= SUBMIT_LIMIT) {
-    throw new DomainError("rate_limited");
-  }
-  // Counted under the person's lock, so concurrent adds can't slip past the limit.
-  const refusals = { companyId: actor.companyId, actorId: actor.id, subjectUserId: subject.id, actions: [LEAVE_ADD_REFUSED_AUDIT_ACTION] };
-  if (!seesBalance && (await countRecentActions(tx, refusals, REFUSED_ADD_WINDOW_MINUTES)) >= REFUSED_ADD_LIMIT) {
-    throw new DomainError("rate_limited");
-  }
-}
-
-/**
- * Assesses the add; for someone who may not see the balance, a shortfall is audited
- * (committed, nothing else written) and `null` returned so the caller refuses it.
- */
-async function assessOrRecordRefusal(
-  tx: Transaction,
-  actor: Actor,
-  subject: PersonRow,
-  input: SubmitLeaveInput,
-  seesBalance: boolean,
-): Promise<Assessment | null> {
-  try {
-    return await assessFor(tx, actor, subject, input, seesBalance);
-  } catch (err) {
-    if (seesBalance || !isDomainError(err, "insufficient_balance")) throw err;
-    // Committed (nothing else was written), then refused by the caller.
-    await recordAuditOnly(tx, {
-      source: actor.source,
-      audit: {
-        companyId: actor.companyId,
-        action: LEAVE_ADD_REFUSED_AUDIT_ACTION,
-        entityType: "user",
-        entityId: subject.id,
-        subjectUserId: subject.id,
-        before: null,
-        after: { leaveTypeId: input.leaveTypeId, ...draftRange(input) },
-      },
-    });
-    return null;
-  }
-}
-
-/** Stores the assessed leave as `subject`'s, pending then approved by the actor, each recorded. */
-async function storeApproved(
-  ctx: ServiceContext,
-  tx: Transaction,
-  actor: Actor,
-  subject: PersonRow,
-  assessment: Assessment,
-  note: string | null,
-): Promise<LeaveRequestRow> {
-  const created = await insertLeaveRequest(tx, {
-    companyId: actor.companyId,
-    userId: subject.id,
-    leaveTypeId: assessment.leaveType.id,
-    ...assessment.range,
-    days: assessment.days,
-    note,
-    status: "pending",
-    approverId: actor.id,
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    if (!isUuid(userId)) throw new DomainError("not_found");
+    const person = await findPerson(ctx.db, actor.companyId, userId);
+    const { seesBalance } = await addForAccess(accessPortsFor(ctx.db, actor.companyId), actor, person);
+    const assessment = seesBalance
+      ? await assessFor(ctx.db, actor, person as PersonRow, draft, seesBalance)
+      : await assessLeaveRequest(ctx.db, { id: userId, companyId: actor.companyId }, draft, { checkBalance: false });
+    const years = assessment.charges.map(({ year, days, before }) => ({ year, days, remainingAfter: seesBalance ? remainingAfter(before, days) : null }));
+    return { cost: { days: assessment.days, years }, personName: personLabel(person as PersonRow) };
   });
-  await insertRequestDays(tx, created.id, assessment.charges);
-  await recordLeaveChange(tx, { event: "requested", before: null, after: created, source: actor.source });
-
-  assertTransition("pending", "approved");
-  const approved = await updateStatusIfCurrent(
-    tx,
-    { companyId: actor.companyId, id: created.id, from: "pending" },
-    { status: "approved", decidedAt: ctx.now() },
-  );
-  if (!approved) throw new DomainError("conflict");
-  await recordLeaveChange(tx, { event: "approved", before: created, after: approved, source: actor.source });
-  return approved;
-}
-
-/** The "time off was added for you" email to the person, when they are active. */
-async function addedNotice(ctx: ServiceContext, tx: Transaction, actor: Actor, approved: LeaveRequestRow, typeName: string) {
-  const contacts = await activeContacts(tx, actor.companyId, [approved.userId, actor.id]);
-  const them = contacts.get(approved.userId);
-  const me = contacts.get(actor.id);
-  const mail: Notification[] = [];
-  if (them) {
-    mail.push({
-      type: "leave.added",
-      to: them.email,
-      data: {
-        requestId: approved.id,
-        recipientName: them.name,
-        leave: summarize(approved, them, typeName),
-        addedByName: me ? personLabel(me) : "",
-        link: `${ctx.appUrl}/`,
-      },
-    });
-  }
-  return mail;
 }
 
 /**
@@ -254,7 +138,7 @@ async function recarryIfLastYear(
  * Someone who may not see the person's balance is throttled in probing it by refusals: each
  * add refused for want of days is audited (`leave_request.add_refused`, naming them and
  * the person, committed while the add itself writes nothing), and after
- * {@link REFUSED_ADD_LIMIT} of those in {@link REFUSED_ADD_WINDOW_MINUTES} every add of
+ * {@link REFUSED_ADD_LIMIT} of those in `REFUSED_ADD_WINDOW_MINUTES` every add of
  * theirs for that person is `rate_limited` until the window passes, before the balance
  * is looked at.
  *
@@ -279,27 +163,50 @@ async function addLeave(
   userId: string,
   input: SubmitLeaveInput,
 ): Promise<LeaveRequestRow & { personName: string }> {
-  const range = draftRange(input);
-  assertValidRange(range);
+  assertValidRange(draftRange(input));
   const note = normalizeNote(input.note);
   if (!isUuid(userId)) throw new DomainError("not_found");
   if (!isUuid(input.leaveTypeId)) throw new DomainError("leave_type_unavailable");
 
-  const added = await commitThenNotify(ctx, actor.companyId, async (tx) => {
-    // The order submit locks in: company (shared), then the member the leave is for.
-    await shareLockCompany(tx, actor.companyId);
-    const person = await lockPerson(tx, actor.companyId, userId);
-    const { seesBalance } = await checkAddFor(tx, actor, person);
-    const subject = person as PersonRow;
-    await assertAddAllowed(tx, actor, subject, seesBalance);
-    const assessment = await assessOrRecordRefusal(tx, actor, subject, input, seesBalance);
-    if (!assessment) return { result: null, notify: [] };
-    const approved = await storeApproved(ctx, tx, actor, subject, assessment, note);
-    const mail = await addedNotice(ctx, tx, actor, approved, assessment.leaveType.name);
-    return { result: { ...approved, personName: personLabel(subject) }, notify: mail };
-  });
+  const added = await commitThenNotify(ctx, actor.companyId, (tx) =>
+    addLeaveForCore(onBehalfPortsFor(tx, actor), { actor, now: ctx.now(), appUrl: ctx.appUrl }, { userId, input, note }),
+  );
+  // Refused for want of days by someone who may not see the balance: its audit row committed.
   if (!added) throw new DomainError("insufficient_balance");
   return added;
+}
+
+/** {@link OnBehalfPorts} over one open transaction. */
+function onBehalfPortsFor(tx: Transaction, actor: Actor): OnBehalfPorts<LeaveRequestRow, PersonRow> {
+  const { companyId } = actor;
+  const refusals = { companyId, actorId: actor.id, actions: [LEAVE_ADD_REFUSED_AUDIT_ACTION] };
+  return {
+    ...accessPortsFor(tx, companyId),
+    shareLockCompany: () => shareLockCompany(tx, companyId),
+    lockPerson: (userId) => lockPerson(tx, companyId, userId),
+    countRecentRequests: (userId, minutes) => countRecentRequests(tx, userId, minutes),
+    countRecentRefusals: (subjectUserId, minutes) => countRecentActions(tx, { ...refusals, subjectUserId }, minutes),
+    assess: (person, draft) => assessLeaveRequest(tx, { id: person.id, companyId }, draft),
+    recordRefusal: (subjectId, attempted) =>
+      recordAuditOnly(tx, {
+        source: actor.source,
+        audit: {
+          companyId,
+          action: LEAVE_ADD_REFUSED_AUDIT_ACTION,
+          entityType: "user",
+          entityId: subjectId,
+          subjectUserId: subjectId,
+          before: null,
+          after: attempted,
+        },
+      }),
+    insertRequest: (values) => insertLeaveRequest(tx, values),
+    insertRequestDays: (requestId, charges) => insertRequestDays(tx, requestId, charges),
+    setApproved: (created, decidedAt) =>
+      updateStatusIfCurrent(tx, { companyId, id: created.id, from: "pending" }, { status: "approved", decidedAt }),
+    recordChange: (event, before, after) => recordLeaveChange(tx, { event, before, after, source: actor.source }),
+    contacts: (ids) => activeContacts(tx, companyId, ids),
+  };
 }
 
 /**

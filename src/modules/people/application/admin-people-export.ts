@@ -16,6 +16,7 @@ import { assertActiveAdmin } from "@/modules/audit/recording";
 import { listAuditEntriesAbout } from "@/modules/audit";
 import { loadBalances } from "@/modules/balances";
 import { inTransaction } from "@/modules/notifications";
+import { withCompany } from "@/server/tenant";
 
 const EXPORT_HEADER = [
   "record",
@@ -117,43 +118,45 @@ async function auditExport(ctx: ServiceContext, actor: Actor, userId: string) {
  * @throws DomainError `forbidden`, `not_found` (another company's id, or someone deleted), `no_company`.
  */
 export async function exportPersonRecords(ctx: ServiceContext, actor: Actor, userId: string): Promise<{ fileName: string; csv: string }> {
-  assertCanAdminister(actor);
-  const person = await auditExport(ctx, actor, userId);
-  const company = await findCompany(ctx.db, actor.companyId);
-  if (!company) throw new DomainError("no_company");
+  return withCompany(ctx, actor.companyId, async (ctx) => {
+    assertCanAdminister(actor);
+    const person = await auditExport(ctx, actor, userId);
+    const company = await findCompany(ctx.db, actor.companyId);
+    if (!company) throw new DomainError("no_company");
 
-  const [requests, years, types] = await Promise.all([
-    listRequestsForExport(ctx.db, actor.companyId, person.id),
-    listRecordYears(ctx.db, actor.companyId, person.id),
-    listLeaveTypesWithAllowance(ctx.db, actor.companyId),
-  ]);
-  const rows: ExportRow[] = requests.map((r) => ({
-    record: "leave_request",
-    id: r.id,
-    date: r.createdAt.toISOString(),
-    leave_type: r.leaveTypeName,
-    start_date: r.startDate,
-    end_date: r.endDate,
-    part_of_day: r.dayPortion,
-    days: r.days,
-    status: r.status,
-    note: r.note,
-    approver: r.approverName === null ? null : personLabel({ name: r.approverName, email: r.approverEmail ?? "" }),
-    decided_at: r.decidedAt?.toISOString() ?? null,
-    decision_note: r.decisionNote,
-  }));
+    const [requests, years, types] = await Promise.all([
+      listRequestsForExport(ctx.db, actor.companyId, person.id),
+      listRecordYears(ctx.db, actor.companyId, person.id),
+      listLeaveTypesWithAllowance(ctx.db, actor.companyId),
+    ]);
+    const rows: ExportRow[] = requests.map((r) => ({
+      record: "leave_request",
+      id: r.id,
+      date: r.createdAt.toISOString(),
+      leave_type: r.leaveTypeName,
+      start_date: r.startDate,
+      end_date: r.endDate,
+      part_of_day: r.dayPortion,
+      days: r.days,
+      status: r.status,
+      note: r.note,
+      approver: r.approverName === null ? null : personLabel({ name: r.approverName, email: r.approverEmail ?? "" }),
+      decided_at: r.decidedAt?.toISOString() ?? null,
+      decision_note: r.decisionNote,
+    }));
 
-  if (years.length > 0 && types.length > 0) {
-    const balanceOf = await loadBalancesOrNull(ctx, actor, { allowancePolicy: company.allowancePolicy, leaveTypes: types, userIds: [person.id], years });
-    if (balanceOf) rows.push(...balanceRows(balanceOf, person.id, years, types));
-  }
+    if (years.length > 0 && types.length > 0) {
+      const balanceOf = await loadBalancesOrNull(ctx, actor, { allowancePolicy: company.allowancePolicy, leaveTypes: types, userIds: [person.id], years });
+      if (balanceOf) rows.push(...balanceRows(balanceOf, person.id, years, types));
+    }
 
-  for (const e of await listAuditEntriesAbout(ctx, actor, person.id, EXPORT_AUDIT_MAX)) {
-    rows.push({ record: "audit", id: e.id, date: e.at.toISOString(), action: e.label, by: e.actorLabel, changes: e.changes.join("; ") });
-  }
+    for (const e of await listAuditEntriesAbout(ctx, actor, person.id, EXPORT_AUDIT_MAX)) {
+      rows.push({ record: "audit", id: e.id, date: e.at.toISOString(), action: e.label, by: e.actorLabel, changes: e.changes.join("; ") });
+    }
 
-  return {
-    fileName: `ooohm-records-${shortStableId(person.id)}.csv`,
-    csv: toCsv(EXPORT_HEADER, rows.map((r) => EXPORT_HEADER.map((h) => r[h]))),
-  };
+    return {
+      fileName: `ooohm-records-${shortStableId(person.id)}.csv`,
+      csv: toCsv(EXPORT_HEADER, rows.map((r) => EXPORT_HEADER.map((h) => r[h]))),
+    };
+  });
 }

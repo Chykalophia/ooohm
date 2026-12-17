@@ -9,6 +9,7 @@ import type { Adapter } from "@/modules/integrations/application/integrations/ad
 import { insertAdapterDeliveries, type NewAdapterDelivery } from "@/modules/integrations/infrastructure/drizzle-adapter-deliveries.repository";
 import { claimUndispatched, markDispatched } from "@/modules/integrations/infrastructure/drizzle-outbox.repository";
 import { insertDeliveries, listDispatchTargets, type NewWebhookDelivery } from "@/modules/integrations/infrastructure/drizzle-webhooks.repository";
+import { CROSS_COMPANY, crossCompany, scopeTransaction } from "@/db/tenant-scope";
 
 /**
  * Asks an adapter whether it wants an event. Adapter code is not core code: a throw
@@ -54,6 +55,8 @@ export async function dispatchOutboxBatch(ctx: ServiceContext, options: { limit?
   const limit = options.limit ?? DISPATCH_BATCH_SIZE;
   const adapters = ctx.adapters.list();
   return ctx.db.transaction(async (tx) => {
+    // Fans every company's events out to that company's endpoints.
+    await scopeTransaction(tx, crossCompany(CROSS_COMPANY.background));
     const events = await claimUndispatched(tx, limit);
     if (events.length === 0) return { events: 0, webhookDeliveries: 0, adapterDeliveries: 0 };
     const now = ctx.now();

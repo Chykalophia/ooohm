@@ -46,10 +46,15 @@ then set the variables. Migration `0030` grants the roles their rights when they
 `ooohm_erasure`, the app login keeps its right to change `audit_log`. Embedded PGlite is one process and one
 superuser, so it keeps a single handle.
 
-**Row-level security** (optional, [ADR-0004](adr/0004-tenancy-enforcement-without-supabase.md)): after the roles exist
-and migrations ran, `pnpm db:rls on` (run as the owner) makes Postgres refuse another company's rows to `ooohm_app` on six
-tables (`status` shows, `off` undoes it). Today it covers writes and reads inside service transactions; work that
-names no company is unaffected. `pnpm db:seed` and `pnpm import:timeoff` only write data and work as `ooohm_app`.
+**Row-level security** (optional, [ADR-0004](adr/0004-tenancy-enforcement-without-supabase.md)): set `DATABASE_RLS=on`
+for the app, the worker and the migrate step, restart them, then run `pnpm db:rls on` (as the owner). Postgres then
+refuses every other company's rows on six tables, to the app login and the owner alike; a superuser is never bound.
+From then on migrations need a direct connection (`DATABASE_URL_UNPOOLED` or `DATABASE_ADMIN_URL`): they refuse a
+transaction pooler.
+`status` shows it, `off` undoes it (set `DATABASE_RLS=off` after). Each read runs in a short transaction that names its
+company, which adds three round trips to each read (begin, naming the company, commit); measure it on your database
+before turning it on in production.
+`pnpm db:seed` and `pnpm import:timeoff` name their own scope and work with it on.
 
 ## Setups
 

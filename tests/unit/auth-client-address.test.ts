@@ -45,3 +45,44 @@ test("the rewritten request keeps its method, URL, other headers and body", asyn
   assert.equal(rewritten.headers.get("x-forwarded-for"), "203.0.113.9", "left as is; Better Auth no longer reads it");
   assert.equal(await rewritten.text(), '{"provider":"google"}');
 });
+
+/**
+ * Next hands route handlers a Proxy around the request whose getters read the target
+ * (`next/dist/server/route-modules/app-route/module.js`, `nextRequestHandlers`). The
+ * `Request` constructor reads private state straight off its argument, so
+ * `new Request(proxy)` throws; this is the shape that took every sign-in down in prod.
+ */
+const asNextHandsIt = (request: Request): Request =>
+  new Proxy(request, { get: (target, prop) => Reflect.get(target, prop, target) });
+
+test("works on the proxied request Next hands a route handler", async () => {
+  const proxied = asNextHandsIt(
+    request({ "content-type": "application/json", "x-forwarded-for": "203.0.113.9" }, { body: '{"email":"a@b.co"}' }),
+  );
+  const rewritten = withClientAddress(proxied, 1);
+  assert.equal(rewritten.method, "POST");
+  assert.equal(rewritten.headers.get(CLIENT_ADDRESS_HEADER), "203.0.113.9");
+  assert.equal(await rewritten.text(), '{"email":"a@b.co"}');
+
+  const get = withClientAddress(asNextHandsIt(new Request(`${BASE}/api/auth/passkey/generate-authenticate-options`)), 0);
+  assert.equal(get.method, "GET");
+  assert.equal(get.body, null);
+});
+
+test("the auth route answers a proxied request instead of throwing", async () => {
+  const { authRouteHandlers } = await import("@/lib/auth-policy");
+  const seen: { method: string; address: string | null; body: string }[] = [];
+  const { GET, POST } = authRouteHandlers(async (r) => {
+    seen.push({ method: r.method, address: r.headers.get(CLIENT_ADDRESS_HEADER), body: await r.text() });
+    return new Response("ok");
+  }, 1);
+
+  const post = await POST(asNextHandsIt(request({ "x-forwarded-for": "203.0.113.9" }, { body: '{"email":"a@b.co"}' })));
+  const get = await GET(asNextHandsIt(new Request(`${BASE}/api/auth/passkey/generate-authenticate-options`)));
+  assert.equal(post.status, 200);
+  assert.equal(get.status, 200);
+  assert.deepEqual(seen, [
+    { method: "POST", address: "203.0.113.9", body: '{"email":"a@b.co"}' },
+    { method: "GET", address: null, body: "" },
+  ]);
+});

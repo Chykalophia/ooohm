@@ -134,7 +134,7 @@ export async function activeContacts(tx: Transaction, companyId: string, ids: re
  * @param requester The requester's contact, if active; names them in other people's mail.
  */
 export function summarize(
-  row: LeaveRequestRow,
+  row: Pick<LeaveRequestRow, "startDate" | "endDate" | "dayPortion" | "days" | "note">,
   requester: { name: string; email: string } | undefined,
   leaveTypeName: string,
 ): LeaveSummary {

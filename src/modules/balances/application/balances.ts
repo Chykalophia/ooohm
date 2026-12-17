@@ -20,7 +20,8 @@ import { assertValidRange, type DayPortion, type LeaveRange, rangesOverlap } fro
 import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import { listAllowanceRules, listPlacements } from "@/modules/balances/infrastructure/drizzle-allowance-rules.repository";
-import { type AllowanceRow, listAllowances, sumBookedDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
+import type { StoredAllowance } from "@/modules/balances/ports";
+import { listAllowances, sumBookedDays } from "@/modules/balances/infrastructure/drizzle-balances.repository";
 import { findCompanySettings, listHolidayDates, listHolidays } from "@/modules/calendar/read-model";
 import { listActiveRequestsInRange } from "@/modules/leave/read-model";
 import { findActiveLeaveType, listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
@@ -78,7 +79,7 @@ export function allowanceYearsFor(years: readonly number[]): number[] {
  * before them; a missing next-year row reads as nothing carried out.
  */
 export function balanceInputs(
-  allowanceRows: readonly AllowanceRow[],
+  allowanceRows: readonly StoredAllowance[],
   bookedRows: readonly ({ userId: string; leaveTypeId: string; year: number } & BookedDays)[],
   defaults: AllowanceDefaults,
 ) {

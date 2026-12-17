@@ -25,7 +25,12 @@ Layers: `domain/`, `application/` (use cases), `infrastructure/drizzle-leave-req
 rolls back; `attempt()` (`@/shared/lib/result`) turns it into an `err` once the transaction has settled. The server
 actions pass the result straight to the pipeline; tests that want the value use `tests/support/unwrapped.ts`.
 
-**Not yet:** the queries (`getDashboard`, `listMyRequests`, `getMyRequest`, `previewLeaveFor`, `recountLeave`) still
+**On ports.** `application/cancel-leave-request.ts` is the pattern: `cancelLeaveCore` asks its world one question per
+method (`CancelLeavePorts`) and holds the rules, so `tests/unit/modules/leave/use-cases/cancel-leave-request.test.ts`
+runs it on `tests/support/cancel-world.ts`; `cancelLeaveRequest` supplies the Drizzle ports inside one transaction. There
+is no general unit-of-work port: each use case names the few questions it asks.
+
+**Not yet:** submit, add/remove on behalf, recount and the approvals decision are not split this way (cancel is); the queries (`getDashboard`, `listMyRequests`, `getMyRequest`, `previewLeaveFor`, `recountLeave`) still
 throw. The use cases take a Drizzle transaction and call other modules' read models directly, so they do not yet run on
 `InMemoryLeaveRequestRepository`, and they do not call the aggregate or the router: that needs a unit-of-work port and
 ports for those reads.

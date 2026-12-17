@@ -10,10 +10,10 @@ import type { Database } from "@/db/types";
 import type { WebhookFetch } from "@/lib/safe-fetch";
 import { submitLeaveRequest } from "@/modules/leave";
 import { createWebhookEndpoint, deliverDueWebhooks, dispatchOutboxBatch } from "@/modules/integrations";
-import { scriptContext } from "/Users/peterkrzyzek/Development/ooohm/.claude/worktrees/arch-finish/scripts/script-context.mts";
-import { seedCompany } from "/Users/peterkrzyzek/Development/ooohm/.claude/worktrees/arch-finish/tests/integration/fixtures";
-import { createTestContext, createTestDatabase, needsServer, RLS_TABLES, skip, type TestDatabase } from "/Users/peterkrzyzek/Development/ooohm/.claude/worktrees/arch-finish/tests/integration/harness";
-import { unwrapped } from "/Users/peterkrzyzek/Development/ooohm/.claude/worktrees/arch-finish/tests/support/unwrapped";
+import { scriptContext } from "../../scripts/script-context.mts";
+import { seedCompany } from "./fixtures";
+import { createTestContext, createTestDatabase, needsServer, RLS_TABLES, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 const T0 = new Date("2026-11-02T15:00:00Z");
 const Q = String.fromCharCode(39);

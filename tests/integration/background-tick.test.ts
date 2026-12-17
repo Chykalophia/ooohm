@@ -3,16 +3,17 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { eq, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import type { EventEnvelope } from "@/domain/integrations";
+import type { EventEnvelope } from "@/modules/integrations/domain";
 import type { WebhookFetch } from "@/lib/safe-fetch";
-import { runTick } from "@/server/services/background-tick";
-import { setAllowanceOverride } from "@/server/services/admin-allowances";
-import { cancelLeaveRequest, submitLeaveRequest } from "@/server/services/leave-requests";
-import { runDueJobs } from "@/server/services/scheduled-jobs";
-import { createWebhookEndpoint } from "@/server/services/webhooks";
+import { runTick } from "@/modules/jobs";
+import { setAllowanceOverride } from "@/modules/balances";
+import { cancelLeaveRequest, submitLeaveRequest } from "@/modules/leave";
+import { runDueJobs } from "@/modules/jobs";
+import { createWebhookEndpoint } from "@/modules/integrations";
 import { rejectsWith } from "./assertions";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestContext, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 const T0 = new Date("2026-11-02T15:00:00Z");
 
@@ -66,7 +67,7 @@ describe("background tick: one bounded pass, inline after a change, safe to run 
       await runTick(ctx, { fetch });
     };
 
-    await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", dayPortion: "full" }));
     assert.equal(wakes, 0, "nothing runs before the response (after())");
     assert.deepEqual(received, []);
     await ctx.settle();
@@ -78,8 +79,8 @@ describe("background tick: one bounded pass, inline after a change, safe to run 
     const { co } = await companyWithEndpoint(["leave.requested"]);
     let wakes = 0;
     ctx.wake = async () => void wakes++;
-    await rejectsWith(cancelLeaveRequest(ctx, co.people.ana, randomUUID()), "not_found");
-    await rejectsWith(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-07", dayPortion: "full" }), "zero_days");
+    await rejectsWith(unwrapped(cancelLeaveRequest(ctx, co.people.ana, randomUUID())), "not_found");
+    await rejectsWith(unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-07", dayPortion: "full" })), "zero_days");
     await ctx.settle();
     assert.equal(wakes, 0);
   });
@@ -97,7 +98,7 @@ describe("background tick: one bounded pass, inline after a change, safe to run 
     const { co, endpoint } = await companyWithEndpoint(["leave.requested"]);
     let status = 503;
     const { fetch, received } = receiver(() => status);
-    await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-10", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-10", dayPortion: "full" }));
 
     const first = await runTick(ctx, { fetch });
     assert.deepEqual([first.events, first.webhooks.attempted, first.webhooks.retried], [1, 1, 1]);
@@ -117,7 +118,7 @@ describe("background tick: one bounded pass, inline after a change, safe to run 
     const { co } = await companyWithEndpoint(["leave.requested"]);
     const { fetch, received } = receiver();
     const dates = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10", "2026-11-11"];
-    for (const d of dates) await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: d, dayPortion: "full" });
+    for (const d of dates) await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: d, dayPortion: "full" }));
 
     const runs = await Promise.all([runTick(ctx, { fetch }), runTick(ctx, { fetch }), runTick(ctx, { fetch })]);
     assert.equal(runs.reduce((n, r) => n + r.events, 0), dates.length, "each event dispatched by one tick");
@@ -128,7 +129,7 @@ describe("background tick: one bounded pass, inline after a change, safe to run 
   test("the budget bounds a tick: once it has run out, no new work starts and the summary says so", async () => {
     const { co } = await companyWithEndpoint(["leave.requested"]);
     const { fetch, received } = receiver();
-    await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-12", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-12", dayPortion: "full" }));
     let elapsed = 0;
     // Every clock reading costs 1 s; a 2 s budget lets dispatch run once, then stops.
     const tick = await runTick(ctx, { fetch, budgetMs: 2_000, monotonicNow: () => (elapsed += 1_000) });

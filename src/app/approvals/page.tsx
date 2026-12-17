@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
-import { formatDays, formatInstantDate, formatLeaveDates } from "@/lib/format";
-import { type ApprovalsView, getApprovalTriage } from "@/server/services/approvals";
+import { formatDays, formatLeaveDates } from "@/lib/format";
+import { type ApprovalsView, getApprovalTriage } from "@/modules/approvals";
 import { AppPage } from "@/components/layout/app-page";
 import { NoCompany } from "@/components/layout/no-company";
-import { StatusBadge } from "@/components/leave/status-badge";
 import { Pager } from "@/components/navigation/pager";
 import { TabNav } from "@/components/navigation/tab-nav";
 import { ColorLabel } from "@/components/ui/color-label";
-import { cx, surface } from "@/components/ui/styles";
+import { cx } from "@/components/ui/styles";
 import { requireMemberPage } from "@/app/_lib/page-context";
 import { listHref, pagerLinks, readPageParams } from "@/app/_lib/paging";
 import { ApprovalItem } from "./approval-item";
 import { ApprovalKeys } from "./approval-keys";
+import { Settled } from "./settled";
 
 export const metadata: Metadata = { title: "Approvals · OOOhm" };
 
@@ -113,54 +113,5 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
         </>
       )}
     </AppPage>
-  );
-}
-
-type Decision = Awaited<ReturnType<typeof getApprovalTriage>>["settled"][number];
-
-/** What the person approved or declined in the last `days` days, newest first, each with its status now. */
-function Settled({
-  decisions,
-  days,
-  timeZone,
-  firstPage,
-}: {
-  decisions: readonly Decision[];
-  days: number;
-  timeZone: string;
-  firstPage: boolean;
-}) {
-  if (decisions.length === 0) {
-    return (
-      <p className="text-muted">{firstPage ? `You haven’t decided anything in the last ${days} days.` : "Nothing more on this page."}</p>
-    );
-  }
-  return (
-    <>
-      <p className="text-sm text-muted">What you decided in the last {days} days, newest first.</p>
-      <ul className={cx("divide-y divide-border", surface)}>
-        {decisions.map((d) => (
-          <li key={d.auditId} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 space-y-1">
-              <p className="font-medium break-words">{d.requesterName || d.requesterEmail}</p>
-              <ColorLabel color={d.leaveTypeColor}>{formatLeaveDates(d.startDate, d.endDate, d.dayPortion)}</ColorLabel>
-              <p className="text-sm text-muted">
-                {d.leaveTypeName} · {formatDays(d.days)} · {d.decision === "approved" ? "Approved" : "Declined"} by you on{" "}
-                {formatInstantDate(d.decidedAt, timeZone)}
-              </p>
-              {d.decisionNote && (
-                <p className="text-sm break-words">
-                  <span className="text-muted">Your note: </span>
-                  {d.decisionNote}
-                </p>
-              )}
-            </div>
-            <div className="shrink-0">
-              <StatusBadge status={d.status} />
-            </div>
-          </li>
-        ))}
-      </ul>
-    </>
   );
 }

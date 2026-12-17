@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { CalendarDay } from "@/domain/calendar";
+import type { CalendarDay } from "@/modules/calendar/domain";
 import { normalizeHexColor, readableTextColor } from "@/lib/color";
 
 /** Monday first, as every month grid is. */

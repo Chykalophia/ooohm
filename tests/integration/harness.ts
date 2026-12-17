@@ -21,10 +21,11 @@ import { MIGRATIONS_FOLDER as APP_MIGRATIONS, migrateDatabase, openEmbedded } fr
 import { executeRows } from "@/db/rows";
 import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
-import { STRICT_TARGET_POLICY, type TargetPolicy } from "@/domain/webhook-target";
+import { STRICT_TARGET_POLICY, type TargetPolicy } from "@/modules/integrations/domain";
 import { createSecretBox } from "@/lib/integration-crypto";
+import { createUuidIdGenerator, type IdGenerator } from "@/shared/kernel/id-generator";
 import type { MailMessage, ServiceContext } from "@/server/context";
-import { type AdapterRegistry, createAdapterRegistry } from "@/server/integrations/adapter";
+import { type AdapterRegistry, createAdapterRegistry } from "@/modules/integrations/adapter";
 
 const baseUrl = process.env.TEST_DATABASE_URL;
 
@@ -83,6 +84,7 @@ export async function createTestDatabase(options: { migrationsFolder?: string } 
   const client = postgres(url.toString(), { max: 10, onnotice: () => {} });
   const db = drizzle(client, { schema, casing: "snake_case" });
   await migrate(db, { migrationsFolder: folder });
+  const rls = rlsMode && folder === MIGRATIONS_FOLDER ? await bindServicesUnderRls(db, url, name) : undefined;
 
   return {
     db,
@@ -92,11 +94,46 @@ export async function createTestDatabase(options: { migrationsFolder?: string } 
     query: (strings, ...values) => executeRows(db, sql(strings, ...values)),
     migrate: (to = MIGRATIONS_FOLDER) => migrate(db, { migrationsFolder: to }),
     async drop() {
+      await rls?.close();
       await client.end();
       await admin.unsafe(`drop database if exists "${name}" with (force)`);
+      if (rls) await admin.unsafe(`drop role if exists ${rls.role}`);
       await admin.end();
     },
   };
+}
+
+/**
+ * `TEST_RLS=on` (Postgres only): every suite runs with row-level security on and FORCEd, and
+ * the services in it (whatever `createTestContext` hands a `ServiceContext`) connect as a
+ * restricted login, bound by the fail-closed tenant policies (migration 0032). Fixtures and
+ * assertions keep the superuser handle, so only what the app itself does is checked: a read
+ * or write that names no company, or the wrong one, fails or comes back empty.
+ */
+const rlsMode = process.env.TEST_RLS === "on";
+if (rlsMode && embedded) throw new Error("TEST_RLS=on needs a Postgres server: PGlite runs as one superuser, which RLS does not bind.");
+
+/** The tables the tenant policies protect (the same list as `scripts/rls.mts`). */
+export const RLS_TABLES = ["leave_requests", "leave_request_days", "allowances", "audit_log", "api_keys", "webhook_endpoints"] as const;
+
+/** Service handles by fixture handle, for {@link createTestContext}. */
+const servicesHandle = new WeakMap<Database, Database>();
+
+async function bindServicesUnderRls(db: Database, url: URL, name: string): Promise<{ role: string; close: () => Promise<void> }> {
+  const role = `ooohm_rls_${name.slice("ooohm_test_".length, "ooohm_test_".length + 12)}`;
+  const password = randomUUID();
+  await db.execute(sql.raw(`create role ${role} login password '${password}'`));
+  await db.execute(sql.raw(`grant connect on database "${name}" to ${role}`));
+  await db.execute(sql.raw(`grant usage on schema public to ${role}`));
+  await db.execute(sql.raw(`grant select, insert, update, delete on all tables in schema public to ${role}`));
+  await db.execute(sql.raw(`grant usage, select on all sequences in schema public to ${role}`));
+  for (const table of RLS_TABLES) await db.execute(sql.raw(`alter table ${table} enable row level security, force row level security`));
+  const as = new URL(url);
+  as.username = role;
+  as.password = password;
+  const client = postgres(as.toString(), { max: 10, onnotice: () => {} });
+  servicesHandle.set(db, drizzle(client, { schema, casing: "snake_case" }));
+  return { role, close: () => client.end() };
 }
 
 /** A fresh in-memory PGlite database, migrated the way embedded mode migrates. */
@@ -148,6 +185,7 @@ export function createTestContext(
     issueSignInLink?: (email: string) => Promise<string>;
     adapters?: AdapterRegistry;
     webhookTargets?: TargetPolicy;
+    ids?: IdGenerator;
   } = {},
 ): TestContext {
   const sent: MailMessage[] = [];
@@ -155,7 +193,9 @@ export function createTestContext(
   const queue: (() => Promise<void>)[] = [];
   let scheduled = 0;
   return {
-    db,
+    db: servicesHandle.get(db) ?? db,
+    ...(servicesHandle.has(db) ? { tenantIsolation: true } : {}),
+    ids: options.ids ?? createUuidIdGenerator(),
     appUrl: "https://ooohm.test",
     linkKey: TEST_LINK_KEY,
     now: () => options.now ?? new Date("2026-11-01T15:00:00Z"),

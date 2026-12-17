@@ -1,0 +1,107 @@
+/** @type {import('dependency-cruiser').IConfiguration} */
+module.exports = {
+  forbidden: [
+    { name: "no-circular", severity: "error", from: {}, to: { circular: true } },
+    {
+      name: "domain-is-pure",
+      comment: "The domain imports only itself; no framework, database or vendor packages.",
+      severity: "error",
+      from: { path: "^src/(domain|shared/kernel)/" },
+      to: { pathNot: ["^src/(domain|shared/kernel)/", "^src/shared/lib/result\\.ts$", "^src/modules/[^/]+/domain/"] },
+    },
+    {
+      name: "module-domain-is-pure",
+      comment: "A module domain may use only its own domain, the shared pure domain (src/domain) and the shared kernel.",
+      severity: "error",
+      from: { path: "^src/modules/([^/]+)/domain/" },
+      to: { pathNot: ["^src/modules/$1/domain/", "^src/domain/", "^src/modules/[^/]+/domain/index\\.ts$", "^src/shared/kernel/", "^src/shared/lib/result\\.ts$"] },
+    },
+    {
+      name: "modules-not-to-app",
+      comment: "A module never imports presentation (src/app).",
+      severity: "error",
+      from: { path: "^src/modules/" },
+      to: { path: "^src/app/" },
+    },
+    {
+      name: "no-deep-import-from-outside",
+      comment: "Outside a module, import only its index.ts (@/modules/<m>), never its internals.",
+      severity: "error",
+      from: { path: "^src/", pathNot: "^src/modules/([^/]+)/" },
+      to: { path: "^src/modules/[^/]+/", pathNot: "^src/modules/[^/]+/([a-z-]+|domain/index)\\.ts$" },
+    },
+    {
+      name: "no-deep-import-across-modules",
+      comment: "A module reaches another module only through its index.ts.",
+      severity: "error",
+      from: { path: "^src/modules/([^/]+)/" },
+      to: { path: "^src/modules/([^/]+)/", pathNot: ["^src/modules/$1/", "^src/modules/[^/]+/([a-z-]+|domain/index)\\.ts$"] },
+    },
+    {
+      name: "module-layers-ui",
+      comment: "A module's ui may use application and domain, not infrastructure.",
+      severity: "error",
+      from: { path: "^src/modules/[^/]+/ui/" },
+      to: { path: "^src/modules/[^/]+/infrastructure/" },
+    },
+    {
+      name: "module-layers-application",
+      comment: "Application may use domain (and, in Tier 2, infrastructure); never ui.",
+      severity: "error",
+      from: { path: "^src/modules/[^/]+/application/" },
+      to: { path: "^src/modules/[^/]+/ui/" },
+    },
+    {
+      name: "module-layers-infrastructure",
+      comment: "Infrastructure may use domain; never application or ui.",
+      severity: "error",
+      from: { path: "^src/modules/[^/]+/infrastructure/" },
+      to: { path: "^src/modules/[^/]+/(application|ui)/" },
+    },
+    {
+      name: "app-not-to-infrastructure",
+      comment: "Pages, actions and routes call services, never repositories, the database or vendor SDKs.",
+      severity: "error",
+      from: { path: "^src/app/" },
+      to: {
+        path: ["^src/server/repositories/", "^src/modules/[^/]+/infrastructure/", "^src/db/", "node_modules/(drizzle-orm|postgres|@electric-sql|better-auth|nodemailer)/"],
+        pathNot: "^src/db/types\\.ts$",
+      },
+    },
+    {
+      name: "components-not-to-server",
+      severity: "error",
+      from: { path: "^src/(components|shared/ui)/" },
+      to: { path: ["^src/server/", "^src/db/", "^src/app/", "^src/modules/[^/]+/(application|infrastructure)/", "^src/lib/(env|auth)\\.ts$"] },
+    },
+    {
+      name: "application-not-to-concrete-infrastructure",
+      severity: "error",
+      from: { path: "^src/(server/services|modules/[^/]+/application)/" },
+      to: { path: ["^src/db/(index|connect)", "^src/lib/(env|auth|mail)", "node_modules/(nodemailer|better-auth|next|postgres|@electric-sql)/"] },
+    },
+    {
+      name: "vendor-sdk-only-in-infrastructure",
+      comment: "Vendor SDKs are imported only in infrastructure files. The two lib exceptions are the Better Auth policy adapter and its database-backed sign-in limiter.",
+      severity: "error",
+      from: {
+        path: "^src/",
+        pathNot: [
+          "^src/db/",
+          "^src/lib/(auth|auth-policy|auth-client|sign-in-throttle)\\.ts$",
+          "^src/lib/mail/smtp\\.ts$",
+          "^src/server/(repositories/|runtime\\.ts$|admin/|identity/)",
+          "^src/modules/[^/]+/infrastructure/",
+        ],
+      },
+      to: { path: "node_modules/(nodemailer|better-auth|@better-auth|postgres|@electric-sql|drizzle-orm)/" },
+    },
+  ],
+  options: {
+    tsConfig: { fileName: "tsconfig.json" },
+    tsPreCompilationDeps: true,
+    doNotFollow: { path: "node_modules" },
+    includeOnly: "^(src|node_modules)",
+    enhancedResolveOptions: { exportsFields: ["exports"], conditionNames: ["import", "require", "node", "default", "types"] },
+  },
+};

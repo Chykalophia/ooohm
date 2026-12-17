@@ -13,9 +13,9 @@ Nine phases, **A0 to A8**, each shipped as one or more PRs that keep the app's b
    green, then the refactor. The "Tests first" lists below are written before any production code in that phase.
 3. **Moves are renames.** A file move PR contains moves, import rewrites and a temporary re-export at the old path,
    nothing else. Behaviour changes are never mixed into a move.
-4. **Baseline, then burn down.** Each new fitness rule ships with a recorded baseline of today's violations
-   (`.dependency-cruiser-known-violations.json`, `eslint` suppressions file). CI fails only on **new** violations;
-   each phase's exit criteria shrink the baseline.
+4. **Baseline, then burn down.** Dependency rules ship with a recorded baseline of today's violations
+   (`.dependency-cruiser-known-violations.json`); code-size rules start as non-blocking ESLint warnings and become
+   errors only at A7. CI fails only on new dependency violations; each phase's exit criteria shrink the baseline.
 5. **Docs move with code.** `ARCHITECTURE.md`, `AGENTS.md`, the module's `README.md` and `docs/architecture.md` are
    updated in the PR that changes the structure they describe.
 
@@ -44,18 +44,22 @@ Nine phases, **A0 to A8**, each shipped as one or more PRs that keep the app's b
 
 0. Change `pnpm test` to `tsx … --test "tests/unit/**/*.test.ts" "tests/architecture/**/*.test.ts"` so the new
    architecture tests run with the unit suite (and in CI) without dropping any unit test.
-1. Add devDependencies `dependency-cruiser` and `madge`; commit `.dependency-cruiser.cjs`
+1. Add devDependency `dependency-cruiser`; commit `.dependency-cruiser.cjs`
    ([draft](04-fitness-functions.md#draft-dependency-cruiser-config)) with `no-circular: error` and a recorded baseline
-   of the 5 cycles and the one accepted Better Auth mount-route edge.
+   of current cycles. `pnpm madge` (no baseline) already reports 0 cycles and runs in CI from A0;
+   dependency-cruiser finds cycle edges that `madge` does not report, so its baseline is not empty.
 2. Add `pnpm arch` (`depcruise src --config --ignore-known`) and `pnpm arch:baseline`.
-3. Add ESLint size rules as **warnings** with today's offenders suppressed: `max-lines` 100 for `actions.ts` /
+3. Add ESLint size rules as **warnings** (existing offenders remain visible and non-blocking in A0): `max-lines` 100 for `actions.ts` /
    `route.ts`, `max-lines-per-function` 50 for `src/server/**`, `src/domain/**`, actions and routes, `max-lines` 500
    for use-case files. `.tsx` components get `max-lines-per-function` 150 (markup is long by nature; logic is not).
 4. Add `.github/workflows/ci.yml`: install → `typecheck` → `lint` → `arch` (cycles enforced here, through the
-   dependency-cruiser baseline; `madge` joins CI in A1, once it can report 0) → `test` → `test:integration:embedded` →
+   dependency-cruiser baseline; `pnpm madge` must report 0) → `test:coverage` → `test:integration:embedded` →
    `test:integration` against a Postgres 16 service → `build` (dummy secrets, as in the repo memory notes). Required
-   on `main`.
-5. Add `ARCHITECTURE.md`, the AGENTS.md "Architecture standard" section and ADRs 0001–0012 (this PR).
+   on `main`. The unit and architecture test step also reports coverage (Node's built-in `--experimental-test-coverage`, printed in
+   the job log by `pnpm test:coverage`). It is a report only: no threshold, nothing fails on it.
+   Also add `docs/configuration.md`: the three env readers, where to add a variable and the files to update (the
+   reader's schema, `.env.example` / `.env.production.example` and the compose files).
+5. Add `ARCHITECTURE.md`, the AGENTS.md "Architecture standard" section and ADRs 0001–0014 (this PR; 0013 caching and 0014 infrastructure as code came from the handoff and are not A0 exit criteria).
 6. Record the DORA baseline in `docs/architecture-plan/dora-baseline.md`, from GitHub and Vercel history for the
    90 days before A0 merges: deployments to production per week (Vercel `ooohm` production deployments), median
    lead time from a PR's first commit to its merge (merged PRs on `main`), change-failure rate (production
@@ -66,8 +70,9 @@ Nine phases, **A0 to A8**, each shipped as one or more PRs that keep the app's b
 
 - CI runs on every PR and is required for merge; all jobs green on `main`.
 - `pnpm arch` passes with the baseline and fails on a planted violation (the fitness test proves it).
-- ADR-0001 … 0012 accepted or amended by the owner.
-- `dora-baseline.md` committed with the four numbers and the queries that produced them.
+- ADR-0001 … 0012 accepted or amended by the owner (0013 and 0014 stay Proposed).
+- `dora-baseline.md` committed with the four numbers and the queries that produced them (`scripts/dora.mjs`).
+- CI prints a test-coverage report on every PR (no numeric threshold), and `docs/configuration.md` exists.
 
 **Fitness functions added:** dependency-cruiser (all rules, baseline), `no-circular: error`, server-only check,
 guarded-actions and guarded-routes checks, size-limit warnings.
@@ -84,7 +89,8 @@ guarded-actions and guarded-routes checks, size-limit warnings.
   `err({ code, message, details })`; anything else rethrows).
 - `tests/unit/action-pipeline.test.ts` (extend): a `work` that **returns** `err({ code: "insufficient_balance", … })`
   produces exactly the same `FormState` as one that **throws** the same `DomainError` today. Same for
-  `runStateAction` and `runActionThenGo`, and for the API handler's status mapping (`not_found` → 404, …).
+  `runStateAction` and `runActionThenGo`, and for the API handler: returned errors preserve the existing thrown-error
+  status and response mapping.
 - `tests/unit/ids.test.ts`: branded `CompanyId`, `UserId`, `LeaveRequestId` parse from strings (`parseUserId`) and
   reject non-UUIDs; a type-level test (`// @ts-expect-error`) that a `UserId` is not assignable to a `CompanyId`.
 - `tests/unit/id-generator.test.ts`: `ctx.ids.next()` is used by the fake context; a sequence generator for tests.
@@ -98,15 +104,15 @@ guarded-actions and guarded-routes checks, size-limit warnings.
    `DomainError` (both map through the existing `messageForError`). This is what lets modules migrate one by one.
 3. Break the cycles: move `DeletionBlockers` (and every error-detail type) into `domain/error-details.ts` with no
    imports; split `integrations/adapter.ts` into `adapter.ts` (the port) and `registry.ts` (imports `installed.ts`);
-   merge `email-approval` into the approvals module boundary (cycle 5 disappears when `approvals` and
-   `approval-routing` both live in `modules/approvals`).
+   move `approveLinkFor` to a dependency-light `approve-link.ts` and keep the email-approval re-export until A4
+   moves approvals into its module.
 4. Add `ids: IdGenerator` to `ServiceContext`; replace the 7 `randomUUID()` call sites in services.
 5. Branded IDs in `src/shared/kernel/ids.ts`, adopted at the edges first (`toActor`, route params, zod schemas with
    `.brand()`), then inward module by module.
 6. Add `--conditions=react-server` to every script invocation that lacks it (`db:migrate`, `db:seed`, and both
    commands in `vercel-build`), and prove it with a test that runs `scripts/seed.mts --if-production` against PGlite.
    Only then add `import "server-only"` to every server file (mechanical; shrink the A0 allow-list to zero).
-7. Add `pnpm madge` (`madge --circular --extensions ts,tsx src`) to CI now that it reports 0.
+7. Keep `pnpm madge` (added to CI in A0) at 0 as modules move.
 
 **Exit criteria**
 
@@ -134,7 +140,7 @@ Pilots: **reports** (a pure query module: read model, DTOs, no writes) and **org
   `infrastructure` **except** through the composition root in Tier 3, and directly in Tier 2 for repositories).
 - `tests/unit/modules/reports/report-dto.test.ts`: `toLeaveReportDTO(report)` returns only the fields the page shows
   (pinned with a snapshot).
-- `tests/unit/modules/organisation/levels-policy.test.ts`: `canManageLevels(actor)`.
+- `tests/unit/modules/organisation/levels-policy.test.ts`: `canManageLevels(actor)` (in the domain; not exported from the module).
 - Keep `tests/integration/reports.test.ts` and the levels assertions in `allowance-rules.test.ts` unchanged; they
   must pass through `@/modules/reports` and `@/modules/organisation` after the move.
 
@@ -147,16 +153,25 @@ Pilots: **reports** (a pure query module: read model, DTOs, no writes) and **org
    (372 lines) into `ui/report-presenter.ts`. The page drops under 150 lines.
 2. Same for levels in `src/modules/organisation/`.
 3. Document the template in `src/modules/README.md` and ADR-0009.
+4. Write `docs/module-onboarding.md`: how to add a module from the template, step by step (tier, folders, public
+   `index.ts`, tests first, fitness rules). It links ADR-0009.
 
 **Exit criteria**
 
 - `src/app/reports/page.tsx` ≤ 150 lines; it imports only `@/modules/reports` and `@/shared/*`.
 - Both pilot modules have a README stating their public API; nothing imports their internals.
+- `docs/module-onboarding.md` exists and matches what the pilots actually look like.
 - `no-deep-import-*` and `module-layers` are errors with an empty baseline for `src/modules/**`.
 
 ---
 
 ## A3. Tier 3: leave
+
+> **As built.** Each use case became a core over its own ports (`CancelLeavePorts` and `cancelLeaveCore`, and the
+> same for submit, add and remove on behalf, recount and approvals' decide), each tested on a fake world in
+> `tests/support/`. The aggregate, `DateRange`/`DayCount`, `LeaveRequestRepository` and its Drizzle store were built
+> but never called by a use case, so they were removed; the cores call the existing domain rules directly. See
+> `src/modules/leave/README.md`.
 
 **Goal:** the leave request is an aggregate whose rules live in one place and are tested without a database.
 
@@ -206,6 +221,10 @@ Pilots: **reports** (a pure query module: read model, DTOs, no writes) and **org
 - No exported `Row` type from the module; all functions ≤ 50 lines; every use case returns `ServiceResult`.
 
 ## A4. Tier 3: approvals
+
+> **As built.** Submit routes through its own port over `approvalRuleFor(mode)` and `loadApprovalContext`; the
+> `ApprovalRouter` port and `createApprovalRouter` had no caller and were removed. `ApprovalContextReader` stays as the
+> seam its contract test runs `loadApprovalContext` through.
 
 **Tests first:** `approver-for.test.ts` (manager → department manager → oldest other admin; self-approve), the
 reassignment cases (approver deactivated, demoted, manager changed, new admin can take an admin-routed request),
@@ -281,6 +300,8 @@ module has a README; service-to-service edges (101 today) are 0; cross-module ed
 3. The leave preview's `fetch` moves into a `useLeavePreview` hook in `modules/leave/ui` (the only client data
    fetch; no TanStack Query, ADR-0008).
 4. Per-person rate limit on server actions in the pipeline (cross-cutting), reusing `src/lib/rate-limit.ts`.
+5. Keep the "API change policy" in `docs/api.md` (written in A0) true as DTOs move: a DTO change that alters `/api/v1` output follows
+   that policy (additive only within v1; anything else needs `/api/v2`), and `openapi.ts` and `docs/api.md` change together.
 
 **Exit:** no action/route file over 100 lines, no function over 50 outside `.tsx`; every module's `index.ts`
 exports only use cases, queries, DTO types and policies (ADR-0009), never a row type or anything from
@@ -289,6 +310,11 @@ exports only use cases, queries, DTO types and policies (ADR-0009), never a row 
 ---
 
 ## A8. Data security, strictness, end-to-end, burn-down to zero
+
+> **As built (RLS).** Migration 0032 makes the tenant policies fail closed, as `05-roles-and-rls-proposal.md` approved:
+> a transaction sees only the company it names, or every company for a reason listed in `src/db/tenant-scope.ts`.
+> `DATABASE_RLS=on` makes reads run through `withCompany`; `TEST_RLS=on` runs the Postgres suites as a restricted login
+> with the policies forced.
 
 **Tests first**
 
@@ -346,3 +372,9 @@ exports only use cases, queries, DTO types and policies (ADR-0009), never a row 
 
 A4 and A5 can run in parallel after A3. A6 modules that don't touch leave (holidays, organisation, notifications,
 audit) can start right after A2.
+
+> **A7 note (taint):** `server/identity` was never created, so the user object is tainted where it is loaded for every
+> page and action: `currentUser()` in `src/lib/auth.ts`, through `src/lib/taint.ts`. It needs `experimental.taint` in
+> `next.config.ts`, which moves the app directory to React's experimental channel. The test is the e2e journey
+> `tests/e2e/taint.spec.ts`, against `src/app/taint-probe` (a 404 unless `OOOHM_TAINT_PROBE=1`). Rows loaded by
+> repositories (`findPerson` and the like) are not tainted: they are copied into DTOs before pages see them.

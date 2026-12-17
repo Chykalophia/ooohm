@@ -6,12 +6,13 @@ import { formatRequestCost } from "@/lib/format";
 import { log } from "@/lib/log";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { serviceContext } from "@/server/runtime";
-import { previewLeaveRequest } from "@/server/services/balances";
-import { previewLeaveFor } from "@/server/services/leave-on-behalf";
-import { draftCoverage } from "@/server/services/also-off";
+import { previewLeaveRequest } from "@/modules/balances";
+import { previewLeaveFor } from "@/modules/leave";
+import { draftCoverage } from "@/modules/calendar";
 import { type LeavePreviewResponse, leaveDraftSchema, readDraftFields } from "@/app/_lib/leave-input";
 import { addForMessages } from "@/app/_lib/leave-for-messages";
 import { messageFor, messageForError } from "@/app/_lib/run-action";
+import { withCompany } from "@/server/tenant";
 
 /**
  * Previews per person per minute. The form asks at most once per 300 ms pause, so
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   // It is advisory, so a failed lookup keeps the cost line rather than failing the preview.
   const withCoverage = async (message: string, userId: string) => {
     try {
-      const coverage = await draftCoverage(ctx.db, actor.companyId, userId, parsed.data);
+      const coverage = await withCompany(ctx, actor.companyId, (c) => draftCoverage(c.db, actor.companyId, userId, parsed.data));
       return coverage ? `${message} ${coverage}` : message;
     } catch (err) {
       log.error({ err }, "leave_preview_coverage_failed");

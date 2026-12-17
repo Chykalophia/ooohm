@@ -1,10 +1,10 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { PERSON_NAME_MAX_LENGTH } from "@/domain/people";
-import { followsDarkMode, THEMES } from "@/domain/appearance";
+import { PERSON_NAME_MAX_LENGTH } from "@/modules/people/domain";
+import { followsDarkMode, THEMES } from "@/modules/organisation/domain";
 import { COLOR_MODES, type ColorMode } from "@/domain/color-mode";
 import { formatInstantDate, ROLE_LABEL } from "@/lib/format";
-import { getAccount } from "@/server/services/account";
+import { getAccount } from "@/modules/people";
 import { ActionForm } from "@/components/forms/action-form";
 import { AppPage } from "@/components/layout/app-page";
 import { NoCompany } from "@/components/layout/no-company";

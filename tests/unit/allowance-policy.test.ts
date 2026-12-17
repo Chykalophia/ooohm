@@ -11,7 +11,7 @@ import {
   type LeaveTypeAllowanceSettings,
   remainingAfter,
   resolveAllowancePolicy,
-} from "@/domain/allowance-policy";
+} from "@/modules/balances/domain";
 import { isDomainError } from "@/domain/errors";
 
 const policy = new AnnualCalendarYearPolicy();

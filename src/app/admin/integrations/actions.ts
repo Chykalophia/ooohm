@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { formatCount } from "@/lib/format";
-import { syncAdapterNow } from "@/server/services/integrations";
+import { syncAdapterNow } from "@/modules/integrations";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
 

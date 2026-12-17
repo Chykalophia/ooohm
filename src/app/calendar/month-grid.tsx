@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { fromEpochDay, toEpochDay } from "@/domain/calendar-date";
-import type { CalendarDay, CalendarViewEntry } from "@/domain/calendar";
+import type { CalendarDay, CalendarViewEntry } from "@/modules/calendar/domain";
 import { formatLeaveDates, formatLongDate } from "@/lib/format";
 import { IDLE } from "@/components/forms/form-state";
 import { LeaveChip } from "@/components/leave/leave-chip";
 import { cx, selectClass, subtleButton } from "@/components/ui/styles";
-import { type LeaveTypeOption, LeavePreviewLine, SubmitRow, useLeavePreview, useRequestAction } from "@/app/request-leave-form";
+import { type LeaveTypeOption, LeavePreviewLine, SubmitRow, useRequestAction } from "@/app/request-leave-form";
+import { useLeavePreview } from "@/modules/leave/ui";
 
 const WEEKDAYS = [
   ["Mon", "Monday"],
@@ -52,6 +53,99 @@ type Range = { start: string; end: string };
 
 function ordered(a: string, b: string): Range {
   return a <= b ? { start: a, end: b } : { start: b, end: a };
+}
+
+/** While a drag is on, the next pointer release or cancel anywhere ends it. */
+function useStopDragging(dragging: boolean, setDragging: (dragging: boolean) => void) {
+  useEffect(() => {
+    if (!dragging) return;
+    const stop = () => setDragging(false);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    return () => {
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+  }, [dragging, setDragging]);
+}
+
+function WeekdayHeader() {
+  return (
+    <thead>
+      <tr>
+        {WEEKDAYS.map(([short, long]) => (
+          <th
+            key={short}
+            scope="col"
+            className="border-b border-border bg-surface px-2 py-2 text-left text-xs font-medium tracking-wide text-muted uppercase"
+          >
+            <abbr title={long} className="no-underline">
+              {short}
+            </abbr>
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+}
+
+/** What shows in a day's cell: its number, holiday and leave chips. */
+function DayContent({
+  day,
+  numberClass,
+  onKeyDown,
+}: {
+  day: CalendarDay<CalendarViewEntry>;
+  numberClass: string;
+  onKeyDown: (e: React.KeyboardEvent, date: string) => void;
+}) {
+  return (
+    /* Clicks on the number or holiday fall through to the day; the chips take their own. */
+    <div className="pointer-events-none relative flex min-h-24 flex-col gap-1 p-1.5">
+      <span
+        aria-hidden
+        className={cx(
+          "inline-flex h-6 w-6 items-center justify-center rounded-full text-xs tabular-nums",
+          day.isToday ? "bg-accent font-semibold text-accent-foreground" : numberClass,
+        )}
+      >
+        {Number(day.date.slice(8))}
+      </span>
+      {day.holiday && (
+        <span aria-hidden className="truncate text-xs text-muted" title={day.holiday}>
+          {day.holiday}
+        </span>
+      )}
+      {day.entries.length > 0 && (
+        // Arrow keys on a chip move between days too, so they keep working
+        // in the grid wherever Tab has put focus.
+        <ul className="space-y-1" onKeyDown={(e) => onKeyDown(e, day.date)}>
+          {day.entries.map((entry) => (
+            <li key={entry.id} className="pointer-events-auto">
+              {entry.isMine ? (
+                <LeaveChip entry={entry} href={`/requests/${entry.id}`} />
+              ) : (
+                <LeaveChip entry={entry} personName={entry.personName} href={`/team/${entry.userId}`} />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Above the month, so people read how it works before they try it. It never changes
+ * while days are picked, so the grid never moves under the pointer; "Sent" news goes
+ * under the month instead.
+ */
+function RequestHint() {
+  return (
+    <p className="text-sm text-muted">
+      Drag across days, or pick a first and a last day, to ask for time off. With a keyboard, use the arrow keys and Enter, or Shift with an arrow to stretch.
+    </p>
+  );
 }
 
 /**
@@ -99,16 +193,7 @@ export function MonthGrid({
     setEnd(null);
   }
 
-  useEffect(() => {
-    if (!dragging) return;
-    const stop = () => setDragging(false);
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
-    return () => {
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
-    };
-  }, [dragging]);
+  useStopDragging(dragging, setDragging);
 
   // With one day picked, picking another stretches to it, so a range needs neither a drag
   // nor Shift (WCAG 2.5.7). A pick after a range starts again. Returns whether it stretched
@@ -150,35 +235,12 @@ export function MonthGrid({
 
   return (
     <div className="space-y-4">
-      {/*
-        Above the month, so people read how it works before they try it. It never changes
-        while days are picked, so the grid never moves under the pointer; "Sent" news goes
-        under the month instead.
-      */}
-      {canRequest && (
-        <p className="text-sm text-muted">
-          Drag across days, or pick a first and a last day, to ask for time off. With a keyboard, use the arrow keys and Enter, or Shift with an arrow to stretch.
-        </p>
-      )}
+      {canRequest && <RequestHint />}
       {/* A grid, not a plain table: screen readers then pass the arrow keys to it (focus
           mode) instead of reading the page with them, so moving between days works. */}
       <table role="grid" className="w-full table-fixed border-separate border-spacing-0 overflow-hidden rounded-2xl border border-border">
         <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr>
-            {WEEKDAYS.map(([short, long]) => (
-              <th
-                key={short}
-                scope="col"
-                className="border-b border-border bg-surface px-2 py-2 text-left text-xs font-medium tracking-wide text-muted uppercase"
-              >
-                <abbr title={long} className="no-underline">
-                  {short}
-                </abbr>
-              </th>
-            ))}
-          </tr>
-        </thead>
+        <WeekdayHeader />
         <tbody>
           {weeks.map((week, w) => (
             <tr key={week[0]?.date ?? w}>
@@ -232,38 +294,7 @@ export function MonthGrid({
                         canRequest ? "cursor-pointer hover:bg-accent/5" : "cursor-default",
                       )}
                     />
-                    {/* Clicks on the number or holiday fall through to the day; the chips take their own. */}
-                    <div className="pointer-events-none relative flex min-h-24 flex-col gap-1 p-1.5">
-                      <span
-                        aria-hidden
-                        className={cx(
-                          "inline-flex h-6 w-6 items-center justify-center rounded-full text-xs tabular-nums",
-                          day.isToday ? "bg-accent font-semibold text-accent-foreground" : style.number,
-                        )}
-                      >
-                        {Number(day.date.slice(8))}
-                      </span>
-                      {day.holiday && (
-                        <span aria-hidden className="truncate text-xs text-muted" title={day.holiday}>
-                          {day.holiday}
-                        </span>
-                      )}
-                      {day.entries.length > 0 && (
-                        // Arrow keys on a chip move between days too, so they keep working
-                        // in the grid wherever Tab has put focus.
-                        <ul className="space-y-1" onKeyDown={(e) => onKeyDown(e, day.date)}>
-                          {day.entries.map((entry) => (
-                            <li key={entry.id} className="pointer-events-auto">
-                              {entry.isMine ? (
-                                <LeaveChip entry={entry} href={`/requests/${entry.id}`} />
-                              ) : (
-                                <LeaveChip entry={entry} personName={entry.personName} href={`/team/${entry.userId}`} />
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
+                    <DayContent day={day} numberClass={style.number} onKeyDown={onKeyDown} />
                   </td>
                 );
               })}

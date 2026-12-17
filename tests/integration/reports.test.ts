@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Database } from "@/db/types";
 import { isDomainError } from "@/domain/errors";
-import { exportLeaveReport, getLeaveReport } from "@/server/services/reports";
+import { exportLeaveReport, getLeaveReport } from "@/modules/reports/application/queries/get-leave-report";
 import { addLeaveType, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 

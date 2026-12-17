@@ -1,9 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { MAX_ALLOWANCE_DAYS } from "@/domain/leave-type-settings";
+import { MAX_ALLOWANCE_DAYS } from "@/modules/balances/domain";
 import { formatCount } from "@/lib/format";
-import { removeAllowanceRule, setAllowanceRule } from "@/server/services/admin-allowance-rules";
+import { removeAllowanceRule, setAllowanceRule } from "@/modules/balances";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";

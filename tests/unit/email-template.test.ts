@@ -7,7 +7,7 @@ import {
   normalizeEmailCopy,
   templateVariables,
   unknownVariables,
-} from "@/domain/email-template";
+} from "@/modules/notifications/domain";
 import { DomainError } from "@/domain/errors";
 
 test("a template's variables are the names in double braces, spaces allowed inside", () => {

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { z } from "zod";
-import { groupHolidays, HOLIDAY_NAME_MAX_LENGTH, HOLIDAY_RANGE_MAX_DAYS, HOLIDAY_YEAR_MAX, HOLIDAY_YEAR_MIN } from "@/domain/holidays";
+import { groupHolidays, HOLIDAY_NAME_MAX_LENGTH, HOLIDAY_RANGE_MAX_DAYS, HOLIDAY_YEAR_MAX, HOLIDAY_YEAR_MIN } from "@/modules/holidays/domain";
 import { formatCount, formatLeaveDates, formatLongDate } from "@/lib/format";
-import { listHolidaysForAdmin } from "@/server/services/admin-holidays";
+import { listHolidaysForAdmin } from "@/modules/holidays";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { requireAdminPage } from "@/app/_lib/page-context";
 import { Card, Item, ItemList } from "@/components/ui/card";
@@ -63,7 +63,7 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
             const when = single ? formatLongDate(g.startDate) : `${formatLeaveDates(g.startDate, g.endDate)} · ${formatCount(g.days.length, "day", "days")}`;
             const onDates = single ? "on that date" : "on those dates";
             return (
-              <Item key={g.days[0].id} className="space-y-3">
+              <Item key={g.days[0]!.id} className="space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="font-medium break-words">{g.name}</p>
                   <p className="text-sm text-muted">{when}</p>

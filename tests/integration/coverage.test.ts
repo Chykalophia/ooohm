@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { createDepartment, listDepartmentsForAdmin, setDepartmentLimit } from "@/server/services/admin-departments";
-import { draftCoverage } from "@/server/services/also-off";
-import { getApprovalTriage } from "@/server/services/approvals";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
+import { createDepartment, listDepartmentsForAdmin, setDepartmentLimit } from "@/modules/organisation";
+import { draftCoverage } from "@/modules/calendar";
+import { getApprovalTriage } from "@/modules/approvals";
+import { submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 const NOW = new Date("2026-11-03T09:00:00Z");
 
@@ -78,8 +79,8 @@ describe("coverage limits", { skip }, () => {
     await setDepartmentLimit(ctx, boss, design.id, 2);
 
     // Ana is approved Tue to Thu; Bo is pending on Wed. Pending counts.
-    const anaReq = await submitLeaveRequest(ctx, ana, day(co.pto, "2026-11-10", "2026-11-12"));
-    await submitLeaveRequest(ctx, bo, day(co.pto, "2026-11-11"));
+    const anaReq = await unwrapped(submitLeaveRequest(ctx, ana, day(co.pto, "2026-11-10", "2026-11-12")));
+    await unwrapped(submitLeaveRequest(ctx, bo, day(co.pto, "2026-11-11")));
     assert.equal(await draftCoverage(t.db, co.companyId, cy.id, day(co.pto, "2026-11-09")), null, "Monday: only Cy");
     assert.equal(await draftCoverage(t.db, co.companyId, cy.id, day(co.pto, "2026-11-10")), null, "Tuesday: Ana and Cy, at the limit");
     assert.equal(
@@ -91,7 +92,7 @@ describe("coverage limits", { skip }, () => {
 
     await ctx.settle();
     ctx.sent.length = 0;
-    const cyReq = await submitLeaveRequest(ctx, cy, day(co.pto, "2026-11-11", "2026-11-12"));
+    const cyReq = await unwrapped(submitLeaveRequest(ctx, cy, day(co.pto, "2026-11-11", "2026-11-12")));
     assert.equal(cyReq.status, "pending", "a warning never blocks");
     await ctx.settle();
     const review = ctx.sent.find((m) => m.to === boss.email);

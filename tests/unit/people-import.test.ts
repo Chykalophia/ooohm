@@ -11,7 +11,7 @@ import {
   peopleImportSampleCsv,
   planPeopleImport,
   readPeopleCsv,
-} from "@/domain/people-import";
+} from "@/modules/people/domain";
 
 const NO_FACTS: ImportFacts = { members: new Map(), takenEmails: new Set(), departments: new Map() };
 

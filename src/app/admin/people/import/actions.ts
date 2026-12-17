@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { type DomainError, isDomainError } from "@/domain/errors";
-import { importPeople, PEOPLE_IMPORT_HOURLY_LIMIT, previewPeopleImport } from "@/server/services/admin-people-import";
+import { importPeople, PEOPLE_IMPORT_HOURLY_LIMIT, previewPeopleImport } from "@/modules/people";
 import { adminStateAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";
-import { type ImportState, previewRows } from "./import-state";
+import { type ImportState, importedMessage, previewRows } from "./import-state";
 
 /** Largest file accepted: far more than the row limit needs, well inside a server action's body limit. */
 const MAX_FILE_BYTES = 512 * 1024;
@@ -74,13 +74,7 @@ export async function peopleImportAction(_prev: ImportState, formData: FormData)
         // The page keeps showing the outcome; this only drops cached copies of other
         // pages (People), so going back shows the new people.
         refresh();
-        if (result.added === 0) {
-          return { status: "imported", id: randomUUID(), message: "Nobody was added: everyone in the file already has an account." };
-        }
-        const people = `${result.added} ${result.added === 1 ? "person" : "people"}`;
-        const departments = result.departmentsCreated > 0 ? ` and ${result.departmentsCreated} ${result.departmentsCreated === 1 ? "department" : "departments"}` : "";
-        const invites = input.sendInvites ? " Each will get an email with a sign-in link." : " No invites were sent; they can sign in from the sign-in page.";
-        return { status: "imported", id: randomUUID(), message: `Added ${people}${departments}.${invites}` };
+        return { status: "imported", id: randomUUID(), message: importedMessage(result, input.sendInvites) };
       } catch (err) {
         const message = isDomainError(err) ? refusalOf(err) : null;
         if (message === null) throw err;

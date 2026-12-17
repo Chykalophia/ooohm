@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { getCompanySettings, updateCompanySettings } from "@/server/services/admin-company";
-import { cancelLeaveRequest, getDashboard, submitLeaveRequest } from "@/server/services/leave-requests";
+import { getCompanySettings, updateCompanySettings } from "@/modules/organisation";
+import { cancelLeaveRequest, getDashboard, submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, auditFor, companyAudit, companyEvents, decidable, eventsFor, requestsOf, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 // Heads-up time off: an admin turns approval off for the whole company, so people tell
 // the company they're off instead of asking. Dates: 2026-11-02 is a Monday.
@@ -45,13 +46,13 @@ describe("heads-up time off (approval turned off)", { skip }, () => {
     const ctx = createTestContext(t.db, { now });
     const { ana, manager } = co.people;
 
-    const req = await submitLeaveRequest(ctx, ana, {
+    const req = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-11-02",
       endDate: "2026-11-04",
       dayPortion: "full",
       note: "Off to the coast",
-    });
+    }));
     assert.equal(req.status, "approved");
     assert.equal(req.approverId, ana.id, "nobody else decided it, so nobody else is named as its approver");
     assert.equal(req.decidedAt?.toISOString(), now.toISOString());
@@ -81,7 +82,7 @@ describe("heads-up time off (approval turned off)", { skip }, () => {
   test("with nobody to tell, the time off is still booked: approval off never blocks a request", async () => {
     const co = await headsUpCompany({ ana: {} });
     const ctx = createTestContext(t.db);
-    const req = await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-03", dayPortion: "full" });
+    const req = await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-03", dayPortion: "full" }));
     assert.equal(req.status, "approved");
     await ctx.settle();
     assert.deepEqual(ctx.sent.map((m) => m.to), [co.people.ana.email]);
@@ -92,7 +93,7 @@ describe("heads-up time off (approval turned off)", { skip }, () => {
     const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 1 });
     const ctx = createTestContext(t.db);
     await rejectsWith(
-      submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-03", dayPortion: "full" }),
+      unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-03", dayPortion: "full" })),
       "insufficient_balance",
     );
     assert.deepEqual(await requestsOf(t.db, co.people.ana.id), []);
@@ -101,11 +102,11 @@ describe("heads-up time off (approval turned off)", { skip }, () => {
   test("cancelling booked time off tells the manager too", async () => {
     const co = await headsUpCompany({ manager: { role: "manager" }, ana: { managerKey: "manager" } });
     const ctx = createTestContext(t.db);
-    const req = await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-05", dayPortion: "full" });
+    const req = await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-05", dayPortion: "full" }));
     await ctx.settle();
     ctx.sent.length = 0;
 
-    await cancelLeaveRequest(ctx, co.people.ana, req.id);
+    await unwrapped(cancelLeaveRequest(ctx, co.people.ana, req.id));
     await ctx.settle();
     assert.deepEqual(ctx.sent.map((m) => [m.to, m.subject]), [
       [co.people.ana.email, "Your time off request was cancelled"],
@@ -123,7 +124,7 @@ describe("heads-up time off (approval turned off)", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, manager: { role: "manager" }, ana: { managerKey: "manager" } });
     const ctx = createTestContext(t.db);
     const { boss, ana, manager } = co.people;
-    const waiting = await submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-09", dayPortion: "full" });
+    const waiting = await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-09", dayPortion: "full" }));
     assert.equal(waiting.status, "pending");
 
     const { company } = await getCompanySettings(ctx, boss);
@@ -134,7 +135,7 @@ describe("heads-up time off (approval turned off)", { skip }, () => {
     assert.equal(stillWaiting.status, "pending", "switching approval off decides nothing by itself");
     assert.equal(stillWaiting.approverId, manager.id);
 
-    const booked = await submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-10", dayPortion: "full" });
+    const booked = await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-10", dayPortion: "full" }));
     assert.equal(booked.status, "approved");
 
     // Saving the form without the field (an older client) leaves the setting as it is.
@@ -142,7 +143,7 @@ describe("heads-up time off (approval turned off)", { skip }, () => {
     assert.equal(kept.company.approvalMode, "heads_up");
 
     await updateCompanySettings(ctx, boss, { ...settingsOf(saved.company), approvalMode: "required" });
-    const asked = await submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-11", dayPortion: "full" });
+    const asked = await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-11", dayPortion: "full" }));
     assert.equal(asked.status, "pending");
 
     const audit = await companyAudit(t.db, co.companyId, "company.");

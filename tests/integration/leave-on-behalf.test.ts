@@ -3,14 +3,15 @@ import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { isDomainError } from "@/domain/errors";
-import { cancelLeaveRequest, getDashboard } from "@/server/services/leave-requests";
+import { cancelLeaveRequest, getDashboard } from "@/modules/leave";
 import { LEAVE_ADD_REFUSED_AUDIT_ACTION } from "@/domain/events";
-import { addLeaveFor, previewLeaveFor, REFUSED_ADD_LIMIT, removeLeaveFor } from "@/server/services/leave-on-behalf";
-import { runYearRollover } from "@/server/services/rollover";
-import { getTeamMember } from "@/server/services/team-member";
+import { addLeaveFor, previewLeaveFor, REFUSED_ADD_LIMIT, removeLeaveFor } from "@/modules/leave";
+import { runYearRollover } from "@/modules/balances";
+import { getTeamMember } from "@/modules/people";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, allowancesOf, auditFor, companyAudit, eventsFor, requestsOf, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 // Dates: 2026-11-02 is a Monday; 2026-11-26 (Thu) is the seeded holiday.
 const now = new Date("2026-11-01T12:00:00Z");
@@ -38,7 +39,7 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
     const ctx = createTestContext(t.db, { now });
     const { mo, ana } = co.people;
 
-    const req = await addLeaveFor(ctx, mo, ana.id, { leaveTypeId: co.pto, ...week, note: " Called in sick " });
+    const req = await unwrapped(addLeaveFor(ctx, mo, ana.id, { leaveTypeId: co.pto, ...week, note: " Called in sick " }));
     assert.equal(req.userId, ana.id);
     assert.equal(req.status, "approved");
     assert.equal(req.approverId, mo.id);
@@ -67,7 +68,7 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
     assert.match(ctx.sent[0].text, /Note: “Called in sick”/);
 
     // It is hers: she can cancel it like any request of her own.
-    const cancelled = await cancelLeaveRequest(ctx, ana, req.id);
+    const cancelled = await unwrapped(cancelLeaveRequest(ctx, ana, req.id));
     assert.equal(cancelled.status, "cancelled");
   });
 
@@ -77,15 +78,15 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
     const { boss, mo, ana, bo } = co.people;
     const draft = { leaveTypeId: co.pto, ...week };
 
-    const byAdmin = await addLeaveFor(ctx, boss, ana.id, draft);
+    const byAdmin = await unwrapped(addLeaveFor(ctx, boss, ana.id, draft));
     assert.equal(byAdmin.status, "approved");
     assert.equal(byAdmin.approverId, boss.id);
 
-    await rejectsWith(addLeaveFor(ctx, mo, mo.id, draft), "forbidden");
-    await rejectsWith(addLeaveFor(ctx, boss, boss.id, draft), "forbidden");
-    await rejectsWith(addLeaveFor(ctx, mo, bo.id, draft), "forbidden");
-    await rejectsWith(addLeaveFor(ctx, ana, mo.id, draft), "forbidden");
-    await rejectsWith(addLeaveFor(ctx, boss, "not-a-uuid", draft), "not_found");
+    await rejectsWith(unwrapped(addLeaveFor(ctx, mo, mo.id, draft)), "forbidden");
+    await rejectsWith(unwrapped(addLeaveFor(ctx, boss, boss.id, draft)), "forbidden");
+    await rejectsWith(unwrapped(addLeaveFor(ctx, mo, bo.id, draft)), "forbidden");
+    await rejectsWith(unwrapped(addLeaveFor(ctx, ana, mo.id, draft)), "forbidden");
+    await rejectsWith(unwrapped(addLeaveFor(ctx, boss, "not-a-uuid", draft)), "not_found");
     await rejectsWith(previewLeaveFor(ctx, mo, bo.id, draft), "forbidden");
     assert.equal((await requestsOf(t.db, bo.id)).length, 0);
   });
@@ -95,22 +96,22 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
     const ctx = createTestContext(t.db, { now });
     const { boss, mo, ana } = co.people;
 
-    await addLeaveFor(ctx, mo, ana.id, { leaveTypeId: co.pto, ...week });
-    await rejectsWith(addLeaveFor(ctx, boss, ana.id, { leaveTypeId: co.pto, ...week, startDate: "2026-11-27" }), "overlapping_request");
+    await unwrapped(addLeaveFor(ctx, mo, ana.id, { leaveTypeId: co.pto, ...week }));
+    await rejectsWith(unwrapped(addLeaveFor(ctx, boss, ana.id, { leaveTypeId: co.pto, ...week, startDate: "2026-11-27" })), "overlapping_request");
 
     const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 2 });
     const preview = await previewLeaveFor(ctx, boss, ana.id, { leaveTypeId: vac, startDate: "2026-11-02", endDate: "", dayPortion: "full" });
     assert.deepEqual(preview, { cost: { days: 1, years: [{ year: 2026, days: 1, remainingAfter: 1 }] }, personName: "Ana" });
 
     const tooMany = { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-04", dayPortion: "full" as const };
-    await assert.rejects(addLeaveFor(ctx, boss, ana.id, tooMany), (err) => {
+    await assert.rejects(unwrapped(addLeaveFor(ctx, boss, ana.id, tooMany)), (err) => {
       assert.ok(isDomainError(err, "insufficient_balance"));
       assert.deepEqual(err.details, { year: 2026, requested: 3, remaining: 2, yearsSpanned: 1, person: "Ana" });
       return true;
     });
 
     await t.db.update(schema.user).set({ isActive: false }).where(eq(schema.user.id, ana.id));
-    await rejectsWith(addLeaveFor(ctx, mo, ana.id, { leaveTypeId: co.pto, startDate: "2026-12-01", endDate: "", dayPortion: "full" }), "not_found");
+    await rejectsWith(unwrapped(addLeaveFor(ctx, mo, ana.id, { leaveTypeId: co.pto, startDate: "2026-12-01", endDate: "", dayPortion: "full" })), "not_found");
   });
 
   test("a manager who may not see balances is never told what is left", async () => {
@@ -124,7 +125,7 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
     assert.equal(preview.cost.years[0].remainingAfter, null);
 
     const tooMany = { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-04", dayPortion: "full" as const };
-    await assert.rejects(addLeaveFor(ctx, mo, ana.id, tooMany), (err) => {
+    await assert.rejects(unwrapped(addLeaveFor(ctx, mo, ana.id, tooMany)), (err) => {
       assert.ok(isDomainError(err, "insufficient_balance"));
       assert.equal(err.details, undefined);
       return true;
@@ -149,7 +150,7 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
       personName: "Ana",
     });
     // Adding it is still refused, without saying what is left; and nothing is written.
-    await rejectsWith(addLeaveFor(ctx, mo, ana.id, tooMany), "insufficient_balance");
+    await rejectsWith(unwrapped(addLeaveFor(ctx, mo, ana.id, tooMany)), "insufficient_balance");
     assert.equal((await requestsOf(t.db, ana.id)).length, 0);
     // Someone who may see the balance still has the preview stop at a shortfall.
     await rejectsWith(previewLeaveFor(ctx, boss, ana.id, tooMany), "insufficient_balance");
@@ -163,7 +164,7 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
     const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 2 });
     const tooMany = { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-04", dayPortion: "full" as const };
 
-    for (let i = 0; i < REFUSED_ADD_LIMIT; i++) await rejectsWith(addLeaveFor(ctx, mo, ana.id, tooMany), "insufficient_balance");
+    for (let i = 0; i < REFUSED_ADD_LIMIT; i++) await rejectsWith(unwrapped(addLeaveFor(ctx, mo, ana.id, tooMany)), "insufficient_balance");
     const refused = await companyAudit(t.db, co.companyId, LEAVE_ADD_REFUSED_AUDIT_ACTION);
     assert.equal(refused.length, REFUSED_ADD_LIMIT);
     assert.deepEqual(
@@ -177,13 +178,13 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
 
     // Past the limit, every add of the manager's for her is held back, fitting or not,
     // before it is weighed against her balance; others are not held back.
-    await rejectsWith(addLeaveFor(ctx, mo, ana.id, { ...tooMany, endDate: "2026-11-02" }), "rate_limited");
-    await rejectsWith(addLeaveFor(ctx, mo, ana.id, tooMany), "rate_limited");
+    await rejectsWith(unwrapped(addLeaveFor(ctx, mo, ana.id, { ...tooMany, endDate: "2026-11-02" })), "rate_limited");
+    await rejectsWith(unwrapped(addLeaveFor(ctx, mo, ana.id, tooMany)), "rate_limited");
     assert.equal((await companyAudit(t.db, co.companyId, LEAVE_ADD_REFUSED_AUDIT_ACTION)).length, REFUSED_ADD_LIMIT);
-    await addLeaveFor(ctx, boss, ana.id, { ...tooMany, endDate: "2026-11-02" });
+    await unwrapped(addLeaveFor(ctx, boss, ana.id, { ...tooMany, endDate: "2026-11-02" }));
 
     // Someone who may see the balance learns nothing new from a refusal: not audited, not limited.
-    for (let i = 0; i <= REFUSED_ADD_LIMIT; i++) await rejectsWith(addLeaveFor(ctx, boss, ana.id, { ...tooMany, startDate: "2026-11-09", endDate: "2026-11-11" }), "insufficient_balance");
+    for (let i = 0; i <= REFUSED_ADD_LIMIT; i++) await rejectsWith(unwrapped(addLeaveFor(ctx, boss, ana.id, { ...tooMany, startDate: "2026-11-09", endDate: "2026-11-11" })), "insufficient_balance");
     assert.equal((await companyAudit(t.db, co.companyId, LEAVE_ADD_REFUSED_AUDIT_ACTION)).length, REFUSED_ADD_LIMIT);
   });
 
@@ -208,7 +209,7 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
 
     const pastLeaveOf = async (co: Awaited<ReturnType<typeof seed>>) => {
       const then = createTestContext(t.db, { now: inOctober });
-      const req = await addLeaveFor(then, co.people.mo, co.people.ana.id, { leaveTypeId: co.pto, ...october });
+      const req = await unwrapped(addLeaveFor(then, co.people.mo, co.people.ana.id, { leaveTypeId: co.pto, ...october }));
       await then.settle();
       return req;
     };
@@ -218,7 +219,7 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
       const ctx = createTestContext(t.db, { now });
       const req = await pastLeaveOf(co);
       assert.equal((await getDashboard(ctx, co.people.ana)).requests.find((r) => r.id === req.id)?.cancellable, false);
-      await rejectsWith(cancelLeaveRequest(ctx, co.people.ana, req.id), "leave_taken");
+      await rejectsWith(unwrapped(cancelLeaveRequest(ctx, co.people.ana, req.id)), "leave_taken");
       assert.equal((await requestsOf(t.db, co.people.ana.id))[0].status, "approved");
     });
 
@@ -228,7 +229,7 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
       const { mo, ana } = co.people;
       const req = await pastLeaveOf(co);
 
-      const removed = await removeLeaveFor(ctx, mo, req.id, "  She worked those days after all ");
+      const removed = await unwrapped(removeLeaveFor(ctx, mo, req.id, "  She worked those days after all "));
       assert.equal(removed.status, "cancelled");
       assert.equal(removed.decisionNote, "She worked those days after all");
 
@@ -251,19 +252,19 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
       const { boss, mo, ana, bo } = co.people;
       const req = await pastLeaveOf(co);
 
-      await rejectsWith(removeLeaveFor(ctx, ana, req.id, "mine"), "forbidden");
-      await rejectsWith(removeLeaveFor(ctx, bo, req.id, "not mine"), "forbidden");
-      await rejectsWith(removeLeaveFor(ctx, mo, req.id, "   "), "invalid_input");
-      await rejectsWith(removeLeaveFor(ctx, mo, "not-a-uuid", "x"), "not_found");
+      await rejectsWith(unwrapped(removeLeaveFor(ctx, ana, req.id, "mine")), "forbidden");
+      await rejectsWith(unwrapped(removeLeaveFor(ctx, bo, req.id, "not mine")), "forbidden");
+      await rejectsWith(unwrapped(removeLeaveFor(ctx, mo, req.id, "   ")), "invalid_input");
+      await rejectsWith(unwrapped(removeLeaveFor(ctx, mo, "not-a-uuid", "x")), "not_found");
       assert.equal((await requestsOf(t.db, ana.id))[0].status, "approved", "nothing written");
 
-      assert.equal((await removeLeaveFor(ctx, boss, req.id, "Entered twice")).status, "cancelled");
-      await rejectsWith(removeLeaveFor(ctx, boss, req.id, "again"), "invalid_transition");
+      assert.equal((await unwrapped(removeLeaveFor(ctx, boss, req.id, "Entered twice"))).status, "cancelled");
+      await rejectsWith(unwrapped(removeLeaveFor(ctx, boss, req.id, "again")), "invalid_transition");
 
       const lastYear = createTestContext(t.db, { now: new Date("2025-06-02T12:00:00Z") });
-      const closed = await addLeaveFor(lastYear, boss, bo.id, { leaveTypeId: co.pto, startDate: "2025-06-09", endDate: "", dayPortion: "full" });
+      const closed = await unwrapped(addLeaveFor(lastYear, boss, bo.id, { leaveTypeId: co.pto, startDate: "2025-06-09", endDate: "", dayPortion: "full" }));
       await lastYear.settle();
-      await rejectsWith(removeLeaveFor(ctx, boss, closed.id, "too late"), "past_year_closed");
+      await rejectsWith(unwrapped(removeLeaveFor(ctx, boss, closed.id, "too late")), "past_year_closed");
     });
 
     test("the team page marks which leave the viewer may remove", async () => {
@@ -284,7 +285,7 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
       const ctx = createTestContext(t.db, { now });
       const { boss, mo, ana, bo } = co.people;
       const feb = createTestContext(t.db, { now: new Date("2026-01-26T12:00:00Z") });
-      const winter = await addLeaveFor(feb, mo, ana.id, { leaveTypeId: co.pto, startDate: "2026-02-02", endDate: "2026-02-03", dayPortion: "full" });
+      const winter = await unwrapped(addLeaveFor(feb, mo, ana.id, { leaveTypeId: co.pto, startDate: "2026-02-02", endDate: "2026-02-03", dayPortion: "full" }));
       await feb.settle();
 
       const forManager = await getTeamMember(ctx, mo, ana.id);
@@ -301,7 +302,7 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
       const { mo, ana, boss } = co.people;
       const req = await pastLeaveOf(co);
       await t.db.update(schema.user).set({ managerId: boss.id }).where(eq(schema.user.id, ana.id));
-      await rejectsWith(removeLeaveFor(ctx, mo, req.id, "no longer mine"), "forbidden");
+      await rejectsWith(unwrapped(removeLeaveFor(ctx, mo, req.id, "no longer mine")), "forbidden");
     });
 
     test("removing leave that began last year re-carries last year's unused days at once", async () => {
@@ -314,14 +315,14 @@ describe("leave requests: added for someone by a manager or admin", { skip }, ()
       await setAllowance(t.db, { userId: ana.id, leaveTypeId: vac, year: 2026, days: 10 });
       // Mon Dec 28 2026 to Tue Jan 5 2027: four days in 2026 and three in 2027 (no holidays seeded here).
       const december = createTestContext(t.db, { now: new Date("2026-12-14T12:00:00Z") });
-      const req = await addLeaveFor(december, mo, ana.id, { leaveTypeId: vac, startDate: "2026-12-28", endDate: "2027-01-05", dayPortion: "full" });
+      const req = await unwrapped(addLeaveFor(december, mo, ana.id, { leaveTypeId: vac, startDate: "2026-12-28", endDate: "2027-01-05", dayPortion: "full" }));
       await december.settle();
       const january = createTestContext(t.db, { now: new Date("2027-01-04T12:00:00Z") });
       await runYearRollover(january, 2026);
       const carried = async () => (await allowancesOf(t.db, ana.id)).find((r) => r.leaveTypeId === vac && r.year === 2027)?.carriedOverDays;
       assert.equal(await carried(), 6, "10 less the four December days");
 
-      await removeLeaveFor(january, mo, req.id, "Entered by mistake");
+      await unwrapped(removeLeaveFor(january, mo, req.id, "Entered by mistake"));
       assert.equal(await carried(), 10, "the December days carry without waiting for the nightly run");
       const carry = (await companyAudit(t.db, co.companyId, "allowance.carried_over")).at(-1);
       assert.deepEqual([carry?.actorKind, carry?.actorId], ["user", mo.id], "the re-carry names the manager who removed it");

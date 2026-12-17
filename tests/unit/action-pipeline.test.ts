@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createActionPipeline } from "@/app/_lib/action-pipeline";
 import type { Actor } from "@/domain/actor";
 import { DomainError } from "@/domain/errors";
+import { err, ok } from "@/shared/lib/result";
 import type { ServiceContext } from "@/server/context";
 
 const actorOf = (role: Actor["role"]): Actor => ({
@@ -58,6 +59,36 @@ test("a refused service call never refreshes, and says why calmly", async () => 
   // The calm message for a refusal, not the generic failure, which is also an error.
   assert.deepEqual(state, { status: "error", message: "You can't change that request." });
   assert.deepEqual(h.calls, ["session"]);
+});
+
+test("a returned error Result produces the same FormState as a thrown DomainError", async () => {
+  const h = harness();
+  const state = await h.runFormAction("t", form({ name: "Ana" }), schema, async () => err({ code: "forbidden", message: "no" }));
+  assert.deepEqual(state, { status: "error", message: "You can't change that request." });
+  assert.deepEqual(h.calls, ["session"]);
+});
+
+test("state actions unwrap successful Results and map returned failures", async () => {
+  const success = harness();
+  const state = await success.runStateAction("t", { name: "Ana" }, schema, async () => ok({ status: "saved" as const }));
+  assert.deepEqual(state, { status: "saved" });
+  assert.deepEqual(success.calls, ["session", "refresh"]);
+
+  const failure = harness();
+  const refused = await failure.runStateAction("t", { name: "Ana" }, schema, async () => err({ code: "forbidden", message: "no" }));
+  assert.deepEqual(refused, { status: "error", message: "You can't change that request." });
+  assert.deepEqual(failure.calls, ["session"]);
+});
+
+test("then-go unwraps Results and keeps returned failures on the page", async () => {
+  const success = harness();
+  await assert.rejects(success.runActionThenGo("t", form({ name: "Ana" }), schema, async () => ok("/done")), /NEXT_REDIRECT/);
+  assert.deepEqual(success.calls, ["session", "redirect /done"]);
+
+  const failure = harness();
+  const refused = await failure.runActionThenGo("t", form({ name: "Ana" }), schema, async () => err({ code: "forbidden", message: "no" }));
+  assert.deepEqual(refused, { status: "error", message: "You can't change that request." });
+  assert.deepEqual(failure.calls, ["session"]);
 });
 
 test("refresh: false keeps the page as it is after a success", async () => {
@@ -129,4 +160,25 @@ test("then-go redirects after a success without refreshing, and stays put on a r
   });
   assert.equal(state.status, "error");
   assert.deepEqual(refused.calls, ["session"]);
+});
+
+test("a person over their action limit gets rate_limited and the service is not run", async () => {
+  const calls: string[] = [];
+  const pipeline = createActionPipeline({
+    actor: async () => actorOf("employee"),
+    context: () => ({}) as ServiceContext,
+    refresh: () => calls.push("refresh"),
+    redirect: () => {
+      throw new Error("NEXT_REDIRECT");
+    },
+    allowAction: (actor) => calls.push(`limit ${actor.id}`) <= 1,
+  });
+  const work = async () => {
+    calls.push("work");
+    return "Saved.";
+  };
+  assert.equal((await pipeline.runFormAction("t", form({ name: "Ana" }), schema, work)).status, "success");
+  const refused = await pipeline.runFormAction("t", form({ name: "Ana" }), schema, work);
+  assert.equal(refused.status, "error");
+  assert.equal(calls.filter((c) => c === "work").length, 1);
 });

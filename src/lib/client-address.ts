@@ -1,3 +1,4 @@
+import "server-only";
 import { isIP } from "node:net";
 
 /** The one key every caller shares when no trusted proxy names the client. */
@@ -35,25 +36,19 @@ export const CLIENT_ADDRESS_HEADER = "x-ooohm-client-address";
  * `request` with {@link CLIENT_ADDRESS_HEADER} set to the trusted client address, or
  * removed when there is none ({@link SHARED_CLIENT}), so Better Auth keys its sign-in
  * limits the way the app's own limiters do instead of on a client-written header.
- *
- * The copy is built from the request's properties, never `new Request(request, …)`: Next
- * hands route handlers a `Proxy` around the request, and the `Request` constructor reads
- * its private state straight off that proxy and throws ("Cannot read private member
- * #state"), which took every sign-in down. Property reads go through the proxy and work.
  */
 export function withClientAddress(request: Request, trustedProxyHops: number): Request {
   const headers = new Headers(request.headers);
   const address = clientAddress(request.headers, trustedProxyHops);
   if (address === SHARED_CLIENT) headers.delete(CLIENT_ADDRESS_HEADER);
   else headers.set(CLIENT_ADDRESS_HEADER, address);
-  const body = request.body;
-  return new Request(request.url, {
-    method: request.method,
-    headers,
-    body,
-    redirect: request.redirect,
-    signal: request.signal,
-    // Required by Node's fetch to stream a request body; ignored when there is none.
-    ...(body ? { duplex: "half" } : {}),
-  } as RequestInit);
+  // Built from its parts, not `new Request(request, ...)`: on Node 24 that throws ("Cannot read
+  // private member #state") when `request` is Next's NextRequest, and sign-in breaks.
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  const init: RequestInit & { duplex?: "half" } = { method: request.method, headers, signal: request.signal };
+  if (hasBody) {
+    init.body = request.body;
+    init.duplex = "half";
+  }
+  return new Request(request.url, init);
 }

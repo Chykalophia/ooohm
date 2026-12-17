@@ -2,17 +2,18 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { and, eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { listAllowanceRulesForAdmin, removeAllowanceRule, setAllowanceRule } from "@/server/services/admin-allowance-rules";
-import { createDepartment, deleteDepartment } from "@/server/services/admin-departments";
-import { createLevel, deleteLevel, listLevelsForAdmin, renameLevel } from "@/server/services/admin-levels";
-import { deactivatePerson, updatePerson } from "@/server/services/admin-people";
-import { deletePerson } from "@/server/services/admin-people-deletion";
-import { getBalanceSummary } from "@/server/services/balances";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
-import { runYearRollover } from "@/server/services/rollover";
+import { listAllowanceRulesForAdmin, removeAllowanceRule, setAllowanceRule } from "@/modules/balances";
+import { createDepartment, deleteDepartment } from "@/modules/organisation";
+import { createLevel, deleteLevel, listLevelsForAdmin, renameLevel } from "@/modules/organisation";
+import { deactivatePerson, updatePerson } from "@/modules/people";
+import { deletePerson } from "@/modules/people";
+import { getBalanceSummary } from "@/modules/balances";
+import { submitLeaveRequest } from "@/modules/leave";
+import { runYearRollover } from "@/modules/balances";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, allowancesOf, companyAudit, companyEvents, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 const ZERO_UUID = "00000000-0000-4000-8000-000000000000";
 const NOW = new Date("2026-11-03T09:00:00Z");
@@ -113,7 +114,7 @@ describe("allowance rules by department and level", { skip }, () => {
 
     // The rule is what submit enforces, too.
     await rejectsWith(
-      submitLeaveRequest(ctx, ivy, { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-16", dayPortion: "full" }),
+      unwrapped(submitLeaveRequest(ctx, ivy, { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-16", dayPortion: "full" })),
       "insufficient_balance",
     );
   });

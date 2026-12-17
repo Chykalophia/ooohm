@@ -11,7 +11,7 @@
 import { resolveDatabaseConfig } from "../src/db/config";
 import { openDatabase } from "../src/db/connect";
 import { nonEmptyEnv } from "../src/lib/integration-env";
-import { runYearRollover } from "../src/server/services/rollover";
+import { runYearRollover } from "../src/modules/balances/application/rollover";
 import { scriptContext } from "./script-context.mts";
 
 const config = resolveDatabaseConfig(nonEmptyEnv(process.env));
@@ -23,7 +23,7 @@ if (arg !== undefined && !/^\d{4}$/.test(arg)) {
 }
 
 const handle = await openDatabase(config, { purpose: "pnpm job:rollover", max: 1 });
-const ctx = scriptContext(handle.db, "rollover job");
+const ctx = scriptContext(handle.db, config, "rollover job");
 
 try {
   const result = await runYearRollover(ctx, arg === undefined ? undefined : Number(arg));

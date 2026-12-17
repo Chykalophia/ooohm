@@ -1,10 +1,10 @@
 "use server";
 
 import { z } from "zod";
-import { personLabel } from "@/domain/person";
+import { personLabel } from "@/modules/people/domain";
 import { log } from "@/lib/log";
 import { serviceContext } from "@/server/runtime";
-import { approveFromEmail } from "@/server/services/email-approval";
+import { approveFromEmail } from "@/modules/approvals";
 
 /** What the page shows after the Approve button. */
 export type ApproveOutcome = { status: "idle" } | { status: "done"; state: string; message: string };
@@ -34,11 +34,11 @@ function approvedMessage(request: { requesterName: string; requesterEmail: strin
  */
 export async function approveFromEmailAction(_prev: ApproveOutcome, formData: FormData): Promise<ApproveOutcome> {
   const parsed = tokenSchema.safeParse(formData.get("token"));
-  if (!parsed.success) return { status: "done", state: "invalid", message: MESSAGES.invalid };
+  if (!parsed.success) return { status: "done", state: "invalid", message: MESSAGES.invalid! };
   try {
     const result = await approveFromEmail(serviceContext(), parsed.data);
     if (result.state === "approved") return { status: "done", state: "approved", message: approvedMessage(result.request) };
-    return { status: "done", state: result.state, message: MESSAGES[result.state] ?? MESSAGES.invalid };
+    return { status: "done", state: result.state, message: MESSAGES[result.state] ?? MESSAGES.invalid! };
   } catch (err) {
     log.error({ err }, "email_approve_failed");
     return { status: "done", state: "error", message: "Something went wrong. Open OOOhm to decide." };

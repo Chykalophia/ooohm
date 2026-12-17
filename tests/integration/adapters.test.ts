@@ -2,18 +2,20 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { eq, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import type { EventEnvelope } from "@/domain/integrations";
-import { RETRY_DELAYS_MS } from "@/domain/integrations";
-import { type Adapter, adapterRegistry, createAdapterRegistry, type InboundBalance, type InboundUser } from "@/server/integrations/adapter";
-import { deliverDueAdapterEvents } from "@/server/services/adapter-delivery";
-import { applyInboundSync } from "@/server/services/inbound-sync";
-import { listAdapters, syncAdapterNow } from "@/server/services/integrations";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
-import { dispatchOutboxBatch } from "@/server/services/outbox-dispatch";
-import { createWebhookEndpoint } from "@/server/services/webhooks";
+import type { EventEnvelope } from "@/modules/integrations/domain";
+import { RETRY_DELAYS_MS } from "@/modules/integrations/domain";
+import { type Adapter, createAdapterRegistry, type InboundBalance, type InboundUser } from "@/modules/integrations/adapter";
+import { adapterRegistry } from "@/modules/integrations/registry";
+import { deliverDueAdapterEvents } from "@/modules/integrations";
+import { applyInboundSync } from "@/modules/integrations";
+import { listAdapters, syncAdapterNow } from "@/modules/integrations";
+import { submitLeaveRequest } from "@/modules/leave";
+import { dispatchOutboxBatch } from "@/modules/integrations";
+import { createWebhookEndpoint } from "@/modules/integrations";
 import { rejectsWith } from "./assertions";
 import { allowancesOf, companyAudit, companyEvents, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 const T0 = new Date("2026-11-02T15:00:00Z");
 
@@ -55,7 +57,7 @@ describe("adapter seam", { skip }, () => {
     assert.deepEqual(adapterRegistry.list(), []);
     const co = await company();
     const ctx = createTestContext(t.db, { now: T0, adapters: adapterRegistry });
-    await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full" }));
     assert.equal((await dispatchOutboxBatch(ctx)).adapterDeliveries, 0);
     assert.equal((await t.db.select().from(schema.adapterDeliveries)).length, 0);
     assert.deepEqual(await listAdapters(ctx, co.people.boss), []);
@@ -65,7 +67,7 @@ describe("adapter seam", { skip }, () => {
     const co = await company();
     const fake = fakeAdapter();
     const ctx = createTestContext(t.db, { now: T0, adapters: createAdapterRegistry([fake.adapter]) });
-    const request = await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full" });
+    const request = await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full" }));
     await setAllowance(t.db, { userId: co.people.ana.id, leaveTypeId: co.pto, year: 2026, days: 10 });
     const dispatched = await dispatchOutboxBatch(ctx);
     assert.equal(dispatched.adapterDeliveries, 1, "leave.requested only; it does not handle other types");
@@ -99,7 +101,7 @@ describe("adapter seam", { skip }, () => {
     const fake = fakeAdapter();
     fake.state.down = true;
     const ctx = createTestContext(t.db, { now: T0, adapters: createAdapterRegistry([fake.adapter]) });
-    await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-10", endDate: "2026-11-10", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-10", endDate: "2026-11-10", dayPortion: "full" }));
     await dispatchOutboxBatch(ctx);
     const clock = { now: T0 };
     for (let i = 0; i < 8; i++) {
@@ -135,7 +137,7 @@ describe("adapter seam", { skip }, () => {
     };
     const ctx = createTestContext(t.db, { now: T0, adapters: createAdapterRegistry([slow]) });
     const days = ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-16"];
-    for (const day of days) await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: day, endDate: day, dayPortion: "full" });
+    for (const day of days) await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: day, endDate: day, dayPortion: "full" }));
     assert.equal((await dispatchOutboxBatch(ctx)).adapterDeliveries, days.length);
 
     const deps = { now: () => clock.now, random: () => 0.5 };
@@ -176,7 +178,7 @@ describe("adapter seam", { skip }, () => {
       healthCheck: async () => ({ ok: true }),
     };
     const ctx = createTestContext(t.db, { now: T0, adapters: createAdapterRegistry([stuck]) });
-    for (const day of ["2026-11-17", "2026-11-18"]) await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: day, endDate: day, dayPortion: "full" });
+    for (const day of ["2026-11-17", "2026-11-18"]) await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: day, endDate: day, dayPortion: "full" }));
     await dispatchOutboxBatch(ctx);
     // Seven attempts already failed: the 8th is the last one the schedule allows.
     await t.db.update(schema.adapterDeliveries).set({ attempts: 7, lastError: "Error" }).where(eq(schema.adapterDeliveries.adapterId, "stuckhr"));
@@ -219,7 +221,7 @@ describe("adapter seam", { skip }, () => {
       healthCheck: async () => ({ ok: true }),
     };
     const ctx = createTestContext(t.db, { now: T0, adapters: createAdapterRegistry([deaf]) });
-    await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-20", endDate: "2026-11-20", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-20", endDate: "2026-11-20", dayPortion: "full" }));
     await dispatchOutboxBatch(ctx);
     // The clock is read right after the "is it stopped?" check and before the claim: abort there.
     let reads = 0;
@@ -246,7 +248,7 @@ describe("adapter seam", { skip }, () => {
       healthCheck: async () => ({ ok: true }),
     };
     const ctx = createTestContext(t.db, { now: T0, adapters: createAdapterRegistry([fails]) });
-    await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-23", endDate: "2026-11-23", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-23", endDate: "2026-11-23", dayPortion: "full" }));
     await dispatchOutboxBatch(ctx);
     const run = await deliverDueAdapterEvents(ctx, { now: () => T0, random: () => 0.5, signal: stop.signal });
     assert.deepEqual(run, { attempted: 1, delivered: 0, retried: 1, failed: 0 });
@@ -277,8 +279,8 @@ describe("adapter seam", { skip }, () => {
       healthCheck: async () => ({ ok: true }),
     };
     const dispatching = createTestContext(t.db, { now: T0, adapters: createAdapterRegistry([faulty, onlyFirst]) });
-    await submitLeaveRequest(dispatching, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-19", endDate: "2026-11-19", dayPortion: "full" });
-    await submitLeaveRequest(dispatching, other.people.ana, { leaveTypeId: other.pto, startDate: "2026-11-19", endDate: "2026-11-19", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(dispatching, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-19", endDate: "2026-11-19", dayPortion: "full" }));
+    await unwrapped(submitLeaveRequest(dispatching, other.people.ana, { leaveTypeId: other.pto, startDate: "2026-11-19", endDate: "2026-11-19", dayPortion: "full" }));
 
     const result = await dispatchOutboxBatch(dispatching);
     assert.equal(result.webhookDeliveries, 1, "the webhook still gets its delivery");

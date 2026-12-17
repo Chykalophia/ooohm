@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { deleteSignInOf } from "@/server/repositories/person-deletion";
-import { getAccount, hasPasskey } from "@/server/services/account";
+import { deleteSignInOf } from "@/modules/people/read-model";
+import { getAccount, hasPasskey } from "@/modules/people";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 

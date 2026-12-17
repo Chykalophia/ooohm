@@ -42,8 +42,8 @@ These hold for every change. [AGENTS.md](AGENTS.md) has the full list.
 
 ## Code
 
-- Keep the layers: `src/app` (thin pages and actions) calls `src/server/services`,
-  which calls `src/server/repositories`. Pure rules live in `src/domain`.
+- Keep the layers: `src/app` (thin pages and actions) calls module use cases (`src/modules/<m>/application`),
+  which call each module's `infrastructure`. Pure rules live in `src/domain` and each module's `domain`.
 - No `console.*` in server code: use `log` from `@/lib/log`.
 - Never edit a committed migration. Change `src/db/schema.ts`, run
   `pnpm db:generate` and commit the new SQL.

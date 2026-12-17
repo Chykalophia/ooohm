@@ -22,8 +22,8 @@ import {
   retryDelayMs,
   WEBHOOK_EVENT_GROUPS,
   WEBHOOK_EVENT_TYPES,
-} from "@/domain/integrations";
-import { embeddedIpv4, isBlockedAddress, normalizeWebhookUrl, parseIpv6, STRICT_TARGET_POLICY, urlOrigin } from "@/domain/webhook-target";
+} from "@/modules/integrations/domain";
+import { embeddedIpv4, isBlockedAddress, normalizeWebhookUrl, parseIpv6, STRICT_TARGET_POLICY, urlOrigin } from "@/modules/integrations/domain";
 import {
   apiKeyFromAuthorization,
   createSecretBox,
@@ -37,7 +37,8 @@ import {
 } from "@/lib/integration-crypto";
 import { hashToken } from "@/lib/token-hash";
 import { loadWorkerEnv } from "@/lib/worker-env";
-import { adapterRegistry, createAdapterRegistry, type Adapter } from "@/server/integrations/adapter";
+import { createAdapterRegistry, type Adapter } from "@/modules/integrations/adapter";
+import { adapterRegistry } from "@/modules/integrations/registry";
 
 const code = (fn: () => unknown) => {
   try {

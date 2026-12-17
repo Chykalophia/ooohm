@@ -1,8 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { EMAIL_MESSAGE_MAX, EMAIL_SUBJECT_MAX } from "@/domain/email-template";
-import { previewEmail, resetEmailCopy, saveEmailCopy } from "@/server/services/admin-emails";
+import { EMAIL_MESSAGE_MAX, EMAIL_SUBJECT_MAX } from "@/modules/notifications/domain";
+import { previewEmail, resetEmailCopy, saveEmailCopy } from "@/modules/notifications";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";

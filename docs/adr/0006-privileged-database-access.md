@@ -1,6 +1,6 @@
 # ADR-0006: Privileged database access lives in src/server/admin
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-14, by the owner), amended below
 - **Date:** 2026-11-15
 
 ## Context
@@ -21,6 +21,17 @@ Neon for migrations).
   connection is the same built-in superuser, so there is no second role to use. PGlite installs run with one handle
   and log that they do. This exception is recorded in ADR-0004 and in the A8 exit criteria.
 - Never prefix a database URL or secret with `NEXT_PUBLIC_`; the CI bundle grep (F16) checks it.
+
+## Amendments (A8)
+
+- Three logins, not two: `ooohm_erasure` may change `audit_log` and is used only to erase a person's data (the
+  deletion flow rewrites and deletes audit rows by design). `ooohm_app` cannot, once the erasure login exists.
+- `DATABASE_ADMIN_URL` is set for the migrate step only, not on the app, so the app process never holds a login that can
+  change the schema. It is **recommended, not required**, for one release: a missing one logs a warning in
+  `pnpm db:migrate`. Making it required is a later, announced change.
+- `src/server/admin/db.ts` is not needed: the owner login is only used by `scripts/migrate.mts` through `migrationUrl`.
+  Seed and import write data and run as `ooohm_app`.
+- Grants live in migration `0030` and `deploy/db/roles.sql`; tests: `tests/integration/database-roles.test.ts`.
 
 ## Consequences
 

@@ -5,9 +5,10 @@ import { after, before, describe, test } from "node:test";
 import { and, count, eq, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Actor } from "@/domain/actor";
-import type { ApiClient } from "@/domain/integrations";
+import { DomainError } from "@/domain/errors";
+import type { ApiClient } from "@/modules/integrations/domain";
 import { createRateLimiter } from "@/lib/rate-limit";
-import { createApiKey, revokeApiKey } from "@/server/services/api-keys";
+import { createApiKey, revokeApiKey } from "@/modules/integrations";
 import {
   listBalancesForApi,
   listEventsForApi,
@@ -15,15 +16,17 @@ import {
   listLeaveRequestsForApi,
   listLeaveTypesForApi,
   listUsersForApi,
-} from "@/server/services/api-v1";
-import { getBalanceSummary } from "@/server/services/balances";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
+} from "@/modules/integrations";
+import { getBalanceSummary } from "@/modules/balances";
+import { submitLeaveRequest } from "@/modules/leave";
 import { type ApiLimits, handleApiRequest, parseQuery, REQUESTS_PER_KEY_PER_MINUTE, UNAUTHORIZED_PER_CLIENT_PER_MINUTE } from "@/app/api/v1/_lib/handler";
 import { openApiDocument } from "@/app/api/v1/_lib/openapi";
 import { balancesQuery, eventsQuery, holidaysQuery, leaveRequestsQuery, usersQuery } from "@/app/api/v1/_lib/query";
 import type { ServiceContext } from "@/server/context";
+import { err, ok } from "@/shared/lib/result";
 import { companyEvents, eventsFor, setAllowance, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, needsServer, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 /** What each route file does: the same one-line parse-and-call, without Next. */
 const ROUTES: Record<string, (ctx: ServiceContext, client: Parameters<typeof listUsersForApi>[1], q: URLSearchParams) => Promise<unknown>> = {
@@ -148,7 +151,7 @@ describe("REST API v1", { skip }, () => {
   test("company scoping: nothing of another company is visible, by listing or by id", async () => {
     const mine = await companyWithKey();
     const theirs = await companyWithKey();
-    const req = await submitLeaveRequest(theirs.ctx, theirs.co.people.ana, { leaveTypeId: theirs.co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full" });
+    const req = await unwrapped(submitLeaveRequest(theirs.ctx, theirs.co.people.ana, { leaveTypeId: theirs.co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full" }));
     const call = api(mine.ctx);
     const users = (await call("/api/v1/users", mine.key)).body.data!.map((u) => u.id);
     assert.ok(users.every((id) => Object.values(mine.co.people).some((p) => p.id === id)));
@@ -168,9 +171,9 @@ describe("REST API v1", { skip }, () => {
   test("leave requests: date-overlap and status filters, stable pages across equal start dates, and never a note", async () => {
     const { co, ctx, key } = await companyWithKey();
     const draft = (startDate: string, endDate = startDate) => ({ leaveTypeId: co.pto, startDate, endDate, dayPortion: "full" as const, note: "Hospital visit" });
-    for (const who of [co.people.ana, co.people.ben, co.people.cy] as Actor[]) await submitLeaveRequest(ctx, who, draft("2026-11-16"));
-    await submitLeaveRequest(ctx, co.people.ana, draft("2026-11-30", "2026-12-02"));
-    const early = await submitLeaveRequest(ctx, co.people.ben, draft("2026-11-02"));
+    for (const who of [co.people.ana, co.people.ben, co.people.cy] as Actor[]) await unwrapped(submitLeaveRequest(ctx, who, draft("2026-11-16")));
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, draft("2026-11-30", "2026-12-02")));
+    const early = await unwrapped(submitLeaveRequest(ctx, co.people.ben, draft("2026-11-02")));
     await t.db.update(schema.leaveRequests).set({ status: "rejected" }).where(eq(schema.leaveRequests.id, early.id));
 
     const call = api(ctx);
@@ -204,7 +207,7 @@ describe("REST API v1", { skip }, () => {
   test("balances match what the dashboard shows each person; holidays come by year", async () => {
     const { co, ctx, key } = await companyWithKey();
     await setAllowance(t.db, { userId: co.people.ana.id, leaveTypeId: co.pto, year: 2026, days: 15, adjustmentDays: 1 });
-    await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-10", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-10", dayPortion: "full" }));
     const call = api(ctx);
     const res = await call("/api/v1/balances", key, { year: "2026", userId: co.people.ana.id });
     assert.equal(res.body.year, 2026);
@@ -261,7 +264,7 @@ describe("REST API v1", { skip }, () => {
     const { co, ctx, key } = await companyWithKey();
     const call = api(ctx);
     for (const d of ["2026-11-09", "2026-11-10", "2026-11-11"]) {
-      await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: d, endDate: d, dayPortion: "full" });
+      await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: d, endDate: d, dayPortion: "full" }));
     }
     await eventsSettled(co.companyId);
     const all = (await call("/api/v1/events", key, { limit: "200" })).body as unknown as Events;
@@ -292,7 +295,7 @@ describe("REST API v1", { skip }, () => {
       // later one commits.
       await writer`begin`;
       await writer`insert into events_outbox (company_id, type, payload) values (${co.companyId}, 'leave.requested', '{"slow": true}')`;
-      request = await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full" });
+      request = await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full" }));
       const during = await read({ after: cursor });
       assert.deepEqual(during.data, [], "neither the open row nor the committed one after it shows while the older transaction runs");
       await writer`commit`;
@@ -309,7 +312,7 @@ describe("REST API v1", { skip }, () => {
   test("each page costs a fixed number of queries, whatever it holds", async () => {
     const { co, ctx, key } = await companyWithKey();
     for (const d of ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13"]) {
-      await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: d, endDate: d, dayPortion: "full" });
+      await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: d, endDate: d, dayPortion: "full" }));
     }
     let queries = 0;
     const counting = t.withLogger({ logQuery: () => void queries++ });
@@ -356,6 +359,23 @@ describe("REST API v1", { skip }, () => {
     assert.deepEqual([...documented].sort(), [...implemented].sort());
     assert.equal(openApiDocument.openapi, "3.1.0");
     assert.deepEqual(Object.keys(ROUTES).sort(), files.map((f) => f.route).filter((r) => !r.endsWith("openapi.json")).sort(), "this test calls every route");
+  });
+
+  test("returned service Results have the same API behavior as their thrown-error equivalents", async () => {
+    const { ctx, key } = await companyWithKey();
+    const headers = new Headers({ Authorization: `Bearer ${key}` });
+    const call = (work: () => Promise<unknown>) => handleApiRequest(
+      { ctx, headers, client: "198.51.100.8", limits: freshLimits(), route: "/api/v1/users" },
+      async () => work(),
+    );
+
+    const success = await call(async () => ok([{ id: "user-1" }]));
+    assert.deepEqual(await success.json(), [{ id: "user-1" }]);
+
+    const returnedError = await call(async () => err({ code: "forbidden", message: "private detail" }));
+    const thrownError = await call(async () => { throw new DomainError("forbidden", "private detail"); });
+    assert.equal(returnedError.status, 403);
+    assert.deepEqual(await returnedError.json(), await thrownError.json());
   });
 
   test("the OpenAPI document declares every status and error code the handler actually answers with", async () => {

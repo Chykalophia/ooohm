@@ -44,6 +44,27 @@ export function toCsv(header: readonly string[], rows: readonly (readonly CsvCel
 }
 
 /**
+ * Only spaces may sit between a closing quote and the next delimiter; anything else means
+ * the file is not the CSV it looks like, so refuse it rather than guess. Returns the index
+ * of the delimiter (or the end of the text).
+ */
+function skipAfterClosingQuote(source: string, from: number): number {
+  let i = from;
+  while (source[i] === " " || source[i] === "\t") i++;
+  if (i < source.length && source[i] !== "," && source[i] !== "\r" && source[i] !== "\n") {
+    throw new DomainError("invalid_input", "A quoted cell in the file has text after its closing quote.");
+  }
+  return i;
+}
+
+/** One step inside a quoted cell at `i`: the text it adds, where to go next, and whether the cell closed. */
+function quotedStep(source: string, i: number): { text: string; next: number; closed: boolean } {
+  if (source[i] !== '"') return { text: source[i] ?? "", next: i + 1, closed: false };
+  if (source[i + 1] === '"') return { text: '"', next: i + 2, closed: false };
+  return { text: "", next: skipAfterClosingQuote(source, i + 1), closed: true };
+}
+
+/**
  * Reads a CSV document (RFC 4180, as spreadsheets save it) into rows of cells. Cells are
  * returned as written, untrimmed. Lines may end in CRLF, LF or a lone CR; a leading byte
  * order mark and one trailing line break are dropped.
@@ -70,25 +91,10 @@ export function parseCsv(text: string): string[][] {
   while (i < source.length) {
     const ch = source[i];
     if (quoted) {
-      if (ch === '"') {
-        if (source[i + 1] === '"') {
-          cell += '"';
-          i += 2;
-          continue;
-        }
-        quoted = false;
-        // Only spaces may sit between a closing quote and the next delimiter; anything
-        // else means the file is not the CSV it looks like, so refuse it rather than guess.
-        i++;
-        while (source[i] === " " || source[i] === "\t") i++;
-        if (i < source.length && source[i] !== "," && source[i] !== "\r" && source[i] !== "\n") {
-          throw new DomainError("invalid_input", "A quoted cell in the file has text after its closing quote.");
-        }
-        continue;
-      } else {
-        cell += ch;
-      }
-      i++;
+      const step = quotedStep(source, i);
+      cell += step.text;
+      quoted = !step.closed;
+      i = step.next;
       continue;
     }
     if (ch === '"') {

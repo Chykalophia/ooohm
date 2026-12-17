@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isoWeekday } from "@/domain/calendar-date";
-import { isSupportedTimeZone, normalizeCompanySettings, normalizeWorkingDays } from "@/domain/company-settings";
+import { isSupportedTimeZone, normalizeCompanySettings, normalizeWorkingDays } from "@/modules/organisation/domain";
 import { type DomainErrorCode, isDomainError } from "@/domain/errors";
-import { usFederalHolidays } from "@/domain/holidays";
+import { usFederalHolidays } from "@/modules/holidays/domain";
 import {
   ALLOWANCE_YEAR_MAX,
   assertAllowanceYear,
@@ -13,7 +13,7 @@ import {
   normalizeLeaveTypeCode,
   normalizeLeaveTypeColor,
   normalizeLeaveTypeSettings,
-} from "@/domain/leave-type-settings";
+} from "@/modules/balances/domain";
 
 function throwsCode(fn: () => unknown, code: DomainErrorCode) {
   assert.throws(fn, (err) => isDomainError(err, code));

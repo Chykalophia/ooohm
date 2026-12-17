@@ -2,7 +2,7 @@
  * The outbox worker: `pnpm worker` (the `worker` service in docker-compose).
  *
  * Four loops share one small connection pool. Each runs one step of the shared tick
- * (`runTick`, src/server/services/background-tick.ts), the same code the cron route and
+ * (`runTick`, src/modules/jobs/application/background-tick.ts), the same code the cron route and
  * the app's inline mode run:
  *
  * - **dispatch**: fans new `events_outbox` rows out into webhook and adapter deliveries
@@ -33,14 +33,14 @@
  * WEBHOOK_ALLOW_INSECURE, WEBHOOK_ALLOW_PRIVATE and the two WORKER_* intervals (see
  * src/lib/worker-env.ts). It never sees the auth secret or SMTP credentials.
  */
-import { openDatabase } from "../src/db/connect";
+import { connectPostgres, openDatabase } from "../src/db/connect";
 import { createSecretBox } from "../src/lib/integration-crypto";
 import { log } from "../src/lib/log";
 import { createSafeFetch } from "../src/lib/safe-fetch";
 import { loadWorkerEnv } from "../src/lib/worker-env";
-import { adapterRegistry } from "../src/server/integrations/adapter";
-import { ping } from "../src/server/repositories/health";
-import { runTick, type TickStep } from "../src/server/services/background-tick";
+import { adapterRegistry } from "../src/modules/integrations/application/integrations/registry";
+import { ping } from "../src/modules/jobs/infrastructure/drizzle-health.repository";
+import { runTick, type TickStep } from "../src/modules/jobs/application/background-tick";
 import { scriptContext } from "./script-context.mts";
 
 /** How long one loop pass may keep starting new work before the loop checks in again. */
@@ -50,7 +50,12 @@ const env = loadWorkerEnv();
 const webhookTargets = { allowInsecure: env.WEBHOOK_ALLOW_INSECURE, allowPrivate: env.WEBHOOK_ALLOW_PRIVATE };
 // Embedded mode: refuses (with who holds it) while the app has the data directory open.
 const handle = await openDatabase(env.database, { purpose: "pnpm worker", max: 5 });
-const ctx = scriptContext(handle.db, "worker", {
+const erasureHandle =
+  env.database.kind === "postgres" && env.database.erasureUrl !== undefined
+    ? connectPostgres(env.database, { url: env.database.erasureUrl, max: 2 })
+    : undefined;
+const ctx = scriptContext(handle.db, env.database, "worker", {
+  ...(erasureHandle ? { erasureDb: erasureHandle.db } : {}),
   secrets: createSecretBox(env.WEBHOOK_ENCRYPTION_KEY),
   webhookTargets,
   adapters: adapterRegistry,
@@ -138,5 +143,6 @@ await Promise.all([
   ),
 ]);
 
+await erasureHandle?.close();
 await handle.close();
 log.info({}, "worker_stopped");

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { formatLeaveDates, formatMonth } from "@/lib/format";
-import { getTeamCalendar } from "@/server/services/calendar";
+import { getTeamCalendar } from "@/modules/calendar";
 import { AppPage } from "@/components/layout/app-page";
 import { NoCompany } from "@/components/layout/no-company";
 import { StatusBadge } from "@/components/leave/status-badge";

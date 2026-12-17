@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MailMessage, ServiceContext } from "@/server/context";
-import { NOTIFICATION_TYPES, type Notification } from "@/server/notifications/catalog";
-import { renderInviteEmail } from "@/server/notifications/templates/invite";
-import { type LeaveSummary, renderLeaveEmail } from "@/server/notifications/templates/leave";
-import { commitThenNotify } from "@/server/services/notify";
+import { NOTIFICATION_TYPES, type Notification } from "@/modules/notifications";
+import { renderInviteEmail } from "@/modules/notifications";
+import { type LeaveSummary, renderLeaveEmail } from "@/modules/notifications";
+import { commitThenNotify } from "@/modules/notifications";
 
 const leave = (over: Partial<LeaveSummary> = {}): LeaveSummary => ({
   requesterName: "Ana",
@@ -77,7 +77,7 @@ function fakeContext(
       // No company to read: every query finds nothing.
       select: () => ({ from: () => ({ where: async () => [] }) }),
       transaction: async (work: (tx: unknown) => Promise<unknown>) => {
-        const value = await work({});
+        const value = await work({ execute: async () => [] });
         timeline.push(options.commit === "fails" ? "rolled back" : "committed");
         if (options.commit === "fails") throw new Error("could not serialize access");
         return value;

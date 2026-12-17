@@ -24,9 +24,10 @@ import { z } from "zod";
 import { resolveDatabaseConfig } from "../src/db/config";
 import { openDatabase } from "../src/db/connect";
 import * as schema from "../src/db/schema";
+import { CROSS_COMPANY, crossCompany, scopeTransaction } from "../src/db/tenant-scope";
 import { nonEmptyEnv } from "../src/lib/integration-env";
 import { yearInTimeZone } from "../src/lib/dates";
-import { DEFAULT_LEAVE_TYPES } from "../src/domain/install";
+import { DEFAULT_LEAVE_TYPES } from "../src/modules/jobs/domain/install";
 
 const args = process.argv.slice(2);
 const unknown = args.filter((a) => a !== "--if-production");
@@ -79,6 +80,8 @@ if (!adminEmail) {
 const adminName = process.env.SEED_ADMIN_NAME?.trim() || adminEmail.split("@")[0];
 
 await db.transaction(async (tx) => {
+  // The seed sets an instance up, like the first install: it may write before any company exists.
+  await scopeTransaction(tx, crossCompany(CROSS_COMPANY.install));
   // v1 runs one company per deployment. With more than one, "the" company is ambiguous.
   // The same lock as the TimeOff import's --create-company, taken before the check, so
   // the two cannot both see no company and each create one.

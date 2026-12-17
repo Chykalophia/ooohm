@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { API_GUIDE_URL } from "@/domain/integrations";
+import { API_GUIDE_URL } from "@/modules/integrations/domain";
 import { formatCount, formatInstantDateTime } from "@/lib/format";
-import { listWebhookEndpoints } from "@/server/services/webhooks";
+import { listWebhookEndpoints } from "@/modules/integrations";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { requireAdminPage } from "@/app/_lib/page-context";
 import { Item, ItemList } from "@/components/ui/card";

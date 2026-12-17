@@ -2,16 +2,17 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { createDepartment, listDepartmentsForAdmin, setDepartmentManager } from "@/server/services/admin-departments";
-import { deactivatePerson, updatePerson } from "@/server/services/admin-people";
-import { deletePerson } from "@/server/services/admin-people-deletion";
-import { decideLeaveRequest } from "@/server/services/approvals";
-import { addLeaveFor } from "@/server/services/leave-on-behalf";
-import { submitLeaveRequest } from "@/server/services/leave-requests";
-import { getTeamMember } from "@/server/services/team-member";
+import { createDepartment, listDepartmentsForAdmin, setDepartmentManager } from "@/modules/organisation";
+import { deactivatePerson, updatePerson } from "@/modules/people";
+import { deletePerson } from "@/modules/people";
+import { decideLeaveRequest } from "@/modules/approvals";
+import { addLeaveFor } from "@/modules/leave";
+import { submitLeaveRequest } from "@/modules/leave";
+import { getTeamMember } from "@/modules/people";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, decidable, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 const ZERO_UUID = "00000000-0000-4000-8000-000000000000";
 const NOW = new Date("2026-11-03T09:00:00Z");
@@ -106,8 +107,8 @@ describe("department managers", { skip }, () => {
     const { boss, head, mgr, ana, bo } = co.people;
     await setDepartmentManager(ctx, boss, design.id, head.id);
 
-    const fromAna = await submitLeaveRequest(ctx, ana, day(co.pto));
-    const fromBo = await submitLeaveRequest(ctx, bo, day(co.pto));
+    const fromAna = await unwrapped(submitLeaveRequest(ctx, ana, day(co.pto)));
+    const fromBo = await unwrapped(submitLeaveRequest(ctx, bo, day(co.pto)));
     assert.equal(fromAna.approverId, head.id, "no manager of her own: the department's manager");
     assert.equal(fromBo.approverId, mgr.id, "a person's own manager comes first");
 
@@ -116,7 +117,7 @@ describe("department managers", { skip }, () => {
       inbox.items.map((r) => r.id),
       [fromAna.id],
     );
-    const decided = await decideLeaveRequest(ctx, head, { requestId: fromAna.id, decision: "approve" });
+    const decided = await unwrapped(decideLeaveRequest(ctx, head, { requestId: fromAna.id, decision: "approve" }));
     assert.equal(decided.status, "approved");
   });
 
@@ -124,13 +125,13 @@ describe("department managers", { skip }, () => {
     const { co, ctx, design } = await seed();
     const { boss, head, mgr, ana, bo } = co.people;
     await setDepartmentManager(ctx, boss, design.id, head.id);
-    const fromAna = await submitLeaveRequest(ctx, ana, day(co.pto));
-    const fromBo = await submitLeaveRequest(ctx, bo, day(co.pto));
+    const fromAna = await unwrapped(submitLeaveRequest(ctx, ana, day(co.pto)));
+    const fromBo = await unwrapped(submitLeaveRequest(ctx, bo, day(co.pto)));
 
     await setDepartmentManager(ctx, boss, design.id, null);
     assert.equal(await approverOf(fromAna.id), boss.id, "back to the admin fallback");
     assert.equal(await approverOf(fromBo.id), mgr.id, "untouched: bo has his own manager");
-    await rejectsWith(decideLeaveRequest(ctx, head, { requestId: fromAna.id, decision: "approve" }), "forbidden");
+    await rejectsWith(unwrapped(decideLeaveRequest(ctx, head, { requestId: fromAna.id, decision: "approve" })), "forbidden");
 
     await setDepartmentManager(ctx, boss, design.id, head.id);
     assert.equal(await approverOf(fromAna.id), head.id);
@@ -142,7 +143,7 @@ describe("department managers", { skip }, () => {
     const { co, ctx, design } = await seed();
     const { boss, head, out } = co.people;
     await setDepartmentManager(ctx, boss, design.id, head.id);
-    const req = await submitLeaveRequest(ctx, out, day(co.pto));
+    const req = await unwrapped(submitLeaveRequest(ctx, out, day(co.pto)));
     assert.equal(req.approverId, boss.id);
 
     const person = { name: "Out", managerId: null, role: "employee", canSelfApprove: false };
@@ -158,7 +159,7 @@ describe("department managers", { skip }, () => {
     const { co, ctx, design } = await seed();
     const { boss, head, ana } = co.people;
     await setDepartmentManager(ctx, boss, design.id, head.id);
-    const req = await submitLeaveRequest(ctx, ana, day(co.pto));
+    const req = await unwrapped(submitLeaveRequest(ctx, ana, day(co.pto)));
 
     const result = await deactivatePerson(ctx, boss, head.id);
     assert.equal(result.requestsReassigned, 1);
@@ -181,9 +182,9 @@ describe("department managers", { skip }, () => {
     assert.equal(outsider.balances, null);
     assert.equal(outsider.addLeave, null);
 
-    const added = await addLeaveFor(ctx, head, bo.id, day(co.pto));
+    const added = await unwrapped(addLeaveFor(ctx, head, bo.id, day(co.pto)));
     assert.equal(added.status, "approved");
-    await rejectsWith(addLeaveFor(ctx, head, out.id, day(co.pto)), "forbidden");
+    await rejectsWith(unwrapped(addLeaveFor(ctx, head, out.id, day(co.pto))), "forbidden");
   });
 
   test("deleting a deactivated department manager clears them from the department, audited", async () => {

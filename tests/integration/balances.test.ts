@@ -4,14 +4,15 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { type BalanceShortfallDetails, isDomainError } from "@/domain/errors";
-import { getPersonDetail } from "@/server/services/admin-people";
-import { decideLeaveRequest } from "@/server/services/approvals";
-import { getBalanceSummary, previewLeaveRequest } from "@/server/services/balances";
-import { issueCalendarFeed, shouldSuggestCalendarFeed } from "@/server/services/calendar-feeds";
-import { cancelLeaveRequest, getDashboard, submitLeaveRequest } from "@/server/services/leave-requests";
+import { getPersonDetail } from "@/modules/people";
+import { decideLeaveRequest } from "@/modules/approvals";
+import { getBalanceSummary, previewLeaveRequest } from "@/modules/balances";
+import { issueCalendarFeed, shouldSuggestCalendarFeed } from "@/modules/calendar";
+import { cancelLeaveRequest, getDashboard, submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";
 import { addLeaveType, eventsFor, requestDaysOf, requestsOf, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestContext, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 // Dates: 2026-11-02 is a Monday; 2026-11-26 (Thu) is the seeded holiday. The test clock
 // is 2026-11-01, so "this year" is 2026.
@@ -56,25 +57,25 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     });
 
     // Mon 23 to Fri 27 Nov minus Thanksgiving: 4 days.
-    const week = await submitLeaveRequest(ctx, ana, { leaveTypeId: vac, startDate: "2026-11-23", endDate: "2026-11-27", dayPortion: "full" });
-    const half = await submitLeaveRequest(ctx, ana, { leaveTypeId: vac, startDate: "2026-11-30", dayPortion: "am" });
+    const week = await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: vac, startDate: "2026-11-23", endDate: "2026-11-27", dayPortion: "full" }));
+    const half = await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: vac, startDate: "2026-11-30", dayPortion: "am" }));
     assert.deepEqual(await requestDaysOf(t.db, week.id), [{ year: 2026, days: 4 }]);
     assert.deepEqual(await requestDaysOf(t.db, half.id), [{ year: 2026, days: 0.5 }]);
     assert.deepEqual(await balanceOf(ctx, ana, vac), {
       tracked: true, allowance: 10, carriedOver: 0, adjustment: 0, total: 10, used: 0, pending: 4.5, carriedOut: 0, remaining: 5.5,
     });
 
-    await decideLeaveRequest(ctx, boss, { requestId: week.id, decision: "approve" });
+    await unwrapped(decideLeaveRequest(ctx, boss, { requestId: week.id, decision: "approve" }));
     const approved = await balanceOf(ctx, ana, vac);
     assert.ok(approved.tracked);
     assert.deepEqual([approved.used, approved.pending, approved.remaining], [4, 0.5, 5.5], "approval moves days, never adds");
 
-    await decideLeaveRequest(ctx, boss, { requestId: half.id, decision: "reject" });
+    await unwrapped(decideLeaveRequest(ctx, boss, { requestId: half.id, decision: "reject" }));
     const rejected = await balanceOf(ctx, ana, vac);
     assert.ok(rejected.tracked);
     assert.deepEqual([rejected.used, rejected.pending, rejected.remaining], [4, 0, 6]);
 
-    await cancelLeaveRequest(ctx, ana, week.id);
+    await unwrapped(cancelLeaveRequest(ctx, ana, week.id));
     const cancelled = await balanceOf(ctx, ana, vac);
     assert.ok(cancelled.tracked);
     assert.deepEqual([cancelled.used, cancelled.pending, cancelled.remaining], [0, 0, 10]);
@@ -89,7 +90,7 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 10 });
     await setAllowance(t.db, { userId: co.people.boss.id, leaveTypeId: vac, year: 2026, days: 12, carriedOverDays: 3, adjustmentDays: -0.5 });
     const ctx = createTestContext(t.db);
-    await submitLeaveRequest(ctx, co.people.boss, { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-03", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.boss, { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-03", dayPortion: "full" }));
     assert.deepEqual(await balanceOf(ctx, co.people.boss, vac), {
       tracked: true, allowance: 12, carriedOver: 3, adjustment: -0.5, total: 14.5, used: 2, pending: 0, carriedOut: 0, remaining: 12.5,
     });
@@ -102,7 +103,7 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     const ctx = createTestContext(t.db);
 
     // Thu Dec 31 (2026) + Mon Jan 4 (2027); Jan 1 is a holiday, Jan 2-3 a weekend.
-    const req = await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: vac, startDate: "2026-12-31", endDate: "2027-01-04", dayPortion: "full" });
+    const req = await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: vac, startDate: "2026-12-31", endDate: "2027-01-04", dayPortion: "full" }));
     assert.equal(req.days, 2);
     assert.deepEqual(await requestDaysOf(t.db, req.id), [
       { year: 2026, days: 1 },
@@ -121,7 +122,7 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 3 });
     const ctx = createTestContext(t.db);
     const ask = (startDate: string, endDate = startDate, dayPortion: "full" | "am" | "pm" = "full") =>
-      submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: vac, startDate, endDate, dayPortion });
+      unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: vac, startDate, endDate, dayPortion }));
 
     await ask("2026-11-02", "2026-11-03");
     assert.deepEqual(await shortfallOf(ask("2026-11-09", "2026-11-10")), { year: 2026, requested: 2, remaining: 1, yearsSpanned: 1 });
@@ -141,12 +142,12 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     const twoDays = { leaveTypeId: vac, startDate: "2026-11-02", endDate: "2026-11-03", dayPortion: "full" as const };
 
     for (const who of [co.people.owner, co.people.ana]) {
-      assert.deepEqual(await shortfallOf(submitLeaveRequest(ctx, who, twoDays)), { year: 2026, requested: 2, remaining: 1, yearsSpanned: 1 });
+      assert.deepEqual(await shortfallOf(unwrapped(submitLeaveRequest(ctx, who, twoDays))), { year: 2026, requested: 2, remaining: 1, yearsSpanned: 1 });
       assert.equal((await requestsOf(t.db, who.id)).length, 0);
     }
     const events = await t.db.select().from(schema.eventsOutbox).where(eq(schema.eventsOutbox.companyId, co.companyId));
     assert.equal(events.length, 0);
-    assert.equal((await submitLeaveRequest(ctx, co.people.owner, { ...twoDays, endDate: "" })).status, "approved");
+    assert.equal((await unwrapped(submitLeaveRequest(ctx, co.people.owner, { ...twoDays, endDate: "" }))).status, "approved");
   });
 
   test("a request over New Year is refused when either year falls short, naming that year", async () => {
@@ -157,8 +158,8 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     const span = { leaveTypeId: vac, startDate: "2026-12-30", endDate: "2027-01-05", dayPortion: "full" as const };
 
     // Wed 30, Thu 31 in 2026; Fri 1, Mon 4, Tue 5 in 2027 (no New Year holiday here).
-    assert.deepEqual(await shortfallOf(submitLeaveRequest(ctx, co.people.ana, span)), { year: 2027, requested: 3, remaining: 1, yearsSpanned: 2 });
-    const fits = await submitLeaveRequest(ctx, co.people.ana, { ...span, endDate: "2027-01-01" });
+    assert.deepEqual(await shortfallOf(unwrapped(submitLeaveRequest(ctx, co.people.ana, span))), { year: 2027, requested: 3, remaining: 1, yearsSpanned: 2 });
+    const fits = await unwrapped(submitLeaveRequest(ctx, co.people.ana, { ...span, endDate: "2027-01-01" }));
     assert.deepEqual(await requestDaysOf(t.db, fits.id), [
       { year: 2026, days: 2 },
       { year: 2027, days: 1 },
@@ -172,8 +173,8 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     await setAllowance(t.db, { userId: co.people.boss.id, leaveTypeId: sick, year: 2026, days: 0 });
     const ctx = createTestContext(t.db);
 
-    const a = await submitLeaveRequest(ctx, co.people.boss, { leaveTypeId: unlimited, startDate: "2026-11-02", endDate: "2026-11-13", dayPortion: "full" });
-    const b = await submitLeaveRequest(ctx, co.people.boss, { leaveTypeId: sick, startDate: "2026-11-16", endDate: "2026-11-20", dayPortion: "full" });
+    const a = await unwrapped(submitLeaveRequest(ctx, co.people.boss, { leaveTypeId: unlimited, startDate: "2026-11-02", endDate: "2026-11-13", dayPortion: "full" }));
+    const b = await unwrapped(submitLeaveRequest(ctx, co.people.boss, { leaveTypeId: sick, startDate: "2026-11-16", endDate: "2026-11-20", dayPortion: "full" }));
     assert.deepEqual([a.days, b.days], [10, 5]);
     assert.deepEqual(await balanceOf(ctx, co.people.boss, unlimited), { tracked: false, used: 10, pending: 0 });
     assert.deepEqual(await balanceOf(ctx, co.people.boss, sick), { tracked: false, used: 5, pending: 0 });
@@ -186,7 +187,7 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     const days = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08"];
 
     const results = await Promise.allSettled(
-      days.map((startDate) => submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: vac, startDate, dayPortion: "full" })),
+      days.map((startDate) => unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: vac, startDate, dayPortion: "full" }))),
     );
     assert.equal(results.filter((r) => r.status === "fulfilled").length, 3);
     for (const r of results) {
@@ -212,7 +213,7 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     });
     assert.equal((await requestsOf(t.db, ana.id)).length, 0);
 
-    const submitted = await submitLeaveRequest(ctx, ana, week);
+    const submitted = await unwrapped(submitLeaveRequest(ctx, ana, week));
     assert.equal(submitted.days, 4);
     const left = await balanceOf(ctx, ana, vac);
     assert.ok(left.tracked);
@@ -230,7 +231,7 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     ];
     for (const [draft, code] of cases) {
       await rejectsWith(previewLeaveRequest(ctx, ana, draft), code as never);
-      await rejectsWith(submitLeaveRequest(ctx, ana, draft), code as never);
+      await rejectsWith(unwrapped(submitLeaveRequest(ctx, ana, draft)), code as never);
     }
     assert.equal((await requestsOf(t.db, ana.id)).length, 1);
   });
@@ -241,7 +242,7 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     const ctx = createTestContext(t.db);
     const draft = { leaveTypeId: co.pto, startDate: "2026-11-02", dayPortion: "full" as const };
 
-    await rejectsWith(submitLeaveRequest(ctx, co.people.boss, draft), "policy_unavailable");
+    await rejectsWith(unwrapped(submitLeaveRequest(ctx, co.people.boss, draft)), "policy_unavailable");
     await rejectsWith(previewLeaveRequest(ctx, co.people.boss, draft), "policy_unavailable");
     assert.equal((await requestsOf(t.db, co.people.boss.id)).length, 0);
 
@@ -265,7 +266,7 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     // The seed's untracked PTO comes first; move it back so VAC is the main type.
     await t.db.update(schema.leaveTypes).set({ sortOrder: 20 }).where(eq(schema.leaveTypes.id, co.pto));
     const ctxAt = (iso: string) => createTestContext(t.db, { now: new Date(iso) });
-    await submitLeaveRequest(ctxAt("2026-10-01T12:00:00Z"), co.people.boss, { leaveTypeId: vac, startDate: "2026-10-05", endDate: "2026-10-06", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctxAt("2026-10-01T12:00:00Z"), co.people.boss, { leaveTypeId: vac, startDate: "2026-10-05", endDate: "2026-10-06", dayPortion: "full" }));
 
     const october = await getDashboard(ctxAt("2026-10-31T12:00:00Z"), co.people.boss);
     assert.deepEqual(october.expiring, [], "nothing said before November");
@@ -364,7 +365,7 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
   test("submitting records the leave events as before; balances add no event of their own", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { managerKey: "boss" } });
     const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 5 });
-    const req = await submitLeaveRequest(createTestContext(t.db), co.people.ana, { leaveTypeId: vac, startDate: "2026-11-02", dayPortion: "full" });
+    const req = await unwrapped(submitLeaveRequest(createTestContext(t.db), co.people.ana, { leaveTypeId: vac, startDate: "2026-11-02", dayPortion: "full" }));
     assert.deepEqual((await eventsFor(t.db, co.companyId, req.id)).map((e) => e.type), ["leave.requested"]);
   });
   test("the dashboard leaves out a type with no days allotted and none booked; admin views keep it", async () => {
@@ -383,7 +384,7 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     await setAllowance(t.db, { userId: ana.id, leaveTypeId: bonus, year: 2026, days: 0, adjustmentDays: 1 });
     assert.equal(await onDashboard(), true, "a granted day shows it");
 
-    await submitLeaveRequest(ctx, ana, { leaveTypeId: bonus, startDate: "2026-11-02", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: bonus, startDate: "2026-11-02", dayPortion: "full" }));
     await setAllowance(t.db, { userId: ana.id, leaveTypeId: bonus, year: 2026, days: 0, adjustmentDays: 0 });
     assert.equal(await onDashboard(), true, "a booking keeps it visible once the grant is taken back, so the overdraw shows");
   });

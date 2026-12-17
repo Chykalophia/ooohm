@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { ApprovalCandidate, ApprovalRequester } from "@/domain/approval-rule";
+import type { ApprovalCandidate, ApprovalRequester } from "@/modules/approvals/domain";
 import {
   APPROVAL_MODES,
   approvalRuleFor,
@@ -9,7 +9,7 @@ import {
   ManagerApprovalRule,
   readApprovalMode,
   reassignApprover,
-} from "@/domain/approval-rule";
+} from "@/modules/approvals/domain";
 import { isDomainError } from "@/domain/errors";
 
 const rule = new ManagerApprovalRule();

@@ -5,8 +5,8 @@ import { eq, like, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { SIGN_IN_LINK_MINUTES } from "@/lib/sign-in-email";
 import { countSignInLinksSince, discardSignInLink, mayEmailSignInLink, SIGN_IN_EMAILS_PER_ADDRESS } from "@/lib/sign-in-throttle";
-import { pruneExpiredSignIns } from "@/server/services/retention";
-import { DAILY_JOBS } from "@/server/services/scheduled-jobs";
+import { pruneExpiredSignIns } from "@/modules/jobs";
+import { DAILY_JOBS } from "@/modules/jobs";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 

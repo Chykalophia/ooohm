@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { decideLeaveRequest } from "@/server/services/approvals";
-import { cancelLeaveRequest, getDashboard, SUBMIT_LIMIT, submitLeaveRequest } from "@/server/services/leave-requests";
+import { decideLeaveRequest } from "@/modules/approvals";
+import { cancelLeaveRequest, getDashboard, SUBMIT_LIMIT, submitLeaveRequest } from "@/modules/leave";
 import { rejectsWith } from "./assertions";
 import { auditFor, eventsFor, requestsOf, seedCompany, subjectOf } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 // Dates: 2026-11-02 is a Monday; 2026-11-26 (Thu) is the seeded holiday.
 
@@ -25,13 +26,13 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const { ana, manager } = co.people;
 
     // Mon 23 to Fri 27 Nov: five weekdays, minus the Thanksgiving holiday.
-    const req = await submitLeaveRequest(ctx, ana, {
+    const req = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-11-23",
       endDate: "2026-11-27",
       dayPortion: "full",
       note: "  Family visit  ",
-    });
+    }));
     assert.equal(req.status, "pending");
     assert.equal(req.days, 4);
     assert.equal(req.approverId, manager.id);
@@ -77,7 +78,7 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const ctx = createTestContext(t.db, { now });
     const input = { leaveTypeId: co.pto, startDate: "2026-11-02", endDate: "", dayPortion: "full" as const };
 
-    const own = await submitLeaveRequest(ctx, co.people.owner, input);
+    const own = await unwrapped(submitLeaveRequest(ctx, co.people.owner, input));
     assert.equal(own.status, "approved");
     assert.equal(own.approverId, co.people.owner.id);
     assert.equal(own.decidedAt?.toISOString(), now.toISOString());
@@ -91,7 +92,7 @@ describe("leave requests: submit and cancel", { skip }, () => {
       ],
     );
 
-    const ana = await submitLeaveRequest(ctx, co.people.ana, input);
+    const ana = await unwrapped(submitLeaveRequest(ctx, co.people.ana, input));
     assert.equal(ana.status, "pending");
     assert.equal(ana.approverId, co.people.owner.id);
     assert.deepEqual((await eventsFor(t.db, co.companyId, ana.id)).map((e) => e.type), ["leave.requested"]);
@@ -112,18 +113,18 @@ describe("leave requests: submit and cancel", { skip }, () => {
       gone: { role: "manager", isActive: false },
       ana: { managerKey: "gone" },
     });
-    const req = await submitLeaveRequest(createTestContext(t.db), co.people.ana, {
+    const req = await unwrapped(submitLeaveRequest(createTestContext(t.db), co.people.ana, {
       leaveTypeId: co.pto,
       startDate: "2026-11-03",
       dayPortion: "full",
-    });
+    }));
     assert.equal(req.approverId, co.people.oldAdmin.id);
   });
 
   test("a company's only admin is routed their own request; with nobody to approve, nothing is written", async () => {
     const solo = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
-    const req = await submitLeaveRequest(ctx, solo.people.boss, { leaveTypeId: solo.pto, startDate: "2026-11-03", dayPortion: "full" });
+    const req = await unwrapped(submitLeaveRequest(ctx, solo.people.boss, { leaveTypeId: solo.pto, startDate: "2026-11-03", dayPortion: "full" }));
     assert.equal(req.status, "pending");
     assert.equal(req.approverId, solo.people.boss.id);
     await ctx.settle();
@@ -132,7 +133,7 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const orphan = await seedCompany(t.db, { ana: {}, gone: { role: "admin", isActive: false } });
     const ctx2 = createTestContext(t.db);
     await rejectsWith(
-      submitLeaveRequest(ctx2, orphan.people.ana, { leaveTypeId: orphan.pto, startDate: "2026-11-03", dayPortion: "full" }),
+      unwrapped(submitLeaveRequest(ctx2, orphan.people.ana, { leaveTypeId: orphan.pto, startDate: "2026-11-03", dayPortion: "full" })),
       "no_approver",
     );
     assert.equal((await requestsOf(t.db, orphan.people.ana.id)).length, 0);
@@ -146,18 +147,18 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const ana = co.people.ana;
     const base = { leaveTypeId: co.pto, dayPortion: "full" as const };
 
-    await rejectsWith(submitLeaveRequest(ctx, ana, { ...base, startDate: "2026-11-07", endDate: "2026-11-08" }), "zero_days");
-    await rejectsWith(submitLeaveRequest(ctx, ana, { ...base, startDate: "2026-11-26" }), "zero_days");
-    await rejectsWith(submitLeaveRequest(ctx, ana, { ...base, startDate: "2026-11-06", endDate: "2026-11-02" }), "invalid_date_range");
+    await rejectsWith(unwrapped(submitLeaveRequest(ctx, ana, { ...base, startDate: "2026-11-07", endDate: "2026-11-08" })), "zero_days");
+    await rejectsWith(unwrapped(submitLeaveRequest(ctx, ana, { ...base, startDate: "2026-11-26" })), "zero_days");
+    await rejectsWith(unwrapped(submitLeaveRequest(ctx, ana, { ...base, startDate: "2026-11-06", endDate: "2026-11-02" })), "invalid_date_range");
     await rejectsWith(
-      submitLeaveRequest(ctx, ana, { ...base, startDate: "2026-11-02", endDate: "2026-11-03", dayPortion: "am" }),
+      unwrapped(submitLeaveRequest(ctx, ana, { ...base, startDate: "2026-11-02", endDate: "2026-11-03", dayPortion: "am" })),
       "half_day_multi_day",
     );
-    await rejectsWith(submitLeaveRequest(ctx, ana, { ...base, leaveTypeId: co.archived, startDate: "2026-11-02" }), "leave_type_unavailable");
-    await rejectsWith(submitLeaveRequest(ctx, ana, { ...base, leaveTypeId: other.pto, startDate: "2026-11-02" }), "leave_type_unavailable");
-    await rejectsWith(submitLeaveRequest(ctx, ana, { ...base, leaveTypeId: "not-a-uuid", startDate: "2026-11-02" }), "leave_type_unavailable");
-    await rejectsWith(submitLeaveRequest(ctx, ana, { ...base, startDate: "2026-02-30" }), "invalid_input");
-    await rejectsWith(submitLeaveRequest(ctx, ana, { ...base, startDate: "2026-11-02", note: "x".repeat(501) }), "invalid_input");
+    await rejectsWith(unwrapped(submitLeaveRequest(ctx, ana, { ...base, leaveTypeId: co.archived, startDate: "2026-11-02" })), "leave_type_unavailable");
+    await rejectsWith(unwrapped(submitLeaveRequest(ctx, ana, { ...base, leaveTypeId: other.pto, startDate: "2026-11-02" })), "leave_type_unavailable");
+    await rejectsWith(unwrapped(submitLeaveRequest(ctx, ana, { ...base, leaveTypeId: "not-a-uuid", startDate: "2026-11-02" })), "leave_type_unavailable");
+    await rejectsWith(unwrapped(submitLeaveRequest(ctx, ana, { ...base, startDate: "2026-02-30" })), "invalid_input");
+    await rejectsWith(unwrapped(submitLeaveRequest(ctx, ana, { ...base, startDate: "2026-11-02", note: "x".repeat(501) })), "invalid_input");
 
     assert.equal((await requestsOf(t.db, ana.id)).length, 0);
     assert.equal(ctx.deferred(), 0);
@@ -168,7 +169,7 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const ctx = createTestContext(t.db);
     const ana = co.people.ana;
     const ask = (startDate: string, endDate: string, dayPortion: "full" | "am" | "pm" = "full") =>
-      submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate, endDate, dayPortion });
+      unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate, endDate, dayPortion }));
 
     const week = await ask("2026-11-09", "2026-11-13");
     await rejectsWith(ask("2026-11-13", "2026-11-16"), "overlapping_request");
@@ -180,7 +181,7 @@ describe("leave requests: submit and cancel", { skip }, () => {
     await rejectsWith(ask("2026-11-17", "2026-11-17", "pm"), "overlapping_request");
     await rejectsWith(ask("2026-11-17", "2026-11-17"), "overlapping_request");
 
-    await cancelLeaveRequest(ctx, ana, week.id);
+    await unwrapped(cancelLeaveRequest(ctx, ana, week.id));
     const again = await ask("2026-11-13", "2026-11-16");
     assert.equal(again.days, 2);
   });
@@ -191,9 +192,9 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const input = { leaveTypeId: co.pto, startDate: "2026-12-01", endDate: "2026-12-03", dayPortion: "full" as const };
 
     const results = await Promise.allSettled([
-      submitLeaveRequest(ctx, co.people.ana, input),
-      submitLeaveRequest(ctx, co.people.ana, input),
-      submitLeaveRequest(ctx, co.people.ana, input),
+      unwrapped(submitLeaveRequest(ctx, co.people.ana, input)),
+      unwrapped(submitLeaveRequest(ctx, co.people.ana, input)),
+      unwrapped(submitLeaveRequest(ctx, co.people.ana, input)),
     ]);
     assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
     assert.equal((await requestsOf(t.db, co.people.ana.id)).length, 1);
@@ -210,8 +211,8 @@ describe("leave requests: submit and cancel", { skip }, () => {
       const ctx = createTestContext(t.db);
       const input = { leaveTypeId: co.pto, startDate: "2026-12-01", dayPortion: "full" as const };
       const [a, b] = await Promise.all([
-        submitLeaveRequest(ctx, co.people.a, input),
-        submitLeaveRequest(ctx, co.people.b, input),
+        unwrapped(submitLeaveRequest(ctx, co.people.a, input)),
+        unwrapped(submitLeaveRequest(ctx, co.people.b, input)),
       ]);
       assert.deepEqual([a.approverId, b.approverId], [co.people.b.id, co.people.a.id]);
       assert.deepEqual((await eventsFor(t.db, co.companyId, a.id)).map((e) => e.type), ["leave.requested"]);
@@ -222,11 +223,11 @@ describe("leave requests: submit and cancel", { skip }, () => {
   test("cancelling a pending request tells the requester and the approver", async () => {
     const co = await seedCompany(t.db, { manager: { role: "manager" }, ana: { managerKey: "manager" } });
     const ctx = createTestContext(t.db);
-    const req = await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-04", dayPortion: "pm" });
+    const req = await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-04", dayPortion: "pm" }));
     await ctx.settle();
     ctx.sent.length = 0;
 
-    const cancelled = await cancelLeaveRequest(ctx, co.people.ana, req.id);
+    const cancelled = await unwrapped(cancelLeaveRequest(ctx, co.people.ana, req.id));
     assert.equal(cancelled.status, "cancelled");
     assert.equal(cancelled.decidedAt, null);
     assert.deepEqual((await auditFor(t.db, req.id)).map((a) => a.action), ["leave_request.requested", "leave_request.cancelled"]);
@@ -247,8 +248,8 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const ctx = createTestContext(t.db);
     const { ana, manager } = co.people;
 
-    const req = await submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-05", dayPortion: "full" });
-    await cancelLeaveRequest(ctx, ana, req.id);
+    const req = await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-05", dayPortion: "full" }));
+    await unwrapped(cancelLeaveRequest(ctx, ana, req.id));
     await ctx.settle();
 
     const intros = ctx.sent
@@ -263,12 +264,12 @@ describe("leave requests: submit and cancel", { skip }, () => {
   test("a self-approved request can be cancelled after approval, and only the requester is emailed", async () => {
     const co = await seedCompany(t.db, { owner: { role: "admin", canSelfApprove: true } });
     const ctx = createTestContext(t.db);
-    const req = await submitLeaveRequest(ctx, co.people.owner, { leaveTypeId: co.pto, startDate: "2026-11-05", dayPortion: "full" });
+    const req = await unwrapped(submitLeaveRequest(ctx, co.people.owner, { leaveTypeId: co.pto, startDate: "2026-11-05", dayPortion: "full" }));
     assert.equal(req.status, "approved");
     await ctx.settle();
     ctx.sent.length = 0;
 
-    const cancelled = await cancelLeaveRequest(ctx, co.people.owner, req.id);
+    const cancelled = await unwrapped(cancelLeaveRequest(ctx, co.people.owner, req.id));
     assert.equal(cancelled.status, "cancelled");
     assert.equal(cancelled.decidedAt?.toISOString(), req.decidedAt?.toISOString(), "approval time is kept");
     await ctx.settle();
@@ -279,15 +280,15 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const co = await seedCompany(t.db, { manager: { role: "manager" }, boss: { role: "admin" }, ana: { managerKey: "manager" } });
     const outsider = await seedCompany(t.db, { x: { role: "admin" } });
     const ctx = createTestContext(t.db);
-    const req = await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-06", dayPortion: "full" });
+    const req = await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-06", dayPortion: "full" }));
 
-    await rejectsWith(cancelLeaveRequest(ctx, co.people.manager, req.id), "forbidden");
-    await rejectsWith(cancelLeaveRequest(ctx, co.people.boss, req.id), "forbidden");
-    await rejectsWith(cancelLeaveRequest(ctx, outsider.people.x, req.id), "not_found");
-    await rejectsWith(cancelLeaveRequest(ctx, co.people.ana, "nope"), "not_found");
+    await rejectsWith(unwrapped(cancelLeaveRequest(ctx, co.people.manager, req.id)), "forbidden");
+    await rejectsWith(unwrapped(cancelLeaveRequest(ctx, co.people.boss, req.id)), "forbidden");
+    await rejectsWith(unwrapped(cancelLeaveRequest(ctx, outsider.people.x, req.id)), "not_found");
+    await rejectsWith(unwrapped(cancelLeaveRequest(ctx, co.people.ana, "nope")), "not_found");
 
-    await cancelLeaveRequest(ctx, co.people.ana, req.id);
-    await rejectsWith(cancelLeaveRequest(ctx, co.people.ana, req.id), "invalid_transition");
+    await unwrapped(cancelLeaveRequest(ctx, co.people.ana, req.id));
+    await rejectsWith(unwrapped(cancelLeaveRequest(ctx, co.people.ana, req.id)), "invalid_transition");
     assert.deepEqual((await auditFor(t.db, req.id)).map((a) => a.action), ["leave_request.requested", "leave_request.cancelled"]);
   });
 
@@ -297,11 +298,11 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const now = createTestContext(t.db); // 2026-11-01
     const { ana, manager } = co.people;
     // Mon Jun 16 2025: approved. Tue Jun 17: still pending (never decided).
-    const taken = await submitLeaveRequest(in2025, ana, { leaveTypeId: co.pto, startDate: "2025-06-16", dayPortion: "full" });
-    await decideLeaveRequest(in2025, manager, { requestId: taken.id, decision: "approve" });
-    const undecided = await submitLeaveRequest(in2025, ana, { leaveTypeId: co.pto, startDate: "2025-06-17", dayPortion: "full" });
-    const thisYear = await submitLeaveRequest(now, ana, { leaveTypeId: co.pto, startDate: "2026-11-09", dayPortion: "full" });
-    await decideLeaveRequest(now, manager, { requestId: thisYear.id, decision: "approve" });
+    const taken = await unwrapped(submitLeaveRequest(in2025, ana, { leaveTypeId: co.pto, startDate: "2025-06-16", dayPortion: "full" }));
+    await unwrapped(decideLeaveRequest(in2025, manager, { requestId: taken.id, decision: "approve" }));
+    const undecided = await unwrapped(submitLeaveRequest(in2025, ana, { leaveTypeId: co.pto, startDate: "2025-06-17", dayPortion: "full" }));
+    const thisYear = await unwrapped(submitLeaveRequest(now, ana, { leaveTypeId: co.pto, startDate: "2026-11-09", dayPortion: "full" }));
+    await unwrapped(decideLeaveRequest(now, manager, { requestId: thisYear.id, decision: "approve" }));
     await in2025.settle();
     await now.settle();
     const mailBefore = now.sent.length;
@@ -309,7 +310,7 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const cancellable = new Map((await getDashboard(now, ana)).requests.map((r) => [r.id, r.cancellable]));
     assert.deepEqual([cancellable.get(taken.id), cancellable.get(undecided.id), cancellable.get(thisYear.id)], [false, true, true]);
 
-    await rejectsWith(cancelLeaveRequest(now, ana, taken.id), "past_year_closed");
+    await rejectsWith(unwrapped(cancelLeaveRequest(now, ana, taken.id)), "past_year_closed");
     const [row] = await requestsOf(t.db, ana.id).then((rs) => rs.filter((r) => r.id === taken.id));
     assert.equal(row.status, "approved");
     assert.deepEqual((await auditFor(t.db, taken.id)).map((a) => a.action), ["leave_request.requested", "leave_request.approved"]);
@@ -317,8 +318,8 @@ describe("leave requests: submit and cancel", { skip }, () => {
     assert.equal(now.sent.length, mailBefore, "no email");
 
     // The rule covers approved leave only: the undecided one is withdrawn, this year's cancelled.
-    assert.equal((await cancelLeaveRequest(now, ana, undecided.id)).status, "cancelled");
-    assert.equal((await cancelLeaveRequest(now, ana, thisYear.id)).status, "cancelled");
+    assert.equal((await unwrapped(cancelLeaveRequest(now, ana, undecided.id))).status, "cancelled");
+    assert.equal((await unwrapped(cancelLeaveRequest(now, ana, thisYear.id))).status, "cancelled");
   });
 
   test("approved leave from a past year cannot be cancelled by an admin either, their own or anyone's", async () => {
@@ -326,27 +327,27 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const in2025 = createTestContext(t.db, { now: new Date("2025-03-03T15:00:00Z") });
     const now = createTestContext(t.db);
     const { boss, ana } = co.people;
-    const own = await submitLeaveRequest(in2025, boss, { leaveTypeId: co.pto, startDate: "2025-03-10", dayPortion: "full" });
+    const own = await unwrapped(submitLeaveRequest(in2025, boss, { leaveTypeId: co.pto, startDate: "2025-03-10", dayPortion: "full" }));
     assert.equal(own.status, "approved", "self-approved");
-    const theirs = await submitLeaveRequest(in2025, ana, { leaveTypeId: co.pto, startDate: "2025-03-11", dayPortion: "full" });
-    await decideLeaveRequest(in2025, boss, { requestId: theirs.id, decision: "approve" });
+    const theirs = await unwrapped(submitLeaveRequest(in2025, ana, { leaveTypeId: co.pto, startDate: "2025-03-11", dayPortion: "full" }));
+    await unwrapped(decideLeaveRequest(in2025, boss, { requestId: theirs.id, decision: "approve" }));
 
     assert.equal((await getDashboard(now, boss)).requests.find((r) => r.id === own.id)?.cancellable, false);
-    await rejectsWith(cancelLeaveRequest(now, boss, own.id), "past_year_closed");
-    await rejectsWith(cancelLeaveRequest(now, boss, theirs.id), "forbidden");
-    await rejectsWith(cancelLeaveRequest(now, ana, theirs.id), "past_year_closed");
+    await rejectsWith(unwrapped(cancelLeaveRequest(now, boss, own.id)), "past_year_closed");
+    await rejectsWith(unwrapped(cancelLeaveRequest(now, boss, theirs.id)), "forbidden");
+    await rejectsWith(unwrapped(cancelLeaveRequest(now, ana, theirs.id)), "past_year_closed");
   });
 
   test("the year closes at midnight in the company's time zone, not the server's", async () => {
     const co = await seedCompany(t.db, { owner: { role: "admin", canSelfApprove: true } });
     const { owner } = co.people;
     const dec = createTestContext(t.db, { now: new Date("2025-12-01T15:00:00Z") });
-    const req = await submitLeaveRequest(dec, owner, { leaveTypeId: co.pto, startDate: "2025-12-31", dayPortion: "full" });
+    const req = await unwrapped(submitLeaveRequest(dec, owner, { leaveTypeId: co.pto, startDate: "2025-12-31", dayPortion: "full" }));
     // 03:00 UTC on Jan 1 2026 is still Dec 31 in Chicago (the company's zone): last year is still open.
     const newYearsEveInChicago = createTestContext(t.db, { now: new Date("2026-01-01T03:00:00Z") });
     assert.equal((await getDashboard(newYearsEveInChicago, owner)).requests.find((r) => r.id === req.id)?.cancellable, true);
     await t.db.update(schema.companies).set({ timezone: "UTC" }).where(eq(schema.companies.id, co.companyId));
-    await rejectsWith(cancelLeaveRequest(newYearsEveInChicago, owner, req.id), "past_year_closed");
+    await rejectsWith(unwrapped(cancelLeaveRequest(newYearsEveInChicago, owner, req.id)), "past_year_closed");
   });
 
   test("a mail outage never fails the request; the change is committed and the failure logged", async () => {
@@ -360,7 +361,7 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const logged: string[] = [];
     process.stderr.write = ((chunk: string) => (logged.push(String(chunk)), true)) as typeof process.stderr.write;
     try {
-      const req = await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-10", dayPortion: "full" });
+      const req = await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-10", dayPortion: "full" }));
       await ctx.settle();
       assert.equal(req.status, "pending");
       assert.equal((await requestsOf(t.db, co.people.ana.id)).length, 1);
@@ -373,8 +374,8 @@ describe("leave requests: submit and cancel", { skip }, () => {
   test("the dashboard lists the actor's own requests and active leave types", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { managerKey: "boss" }, bo: { managerKey: "boss" } });
     const ctx = createTestContext(t.db);
-    await submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-11", dayPortion: "full" });
-    await submitLeaveRequest(ctx, co.people.bo, { leaveTypeId: co.pto, startDate: "2026-11-12", dayPortion: "full" });
+    await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-11", dayPortion: "full" }));
+    await unwrapped(submitLeaveRequest(ctx, co.people.bo, { leaveTypeId: co.pto, startDate: "2026-11-12", dayPortion: "full" }));
 
     const dash = await getDashboard(ctx, co.people.ana);
     assert.deepEqual(dash.leaveTypes.map((lt) => lt.id), [co.pto]);
@@ -390,11 +391,11 @@ describe("leave requests: submit and cancel", { skip }, () => {
     assert.equal(await defaultAt("2026-11-26T15:00:00Z"), "2026-11-27", "the Thanksgiving holiday: the day after");
 
     const ctx = createTestContext(t.db);
-    const req = await submitLeaveRequest(ctx, co.people.ana, {
+    const req = await unwrapped(submitLeaveRequest(ctx, co.people.ana, {
       leaveTypeId: co.pto,
       startDate: await defaultAt("2026-11-07T15:00:00Z"),
       dayPortion: "full",
-    });
+    }));
     assert.equal(req.days, 1);
   });
 
@@ -402,13 +403,13 @@ describe("leave requests: submit and cancel", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { managerKey: "boss" }, bo: { managerKey: "boss" } });
     const ctx = createTestContext(t.db);
     const ask = (who: "ana" | "bo", day: number) =>
-      submitLeaveRequest(ctx, co.people[who], { leaveTypeId: co.pto, startDate: `2027-01-${String(day).padStart(2, "0")}`, dayPortion: "full" });
+      unwrapped(submitLeaveRequest(ctx, co.people[who], { leaveTypeId: co.pto, startDate: `2027-01-${String(day).padStart(2, "0")}`, dayPortion: "full" }));
 
     // Weekdays from Mon 4 Jan 2027: 4-8, 11-15.
     const weekdays = [4, 5, 6, 7, 8, 11, 12, 13, 14, 15];
     assert.equal(weekdays.length, SUBMIT_LIMIT);
     const first = await ask("ana", weekdays[0]);
-    await cancelLeaveRequest(ctx, co.people.ana, first.id);
+    await unwrapped(cancelLeaveRequest(ctx, co.people.ana, first.id));
     for (const day of weekdays.slice(1)) await ask("ana", day);
 
     await rejectsWith(ask("ana", 18), "rate_limited");

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { RequestCost } from "@/domain/allowance-policy";
-import { DAY_PORTIONS, NOTE_MAX_LENGTH } from "@/domain/leave-request";
+import type { RequestCost } from "@/modules/balances/domain";
+import { DAY_PORTIONS, NOTE_MAX_LENGTH } from "@/modules/leave/domain";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 

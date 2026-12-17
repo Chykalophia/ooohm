@@ -4,8 +4,8 @@ import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { isDomainError } from "@/domain/errors";
-import { updateCompanySettings } from "@/server/services/admin-company";
-import { getTeamMember } from "@/server/services/team-member";
+import { updateCompanySettings } from "@/modules/organisation";
+import { getTeamMember } from "@/modules/people";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 

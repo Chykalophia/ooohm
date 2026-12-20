@@ -20,14 +20,28 @@
   DO $$ BEGIN RAISE EXCEPTION 'Give the app login a password: -v app_password="''...''"'; END $$;
 \endif
 
+SELECT length(:app_password) = 0 AS app_password_empty \gset
+\if :app_password_empty
+  DO $$ BEGIN RAISE EXCEPTION 'The app login''s password is empty: give one with -v app_password="''...''"'; END $$;
+\endif
+
 SELECT format('CREATE ROLE ooohm_app LOGIN PASSWORD %L', :app_password)
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ooohm_app') \gexec
 
 \if :{?erasure_password}
+SELECT length(:erasure_password) = 0 AS erasure_password_empty \gset
+\if :erasure_password_empty
+  DO $$ BEGIN RAISE EXCEPTION 'The erasure login''s password is empty: give one, or leave out -v erasure_password'; END $$;
+\endif
 SELECT format('CREATE ROLE ooohm_erasure LOGIN PASSWORD %L', :erasure_password)
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ooohm_erasure') \gexec
 \else
+SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ooohm_erasure') AS erasure_exists \gset
+\if :erasure_exists
+  \echo 'No erasure_password, but ooohm_erasure already exists and is left as it is: while it exists, ooohm_app may not change audit_log, so the app needs DATABASE_ERASURE_URL.'
+\else
   \echo 'No erasure_password: skipping ooohm_erasure. ooohm_app keeps its right to change audit_log.'
+\endif
 \endif
 
 \echo 'Roles ready. Now run pnpm db:migrate as the owner (or redeploy) to grant them their rights.'

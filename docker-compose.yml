@@ -69,6 +69,8 @@ services:
     # Only what migrations, the seed and the rollover need; no auth secret or OAuth credentials.
     environment:
       DATABASE_URL: postgres://ooohm:${POSTGRES_PASSWORD:-ooohm}@db:5432/ooohm
+      # Not used to migrate: only so `pnpm db:migrate` can tell whether erasure is set up for the app.
+      DATABASE_ERASURE_URL: ${DATABASE_ERASURE_URL:-}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-}
       SEED_COMPANY_NAME: ${SEED_COMPANY_NAME:-}

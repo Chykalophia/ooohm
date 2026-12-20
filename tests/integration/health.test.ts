@@ -3,14 +3,14 @@ import { after, before, describe, test } from "node:test";
 import { sql } from "drizzle-orm";
 import { RLS_TABLES } from "@/db/tenant-scope";
 import { isDatabaseReachable, isTenantScopeMissing } from "@/modules/jobs";
-import { createTestDatabase, type TestDatabase } from "./harness";
+import { createTestDatabase, skip, type TestDatabase } from "./harness";
 
 /**
  * The health check fails when row-level security is on in the database but the app does not
  * name a company on its reads: its pages would come back empty while it looked healthy.
  * `pnpm db:rls on` relies on that answer to switch itself back off.
  */
-describe("health", () => {
+describe("health", { skip }, () => {
   let t: TestDatabase;
   const setRls = async (on: boolean) => {
     for (const table of RLS_TABLES) await t.db.execute(sql.raw(`alter table ${table} ${on ? "enable" : "disable"} row level security`));

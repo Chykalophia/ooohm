@@ -12,31 +12,30 @@ import "server-only";
  * `ooohm_app`, runs this as a no-op or a partial grant. `ooohm_app` loses UPDATE and DELETE
  * on `audit_log` only when `ooohm_erasure` exists to take that job. Run by the migrating
  * login, which owns the tables; when that is one of the two roles itself (no
- * DATABASE_ADMIN_URL on a split-role install) it skips, since a role cannot grant itself.
+ * DATABASE_ADMIN_URL on a split-role install) it skips that role's own grants, since a role
+ * cannot grant itself rights, and still grants the other.
  *
  *   ooohm_app      the app, the worker and the cron route: data only, no DDL.
  *   ooohm_erasure  erasing a person's data: the same, plus change audit_log rows.
  */
 export const ROLE_GRANTS_SQL = `DO $$
 BEGIN
-  IF current_user IN ('ooohm_app', 'ooohm_erasure') THEN
-    RETURN;
-  END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ooohm_app') THEN
+  IF current_user <> 'ooohm_app' AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ooohm_app') THEN
     GRANT USAGE ON SCHEMA public TO ooohm_app;
     GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ooohm_app;
     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ooohm_app;
     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ooohm_app;
     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ooohm_app;
   END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ooohm_erasure') THEN
+  IF current_user <> 'ooohm_erasure' AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ooohm_erasure') THEN
     GRANT USAGE ON SCHEMA public TO ooohm_erasure;
     GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ooohm_erasure;
     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ooohm_erasure;
     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ooohm_erasure;
     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ooohm_erasure;
   END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ooohm_app')
+  IF current_user <> 'ooohm_app'
+     AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ooohm_app')
      AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ooohm_erasure')
      AND to_regclass('public.audit_log') IS NOT NULL THEN
     REVOKE UPDATE, DELETE ON public.audit_log FROM ooohm_app;

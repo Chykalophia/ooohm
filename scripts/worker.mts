@@ -41,6 +41,7 @@ import { loadWorkerEnv } from "../src/lib/worker-env";
 import { adapterRegistry } from "../src/modules/integrations/application/integrations/registry";
 import { ping } from "../src/modules/jobs/infrastructure/drizzle-health.repository";
 import { runTick, type TickStep } from "../src/modules/jobs/application/background-tick";
+import { isTenantScopeMissing } from "../src/modules/jobs/application/health";
 import { scriptContext } from "./script-context.mts";
 
 /** How long one loop pass may keep starting new work before the loop checks in again. */
@@ -140,6 +141,17 @@ await Promise.all([
       return false;
     },
     { min: 60_000, max: 60_000 },
+  ),
+  // Row-level security switched on while this worker runs without DATABASE_RLS=on: its reads
+  // come back empty and delivery silently stops. `pnpm db:rls on` checks only the web app, so the
+  // worker reports it here (it logs row_level_security_on_but_app_unscoped).
+  loop(
+    "scope",
+    async () => {
+      await isTenantScopeMissing(ctx);
+      return false;
+    },
+    { min: 300_000, max: 300_000 },
   ),
 ]);
 

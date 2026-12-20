@@ -58,6 +58,18 @@ describe("database configuration", () => {
       DATABASE_ERASURE_URL: "postgres://ooohm_erasure:p@ep-x.eu-central-1.aws.neon.tech/ooohm",
     });
     assert.equal(reverse.kind === "postgres" && reverse.erasurePrepare, true);
+    const sessionApp = resolveDatabaseConfig({
+      DATABASE_URL: "postgres://ooohm_app:p@db:5432/ooohm",
+      DATABASE_POOLER: "session",
+      DATABASE_ERASURE_URL: "postgres://ooohm_erasure:p@db:6543/ooohm",
+    });
+    assert.equal(sessionApp.kind === "postgres" && sessionApp.erasurePrepare, false, "DATABASE_POOLER=session describes the app URL, not a pooled erasure URL");
+    const transactionApp = resolveDatabaseConfig({
+      DATABASE_URL: "postgres://ooohm_app:p@db:5432/ooohm",
+      DATABASE_POOLER: "transaction",
+      DATABASE_ERASURE_URL: "postgres://ooohm_erasure:p@db:5432/ooohm",
+    });
+    assert.equal(transactionApp.kind === "postgres" && transactionApp.erasurePrepare, false, "an explicit transaction pooler keeps prepared statements off for both");
   });
 
   test("a split-role install without an erasure login is reported: the app login can no longer change audit_log", () => {

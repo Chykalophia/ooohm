@@ -7,9 +7,9 @@
  *   pnpm db:rls off      disable again (the policies stay)
  *   pnpm db:rls status   say which tables have it on, and whether it binds the app's login
  *
- * `on` also FORCEs it, so the table owner is bound too: on a single-login deployment (no
- * DATABASE_ADMIN_URL) the app runs as the owner, and without FORCE the policies would not apply
- * to it at all. Superusers and BYPASSRLS roles are always exempt, so `on` refuses when the app's
+ * `on` also FORCEs it, so the table owner is bound too (unless it is a superuser or BYPASSRLS,
+ * which nothing binds): on a single-login deployment (no DATABASE_ADMIN_URL) the app runs as the
+ * owner, and without FORCE the policies would not apply to it at all. Superusers and BYPASSRLS roles are always exempt, so `on` refuses when the app's
  * login is one; embedded PGlite has one superuser, so this is a no-op there.
  *
  * Once on, every plain read the app makes without naming a company comes back empty. The app
@@ -82,7 +82,7 @@ async function appIsHealthy(base: string): Promise<{ ok: boolean; detail: string
   return { ok: false, detail };
 }
 
-const bypass = rlsBypassProblem(await appLogin());
+const bypass = mode === "off" ? null : rlsBypassProblem(await appLogin());
 if (mode === "on" && bypass) {
   console.error(bypass);
   process.exit(1);
@@ -104,14 +104,26 @@ try {
   if (mode === "on" && verify) {
     const health = await appIsHealthy(appUrl!);
     if (!health.ok) {
-      await alter(false);
+      try {
+        await alter(false);
+      } catch (err) {
+        console.error(
+          `Row-level security is STILL ON: the app did not answer its health check with ok (${health.detail}), and switching ` +
+            `it back off failed (${err instanceof Error ? err.message : String(err)}). The app's pages may come up empty ` +
+            "until you run `pnpm db:rls off` again (it retries the same change).",
+        );
+        process.exit(1);
+      }
       console.error(
         `Switched row-level security back off: the app did not answer its health check with ok (${health.detail}). ` +
           "Most likely it is not running with DATABASE_RLS=on yet: set it for the app and the worker, redeploy, and run this again.",
       );
       process.exit(1);
     }
-    console.log(`The app answers its health check with row-level security on (${health.detail}).`);
+    console.log(
+      `The app answers its health check with row-level security on (${health.detail}). This checks the web app only: ` +
+        "the worker logs row_level_security_on_but_app_unscoped every few minutes if it lacks DATABASE_RLS=on.",
+    );
   }
   const rows = await sql<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }[]>`
     select relname, relrowsecurity, relforcerowsecurity from pg_class where relname in ${sql(RLS_TABLES as unknown as string[])} and relkind = 'r' order by relname`;

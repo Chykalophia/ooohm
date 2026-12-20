@@ -126,6 +126,14 @@ describe("row-level security is fail-closed: a transaction sees only the company
     await assert.rejects(() => asProbe(a.companyId, (tx) => tx.execute(sql`update audit_log set company_id = null where id = ${own!.id}`)), refused);
   });
 
+  test("a company id in capitals names the same company (Postgres prints uuids in lowercase)", async () => {
+    await t.db.transaction(async (tx) => {
+      await tx.execute(sql.raw(`SET LOCAL ROLE ${probe}`));
+      await scopeTransaction(tx, a.companyId.toUpperCase());
+      assert.deepEqual(await ids(tx, "leave_requests", "id"), [requestOf.a]);
+    });
+  });
+
   test("a company scope set after a cross-company one narrows the transaction to that company", async () => {
     await asProbe(null, async (tx) => {
       await scopeTransaction(tx, crossCompany(CROSS_COMPANY.background));

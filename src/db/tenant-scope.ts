@@ -26,6 +26,34 @@ export const CROSS_COMPANY = {
 
 export type CrossCompanyReason = (typeof CROSS_COMPANY)[keyof typeof CROSS_COMPANY];
 
+/**
+ * The tables the tenant policies protect (migration 0032), which `pnpm db:rls on` switches
+ * row-level security on for.
+ */
+export const RLS_TABLES = ["leave_requests", "leave_request_days", "allowances", "audit_log", "api_keys", "webhook_endpoints"] as const;
+
+/** A login's attributes that decide whether row-level security binds it (`pg_roles`). */
+export interface LoginAttributes {
+  name: string;
+  rolsuper: boolean;
+  rolbypassrls: boolean;
+}
+
+/**
+ * Why row-level security would not bind `login` (the app's DATABASE_URL login), or null when it
+ * would. A superuser or a BYPASSRLS role skips every policy, even forced ones, so turning RLS
+ * on for such a login protects nothing while `pnpm db:rls status` says it is on.
+ */
+export function rlsBypassProblem(login: LoginAttributes): string | null {
+  const why = login.rolsuper ? "is a superuser" : login.rolbypassrls ? "has BYPASSRLS" : null;
+  if (why === null) return null;
+  return (
+    `The app's login (${login.name}, from DATABASE_URL) ${why}, so row-level security would not bind it: ` +
+    "every policy is skipped and the app still sees every company. Point DATABASE_URL at a role without either " +
+    "(deploy/db/roles.sql creates ooohm_app; docs/hosting.md#database-roles)."
+  );
+}
+
 /** Whom a transaction acts for: one company by id, or every company for a named reason. */
 export type TenantScope = string | { readonly crossCompany: CrossCompanyReason };
 
@@ -40,7 +68,8 @@ export function crossCompany(reason: CrossCompanyReason): TenantScope {
  */
 export async function scopeTransaction(tx: Transaction, scope: TenantScope): Promise<void> {
   // Both settings every time, so a company scope set after a cross-company one is really narrower.
-  const companyId = typeof scope === "string" ? scope : "";
+  // Lowercase: the policies compare `company_id::text`, which Postgres always prints in lowercase.
+  const companyId = typeof scope === "string" ? scope.toLowerCase() : "";
   const reason = typeof scope === "string" ? "" : scope.crossCompany;
   await tx.execute(sql`select set_config('app.company_id', ${companyId}, true), set_config('app.cross_company', ${reason}, true)`);
 }

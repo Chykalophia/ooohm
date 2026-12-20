@@ -26,6 +26,7 @@ import { createSecretBox } from "@/lib/integration-crypto";
 import { createUuidIdGenerator, type IdGenerator } from "@/shared/kernel/id-generator";
 import type { MailMessage, ServiceContext } from "@/server/context";
 import { type AdapterRegistry, createAdapterRegistry } from "@/modules/integrations/adapter";
+import { RLS_TABLES } from "@/db/tenant-scope";
 
 const baseUrl = process.env.TEST_DATABASE_URL;
 
@@ -113,8 +114,8 @@ export async function createTestDatabase(options: { migrationsFolder?: string } 
 const rlsMode = process.env.TEST_RLS === "on";
 if (rlsMode && embedded) throw new Error("TEST_RLS=on needs a Postgres server: PGlite runs as one superuser, which RLS does not bind.");
 
-/** The tables the tenant policies protect (the same list as `scripts/rls.mts`). */
-export const RLS_TABLES = ["leave_requests", "leave_request_days", "allowances", "audit_log", "api_keys", "webhook_endpoints"] as const;
+/** The tables the tenant policies protect: the app's own list, which `pnpm db:rls` switches. */
+export { RLS_TABLES };
 
 /** Service handles by fixture handle, for {@link createTestContext}. */
 const servicesHandle = new WeakMap<Database, Database>();
@@ -151,7 +152,9 @@ async function createEmbeddedTestDatabase(folder: string): Promise<TestDatabase>
     },
     withLogger: (logger) => drizzlePglite(handle.client, { schema, casing: "snake_case", logger }) as unknown as Database,
     query: (strings, ...values) => executeRows(db, sql(strings, ...values)),
-    migrate: (to = MIGRATIONS_FOLDER) => migrateDatabase(config, { embedded: handle, migrationsFolder: to }),
+    migrate: async (to = MIGRATIONS_FOLDER) => {
+      await migrateDatabase(config, { embedded: handle, migrationsFolder: to });
+    },
     drop: () => handle.close(),
   };
 }

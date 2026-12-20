@@ -48,7 +48,7 @@ export const db: Database = env.database.kind === "postgres" ? postgresDb() : em
 function erasureHandle(): Database | undefined {
   if (env.database.kind !== "postgres" || env.database.erasureUrl === undefined) return undefined;
   const g = globalThis as unknown as { ooohmErasureDb?: DatabaseHandle };
-  g.ooohmErasureDb ??= connectPostgres(env.database, { url: env.database.erasureUrl, max: 2 });
+  g.ooohmErasureDb ??= connectPostgres({ ...env.database, prepare: env.database.erasurePrepare }, { url: env.database.erasureUrl, max: 2 });
   return g.ooohmErasureDb.db;
 }
 

@@ -8,6 +8,7 @@ import { type DatabaseConfig, type EmbeddedConfig, type PostgresConfig, usesTran
 import { acquireEmbeddedLock } from "./embedded-lock";
 import * as schema from "./schema";
 import type { Database } from "./types";
+import { ROLE_GRANTS_SQL, ROLES_PRESENT_SQL, type RolesPresent } from "./role-grants";
 import { CROSS_COMPANY } from "./tenant-scope";
 
 /**
@@ -129,14 +130,18 @@ export async function openDatabase(config: DatabaseConfig, options: OpenOptions)
 export const MIGRATIONS_FOLDER = path.resolve(process.cwd(), "drizzle");
 
 /**
- * Applies pending migrations. Postgres migrates over `migrationUrl` (`DATABASE_URL_UNPOOLED`
- * when set) on a connection of its own, since DDL and the migrator need a real session
- * rather than a transaction pooler. Embedded mode migrates the handle it is given.
+ * Applies pending migrations, then grants the database roles that exist their rights
+ * (`ROLE_GRANTS_SQL`: every run, so roles added after the first migration get them on the
+ * next one). Postgres migrates over `migrationUrl` (`DATABASE_URL_UNPOOLED` when set) on a
+ * connection of its own, since DDL and the migrator need a real session rather than a
+ * transaction pooler. Embedded mode migrates the handle it is given.
+ *
+ * @returns which of the two roles exist, for the caller to check the setup against.
  */
 export async function migrateDatabase(
   config: DatabaseConfig,
   options: { embedded?: DatabaseHandle; migrationsFolder?: string; purpose?: string } = {},
-): Promise<void> {
+): Promise<RolesPresent> {
   const migrationsFolder = options.migrationsFolder ?? MIGRATIONS_FOLDER;
   if (config.kind === "postgres") {
     const { migrate } = await import("drizzle-orm/postgres-js/migrator");
@@ -161,15 +166,21 @@ export async function migrateDatabase(
         await handle.client`select set_config('app.cross_company', ${CROSS_COMPANY.migration}, false)`;
       }
       await migrate(drizzle(handle.client), { migrationsFolder });
+      await handle.client.unsafe(ROLE_GRANTS_SQL);
+      const [roles] = await handle.client.unsafe<RolesPresent[]>(ROLES_PRESENT_SQL);
+      return { app: roles?.app === true, erasure: roles?.erasure === true };
     } finally {
       await handle.close();
     }
-    return;
   }
   const handle = options.embedded ?? (await openEmbedded(config, { purpose: options.purpose ?? "migrations" }));
   try {
     const { migrate, drizzlePglite } = await loadPglite();
-    await migrate(drizzlePglite((handle as DatabaseHandle & { client: EmbeddedClient }).client), { migrationsFolder });
+    const client = (handle as DatabaseHandle & { client: EmbeddedClient }).client;
+    await migrate(drizzlePglite(client), { migrationsFolder });
+    await client.exec(ROLE_GRANTS_SQL);
+    const { rows } = await client.query<RolesPresent>(ROLES_PRESENT_SQL);
+    return { app: rows[0]?.app === true, erasure: rows[0]?.erasure === true };
   } finally {
     if (!options.embedded) await handle.close();
   }

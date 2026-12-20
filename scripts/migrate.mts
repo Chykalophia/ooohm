@@ -9,6 +9,7 @@
  */
 import { resolveDatabaseConfig } from "../src/db/config";
 import { migrateDatabase } from "../src/db/connect";
+import { roleSetupProblems } from "../src/db/role-grants";
 import { nonEmptyEnv } from "../src/lib/integration-env";
 
 const args = process.argv.slice(2);
@@ -31,5 +32,6 @@ if (config.kind === "postgres" && !config.separateOwner) {
       "Create the roles in deploy/db/roles.sql and set DATABASE_ADMIN_URL (docs/hosting.md#database-roles).",
   );
 }
-await migrateDatabase(config, { purpose: "pnpm db:migrate" });
+const roles = await migrateDatabase(config, { purpose: "pnpm db:migrate" });
+for (const problem of roleSetupProblems(roles, config.kind === "postgres" ? config.erasureUrl : undefined)) console.warn(problem);
 console.log(config.kind === "embedded" ? `Migrations applied to the embedded database at ${config.dataDir}.` : "Migrations applied.");

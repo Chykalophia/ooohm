@@ -35,6 +35,8 @@ export interface PostgresConfig {
    * person's data. When unset, erasure uses `url` and the app role keeps that right.
    */
   erasureUrl: string | undefined;
+  /** `prepare` for the erasure login, which may go through a pooler when `url` does not (or the reverse). */
+  erasurePrepare: boolean;
   /**
    * `DATABASE_RLS=on`: row-level security is turned on in this database (`pnpm db:rls on`), so
    * every read runs in a short transaction that names its company (`withCompany`). Off (the
@@ -138,6 +140,12 @@ export function resolveDatabaseConfig(env: Env): DatabaseConfig {
     migrationUrl: value(env, "DATABASE_ADMIN_URL") ?? value(env, "DATABASE_URL_UNPOOLED") ?? url,
     separateOwner: value(env, "DATABASE_ADMIN_URL") !== undefined,
     erasureUrl: value(env, "DATABASE_ERASURE_URL"),
+    // DATABASE_POOLER describes DATABASE_URL. A separate erasure URL is judged by its own host and
+    // port, except that an explicit "transaction" (prepared statements off) is the safe default for both.
+    erasurePrepare:
+      value(env, "DATABASE_ERASURE_URL") === undefined
+        ? !usesTransactionPooler(url, pooler)
+        : !usesTransactionPooler(value(env, "DATABASE_ERASURE_URL")!, pooler === "transaction" ? pooler : undefined),
     rowLevelSecurity: rls === "on",
     prepare: !usesTransactionPooler(url, pooler),
     max,

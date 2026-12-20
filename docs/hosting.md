@@ -40,15 +40,31 @@ the audit log ([ADR-0006](adr/0006-privileged-database-access.md)):
 | `ooohm_app` | `DATABASE_URL` | Requests, the cron route, the worker: reads and writes data, no DDL |
 | `ooohm_erasure` | `DATABASE_ERASURE_URL` (app and worker) | Only erasing a person's data: the one login besides the owner that may change `audit_log` rows |
 
-Create the two roles with [`deploy/db/roles.sql`](../deploy/db/roles.sql) (or in your host's console), as the owner,
-then set the variables. Migration `0030` grants the roles their rights when they exist. Without
-`DATABASE_ADMIN_URL`, one login does everything, as before, and `pnpm db:migrate` says so. Without
+In this order, on a new install or one that already runs:
+
+1. Create the roles as the owner with [`deploy/db/roles.sql`](../deploy/db/roles.sql) (or in your host's console).
+   Leave out `-v erasure_password` to skip `ooohm_erasure`.
+2. Set `DATABASE_ADMIN_URL` to the owner's login and run `pnpm db:migrate` (or redeploy, which migrates). Every
+   migration run grants whichever roles exist their rights, so roles added after the first install get them here.
+   On a new install `DATABASE_URL` must be set too: point it at the owner's login for this step.
+3. Only then point `DATABASE_URL` at `ooohm_app`, and `DATABASE_ERASURE_URL` at `ooohm_erasure` if you created it,
+   for the app and the worker. With `ooohm_erasure` present the app login may no longer change `audit_log`, so
+   erasing a person needs `DATABASE_ERASURE_URL`; `pnpm db:migrate` warns while it is missing.
+
+Without `DATABASE_ADMIN_URL`, one login does everything, as before, and `pnpm db:migrate` says so. Without
 `ooohm_erasure`, the app login keeps its right to change `audit_log`. Embedded PGlite is one process and one
 superuser, so it keeps a single handle.
 
 **Row-level security** (optional, [ADR-0004](adr/0004-tenancy-enforcement-without-supabase.md)): set `DATABASE_RLS=on`
-for the app, the worker and the migrate step, restart them, then run `pnpm db:rls on` (as the owner). Postgres then
-refuses every other company's rows on six tables, to the app login and the owner alike; a superuser is never bound.
+for the app, the worker and the migrate step, restart them, then run `pnpm db:rls on` (as the owner, with
+`BETTER_AUTH_URL` set to the app's address). Postgres then refuses every other company's rows on six tables, to the
+app login, and to the owner unless the owner is a superuser or a `BYPASSRLS` role (Neon's owner role can be; FORCE
+does not bind either). `on` checks two things first and refuses or undoes itself when either fails: that the
+app's login is not a superuser or a `BYPASSRLS` role (neither is ever bound, so RLS would protect nothing; Neon's
+owner role can be one, so use `ooohm_app`), and that the running app answers `/api/health` with ok once RLS is on (an
+app still running without `DATABASE_RLS=on` answers 503, since its pages would come up empty). `--no-verify` skips
+the app check, for an app that is not running yet. The check covers the web app only: a worker running without
+`DATABASE_RLS=on` logs `row_level_security_on_but_app_unscoped` every five minutes instead.
 From then on migrations need a direct connection (`DATABASE_URL_UNPOOLED` or `DATABASE_ADMIN_URL`): they refuse a
 transaction pooler.
 `status` shows it, `off` undoes it (set `DATABASE_RLS=off` after). Each read runs in a short transaction that names its

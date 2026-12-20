@@ -12,8 +12,9 @@ ignoredBuiltDependencies:
 #   only. Remove this once a stable drizzle-kit stops declaring it (the 1.0
 #   release candidates already declare no dependencies).
 # - @typescript-eslint/typescript-estree takes minimatch ^10, affected by
-#   GHSA-g3hv-75wg-m249 (and 11.0.0-11.0.7 by GHSA-cf2h-pxjq-68xw and
-#   GHSA-c859-jr93-m5j4). It only uses the named `minimatch` export, which 11 keeps.
+#   GHSA-g3hv-75wg-m249; GHSA-cf2h-pxjq-68xw affects 11.0.0-11.0.6 and
+#   GHSA-c859-jr93-m5j4 11.0.0-11.0.7. It only uses the named `minimatch`
+#   export, which 11 keeps.
 # Remove each once the upstream package depends on a fixed version.
 overrides:
   "drizzle-kit>@esbuild-kit/esm-loader": "-"

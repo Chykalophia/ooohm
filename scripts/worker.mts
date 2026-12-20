@@ -52,7 +52,7 @@ const webhookTargets = { allowInsecure: env.WEBHOOK_ALLOW_INSECURE, allowPrivate
 const handle = await openDatabase(env.database, { purpose: "pnpm worker", max: 5 });
 const erasureHandle =
   env.database.kind === "postgres" && env.database.erasureUrl !== undefined
-    ? connectPostgres(env.database, { url: env.database.erasureUrl, max: 2 })
+    ? connectPostgres({ ...env.database, prepare: env.database.erasurePrepare }, { url: env.database.erasureUrl, max: 2 })
     : undefined;
 const ctx = scriptContext(handle.db, env.database, "worker", {
   ...(erasureHandle ? { erasureDb: erasureHandle.db } : {}),

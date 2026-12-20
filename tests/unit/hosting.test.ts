@@ -6,6 +6,8 @@ import { describe, test } from "node:test";
 import { handleCronTick } from "@/app/api/cron/tick/handler";
 import { DEFAULT_EMBEDDED_DIR, resolveDatabaseConfig, usesTransactionPooler } from "@/db/config";
 import { acquireEmbeddedLock, lockPathFor } from "@/db/embedded-lock";
+import { roleSetupProblems } from "@/db/role-grants";
+import { rlsBypassProblem } from "@/db/tenant-scope";
 import { resolveBackgroundMode } from "@/lib/background-mode";
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { nonEmptyEnv } from "@/lib/integration-env";
@@ -15,7 +17,7 @@ import { createTickScheduler } from "@/modules/jobs";
 describe("database configuration", () => {
   test("a Postgres URL: direct, prepared statements on, a normal pool; migrations use the unpooled URL when given", () => {
     const c = resolveDatabaseConfig({ DATABASE_URL: "postgres://u:p@db:5432/ooohm" });
-    assert.deepEqual(c, { kind: "postgres", url: "postgres://u:p@db:5432/ooohm", migrationUrl: "postgres://u:p@db:5432/ooohm", separateOwner: false, erasureUrl: undefined, rowLevelSecurity: false, prepare: true, max: 10, idleTimeout: undefined });
+    assert.deepEqual(c, { kind: "postgres", url: "postgres://u:p@db:5432/ooohm", migrationUrl: "postgres://u:p@db:5432/ooohm", separateOwner: false, erasureUrl: undefined, erasurePrepare: true, rowLevelSecurity: false, prepare: true, max: 10, idleTimeout: undefined });
     const neon = resolveDatabaseConfig({
       DATABASE_URL: "postgresql://u:p@ep-cool-1-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
       DATABASE_URL_UNPOOLED: "postgresql://u:p@ep-cool-1.us-east-2.aws.neon.tech/neondb?sslmode=require",
@@ -42,6 +44,34 @@ describe("database configuration", () => {
     assert.equal(c.separateOwner, true);
     assert.equal(c.erasureUrl, "postgres://ooohm_erasure:p@db/ooohm");
     assert.equal(c.url, "postgres://ooohm_app:p@db/ooohm", "requests use the app role");
+  });
+
+  test("the erasure login decides its own prepared statements: a pooled erasure URL behind a direct app URL turns them off", () => {
+    const mixed = resolveDatabaseConfig({
+      DATABASE_URL: "postgres://ooohm_app:p@ep-x.eu-central-1.aws.neon.tech/ooohm",
+      DATABASE_ERASURE_URL: "postgres://ooohm_erasure:p@ep-x-pooler.eu-central-1.aws.neon.tech/ooohm",
+    });
+    assert.equal(mixed.kind === "postgres" && mixed.prepare, true);
+    assert.equal(mixed.kind === "postgres" && mixed.erasurePrepare, false);
+    const reverse = resolveDatabaseConfig({
+      DATABASE_URL: "postgres://ooohm_app:p@ep-x-pooler.eu-central-1.aws.neon.tech/ooohm",
+      DATABASE_ERASURE_URL: "postgres://ooohm_erasure:p@ep-x.eu-central-1.aws.neon.tech/ooohm",
+    });
+    assert.equal(reverse.kind === "postgres" && reverse.erasurePrepare, true);
+  });
+
+  test("a split-role install without an erasure login is reported: the app login can no longer change audit_log", () => {
+    assert.equal(roleSetupProblems({ app: true, erasure: true }, undefined).length, 1);
+    assert.match(roleSetupProblems({ app: true, erasure: true }, undefined)[0]!, /DATABASE_ERASURE_URL/);
+    assert.deepEqual(roleSetupProblems({ app: true, erasure: true }, "postgres://ooohm_erasure:p@db/ooohm"), []);
+    assert.deepEqual(roleSetupProblems({ app: true, erasure: false }, undefined), [], "one app role keeps its audit_log rights");
+    assert.deepEqual(roleSetupProblems({ app: false, erasure: false }, undefined), [], "one login does everything, as before");
+  });
+
+  test("pnpm db:rls on refuses an app login that row-level security does not bind (superuser or BYPASSRLS)", () => {
+    assert.match(rlsBypassProblem({ name: "ooohm", rolsuper: true, rolbypassrls: false }) ?? "", /ooohm.*superuser/);
+    assert.match(rlsBypassProblem({ name: "neondb_owner", rolsuper: false, rolbypassrls: true }) ?? "", /BYPASSRLS/);
+    assert.equal(rlsBypassProblem({ name: "ooohm_app", rolsuper: false, rolbypassrls: false }), null);
   });
 
   test("DATABASE_RLS=on says row-level security is on, so reads name their company; anything but on/off is refused", () => {

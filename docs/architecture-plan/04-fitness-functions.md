@@ -13,7 +13,7 @@ empty at A8.
 | F3 | Vendor SDKs only in infrastructure (`src/db`, `lib/auth`, `lib/auth-client`, `lib/mail/smtp`, repositories / `modules/*/infrastructure`, `server/identity`, `server/admin`, runtime; no blanket `src/lib` exemption) | dependency-cruiser | A0 | A0 (1 accepted edge, ADR-0005) |
 | F4 | `no-circular: error` | dependency-cruiser; `pnpm madge` | A0 | A1 (empty baseline) |
 | F5 | `import "server-only"` in every server file | `tests/architecture/server-only.test.ts` | A0 | A1 (empty baseline) |
-| F6 | Every exported server action goes through the authenticated pipeline | `tests/architecture/actions-are-guarded.test.ts` | A0 | A0 (2 allow-listed token actions) |
+| F6 | Every exported action in any `"use server"` module returns the authenticated pipeline's call (or binds it first and does only synchronous work after); no inline `"use server"` functions | `tests/architecture/actions-are-guarded.test.ts` | A0 | A0 (2 allow-listed token actions) |
 | F7 | Every route handler authenticates or is on the public list | `tests/architecture/routes-are-guarded.test.ts` | A0 | A0 |
 | F8 | Size limits: action/route file ≤ 100 lines; function ≤ 50 (server, domain, actions, routes); use-case file ≤ 500; `.tsx` function ≤ 150 | ESLint `max-lines`, `max-lines-per-function` | A0 (warn) | A7 (error) |
 | F9 | Cross-module imports only through `@/modules/<m>` (`index.ts`) | dependency-cruiser `no-deep-import-from-outside`, `no-deep-import-across-modules` | A2 | A6 |
@@ -22,9 +22,9 @@ empty at A8.
 | F12 | `actions.ts` imports only `@/modules/*`, `@/app/_lib/*`, `zod` | dependency-cruiser | A7 | A7 |
 | F13 | Event payloads match their recorded contracts | `tests/contracts/*` | A3 / A6 | A6 |
 | F14 | Tenant isolation for every repository function | `tests/integration/tenancy.test.ts` | A8 | A8 |
-| F15 | No drift between `schema.ts` and committed migrations (`drizzle-kit generate` produces nothing); live Neon drift by a scheduled `pg_dump --schema-only` comparison | integration test + CI step; scheduled job | A8 | A8 |
+| F15 | No drift between `schema.ts` and committed migrations (`drizzle-kit generate` produces nothing); live Neon drift by a scheduled `pg_dump --schema-only` comparison | `pnpm db:check-drift` (CI step); the scheduled live comparison is not built yet | A8 | A8 |
 | F16 | No secret reaches the client bundle (`grep` `.next/static` for `BETTER_AUTH_SECRET`, `WEBHOOK_ENCRYPTION_KEY`, `CRON_SECRET` values set to sentinels in the CI build) | CI step | A0 | A0 |
-| F17 | `strict` + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes` in `src` | `tsc -p tsconfig.src.json` | A8 | A8 |
+| F17 | `strict` + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes` in `src`, `tests` and `scripts` | `tsc -p tsconfig.src.json`, `tsc -p tsconfig.tests.json` (both in `pnpm typecheck`) | A8 | A8 |
 | F18 | Better Auth `cookieCache` stays off unless an ADR says otherwise | `tests/unit/auth-config.test.ts` | A0 | A0 |
 
 ## 4.2 CI pipeline (A0)

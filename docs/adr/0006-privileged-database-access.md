@@ -26,8 +26,9 @@ Neon for migrations).
 
 - Three logins, not two: `ooohm_erasure` may change `audit_log` and is used only to erase a person's data (the
   deletion flow rewrites and deletes audit rows by design). `ooohm_app` cannot, once the erasure login exists.
-- `DATABASE_ADMIN_URL` is set for the migrate step only, not on the app, so the app process never holds a login that can
-  change the schema. It is **recommended, not required**, for one release: a missing one logs a warning in
+- `DATABASE_ADMIN_URL` is set for the migrate step only, not on the app, where the host allows it (docker-compose's
+  `migrate` service, a CI job), so the app process never holds a login that can change the schema. On Vercel it does
+  hold one; see the last amendment. It is **recommended, not required**, for one release: a missing one logs a warning in
   `pnpm db:migrate`. Making it required is a later, announced change.
 - `src/server/admin/db.ts` is not needed: the owner login is only used by `scripts/migrate.mts` and
   `scripts/rls.mts` (`pnpm db:rls`), through `migrationUrl`.
@@ -41,7 +42,9 @@ Neon for migrations).
 
 ## Consequences
 
-- A leaked app connection string can't drop tables or rewrite the audit log.
+- A leaked app connection string (`DATABASE_URL`) can't drop tables or rewrite the audit log. On Vercel the app's
+  environment also holds the owner URL (last amendment), so an attacker who can read the whole runtime environment
+  gets it; that exposure is accepted.
 - Neon: one extra role and env var on Vercel; docker-compose: a migration creates the role.
 - Hosting docs (`docs/hosting.md`, `docs/deploy*.md`) gain one variable, required for Postgres deployments.
 - PGlite installs keep one DDL-capable handle; their threat model is one machine, one process.

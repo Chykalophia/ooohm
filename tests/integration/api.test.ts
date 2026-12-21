@@ -27,6 +27,7 @@ import { err, ok } from "@/shared/lib/result";
 import { companyEvents, eventsFor, setAllowance, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, needsServer, skip, type TestDatabase } from "./harness";
 import { unwrapped } from "../support/unwrapped";
+import { at, firstRow } from "../support/rows";
 
 /** What each route file does: the same one-line parse-and-call, without Next. */
 const ROUTES: Record<string, (ctx: ServiceContext, client: Parameters<typeof listUsersForApi>[1], q: URLSearchParams) => Promise<unknown>> = {
@@ -37,6 +38,13 @@ const ROUTES: Record<string, (ctx: ServiceContext, client: Parameters<typeof lis
   "/api/v1/holidays": (ctx, c, q) => listHolidaysForApi(ctx, c, parseQuery(holidaysQuery, q)),
   "/api/v1/events": (ctx, c, q) => listEventsForApi(ctx, c, parseQuery(eventsQuery, q)),
 };
+
+/** The test's handler for `route`; fails the test for a route it does not list. */
+function handlerFor(route: string) {
+  const handler = ROUTES[route];
+  assert.ok(handler, `no test handler for ${route}`);
+  return handler;
+}
 
 const freshLimits = (): ApiLimits => ({
   perKey: createRateLimiter({ limit: REQUESTS_PER_KEY_PER_MINUTE, windowMs: 60_000 }),
@@ -55,7 +63,7 @@ describe("REST API v1", { skip }, () => {
   function api(ctx: ServiceContext, limits = freshLimits()) {
     return async (route: string, key: string | null, query: Record<string, string> = {}, client = "198.51.100.1") => {
       const headers = new Headers(key === null ? {} : { Authorization: key.startsWith("Bearer") || key.startsWith("Basic") ? key : `Bearer ${key}` });
-      const res = await handleApiRequest({ ctx, headers, client, limits, route }, (c) => ROUTES[route](ctx, c, new URLSearchParams(query)));
+      const res = await handleApiRequest({ ctx, headers, client, limits, route }, (c) => handlerFor(route)(ctx, c, new URLSearchParams(query)));
       return { status: res.status, headers: res.headers, body: (await res.json()) as Record<string, unknown> & { data?: Record<string, unknown>[]; nextCursor?: string | null } };
     };
   }
@@ -139,7 +147,7 @@ describe("REST API v1", { skip }, () => {
     assert.equal(seen.length, 4);
     assert.deepEqual([...seen].sort(), seen, "ordered by id");
 
-    const first = (await call("/api/v1/users", key)).body.data![0];
+    const first = firstRow((await call("/api/v1/users", key)).body.data ?? []);
     assert.deepEqual(Object.keys(first).sort(), ["createdAt", "department", "email", "id", "isActive", "managerId", "name", "role"]);
 
     const bad = await call("/api/v1/users", key, { limit: "500" });
@@ -161,7 +169,7 @@ describe("REST API v1", { skip }, () => {
     assert.deepEqual((await call("/api/v1/balances", mine.key, { userId: theirs.co.people.ana.id })).body.data, []);
     const types = (await call("/api/v1/leave-types", mine.key)).body.data!.map((x) => x.id);
     assert.deepEqual([...types].sort(), [mine.co.pto, mine.co.archived].sort());
-    const [theirEvent] = await eventsFor(t.db, theirs.co.companyId, req.id);
+    const theirEvent = firstRow(await eventsFor(t.db, theirs.co.companyId, req.id));
     const replay = await call("/api/v1/events", mine.key, { after: theirEvent.id });
     assert.equal(replay.status, 400, "another company's event is not a valid cursor");
     const all = (await call("/api/v1/events", mine.key, { limit: "200" })).body.data!;
@@ -212,8 +220,8 @@ describe("REST API v1", { skip }, () => {
     const res = await call("/api/v1/balances", key, { year: "2026", userId: co.people.ana.id });
     assert.equal(res.body.year, 2026);
     const dashboard = await getBalanceSummary(ctx, co.people.ana, 2026);
-    const [apiPto] = res.body.data!.filter((b) => b.leaveTypeId === co.pto);
-    const [dashPto] = dashboard.items.filter((i) => i.leaveTypeId === co.pto);
+    const apiPto = firstRow(res.body.data!.filter((b) => b.leaveTypeId === co.pto));
+    const dashPto = firstRow(dashboard.items.filter((i) => i.leaveTypeId === co.pto));
     assert.deepEqual({ ...apiPto, userId: undefined, leaveTypeId: undefined, year: undefined }, { userId: undefined, leaveTypeId: undefined, year: undefined, ...dashPto.balance });
     assert.equal(apiPto.pending, 2);
     assert.equal(apiPto.remaining, 14);
@@ -243,7 +251,7 @@ describe("REST API v1", { skip }, () => {
   async function eventsSettled(companyId: string): Promise<void> {
     const deadline = Date.now() + SETTLE_TIMEOUT_MS;
     for (;;) {
-      const [{ hidden }] = await t.db
+      const { hidden } = firstRow(await t.db
         .select({ hidden: count() })
         .from(schema.eventsOutbox)
         .where(
@@ -251,7 +259,7 @@ describe("REST API v1", { skip }, () => {
             eq(schema.eventsOutbox.companyId, companyId),
             sql`${schema.eventsOutbox.txId} >= pg_snapshot_xmin(pg_current_snapshot())::text::bigint`,
           ),
-        );
+        ));
       if (hidden === 0) return;
       if (Date.now() > deadline) assert.fail(`${hidden} events still hidden behind an open transaction after ${SETTLE_TIMEOUT_MS} ms`);
       await new Promise((r) => setTimeout(r, 25));
@@ -274,7 +282,7 @@ describe("REST API v1", { skip }, () => {
 
     const first = (await call("/api/v1/events", key, { limit: "2" })).body as unknown as { data: { id: string }[]; hasMore: boolean };
     assert.equal(first.hasMore, true);
-    const rest = (await call("/api/v1/events", key, { after: first.data[1].id })).body as unknown as { data: { id: string }[] };
+    const rest = (await call("/api/v1/events", key, { after: at(first.data, 1).id })).body as unknown as { data: { id: string }[] };
     assert.deepEqual([...first.data, ...rest.data].map((e) => e.id), all.data.map((e) => e.id));
     assert.equal((await call("/api/v1/events", key, { after: "00000000-0000-4000-8000-000000000000" })).status, 400);
   });
@@ -286,7 +294,7 @@ describe("REST API v1", { skip }, () => {
     await eventsSettled(co.companyId);
     const before = await read({ limit: "200" });
     assert.deepEqual(before.data.map((e) => e.type), ["api_key.created"]);
-    const cursor = before.data[0].id;
+    const cursor = at(before.data, 0).id;
 
     const writer = await t.client.reserve();
     let request: { id: string };
@@ -305,8 +313,8 @@ describe("REST API v1", { skip }, () => {
     await eventsSettled(co.companyId);
     const after = await read({ after: cursor });
     assert.equal(after.data.length, 2);
-    assert.equal(after.data[0].data.slow, true, "the slow row is not lost behind the cursor: it comes first");
-    assert.equal(after.data[1].data.requestId, request.id);
+    assert.equal(at(after.data, 0).data.slow, true, "the slow row is not lost behind the cursor: it comes first");
+    assert.equal(at(after.data, 1).data.requestId, request.id);
   });
 
   test("each page costs a fixed number of queries, whatever it holds", async () => {
@@ -335,7 +343,7 @@ describe("REST API v1", { skip }, () => {
     assert.equal(await cost("/api/v1/balances", { userId: co.people.ana.id }), 7);
     assert.equal(await cost("/api/v1/holidays"), 3);
     assert.equal(await cost("/api/v1/events", { limit: "1" }), 2);
-    const [{ id: after }] = await companyEvents(t.db, co.companyId, "leave.requested");
+    const { id: after } = firstRow(await companyEvents(t.db, co.companyId, "leave.requested"));
     assert.equal(await cost("/api/v1/events", { after, limit: "200" }), 3);
   });
 
@@ -348,7 +356,7 @@ describe("REST API v1", { skip }, () => {
         if (entry.isDirectory()) walk(full);
         else if (entry.name === "route.ts") {
           const source = readFileSync(full, "utf8");
-          const methods = [...source.matchAll(/export (?:async )?function (GET|POST|PUT|PATCH|DELETE)\b/g)].map((m) => m[1].toLowerCase());
+          const methods = [...source.matchAll(/export (?:async )?function (GET|POST|PUT|PATCH|DELETE)\b/g)].map((m) => at(m, 1).toLowerCase());
           files.push({ route: "/api/v1/" + path.relative(root, dir).split(path.sep).join("/"), methods });
         }
       }
@@ -391,7 +399,7 @@ describe("REST API v1", { skip }, () => {
     };
     await call(null, async () => []);
     await call(key, async () => parseQuery(usersQuery, new URLSearchParams({ limit: "0" })));
-    await call(writeOnly, (client) => ROUTES["/api/v1/users"](ctx, client, new URLSearchParams()));
+    await call(writeOnly, (client) => handlerFor("/api/v1/users")(ctx, client, new URLSearchParams()));
     await call(key, () => Promise.reject(new Error("boom")));
     const spent = freshLimits();
     for (let i = 0; i < UNAUTHORIZED_PER_CLIENT_PER_MINUTE; i++) spent.unauthorized.take("198.51.100.7");

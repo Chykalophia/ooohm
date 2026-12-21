@@ -13,6 +13,7 @@ import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { unwrapped } from "../support/unwrapped";
+import { at, firstRow } from "../support/rows";
 
 async function peopleOf(db: Database, companyId: string) {
   const rows = await db.select().from(schema.user).where(eq(schema.user.companyId, companyId));
@@ -89,7 +90,7 @@ describe("admin: people import from CSV", { skip }, () => {
     }
     const events = await companyEvents(t.db, co.companyId, "user.created");
     assert.equal(events.length, 3);
-    assert.deepEqual((events[0].payload as { actor: unknown }).actor, { type: "user", id: co.people.boss.id, via: CHANGE_PROCESSES.peopleImport });
+    assert.deepEqual((at(events, 0).payload as { actor: unknown }).actor, { type: "user", id: co.people.boss.id, via: CHANGE_PROCESSES.peopleImport });
 
     assert.equal(ctx.sent.length, 0);
     await ctx.settle();
@@ -115,7 +116,7 @@ describe("admin: people import from CSV", { skip }, () => {
     const result = await importPeople(ctx, co.people.boss, { csv, sendInvites: false });
 
     assert.deepEqual(result, { added: 1, skipped: 2, departmentsCreated: 0 });
-    const [stranger] = await t.db.select().from(schema.user).where(eq(schema.user.email, other.people.elsewhere.email));
+    const stranger = firstRow(await t.db.select().from(schema.user).where(eq(schema.user.email, other.people.elsewhere.email)));
     assert.equal(stranger.companyId, other.companyId);
   });
 
@@ -172,7 +173,7 @@ describe("admin: people import from CSV", { skip }, () => {
     await importPeople(ctx, co.people.boss, { csv: "email,name,role\nsecond@example.com,Second,admin\n", sendInvites: false });
 
     const second = (await peopleOf(t.db, co.companyId)).get("second@example.com")!;
-    const [after] = await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, request.id));
+    const after = firstRow(await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, request.id)));
     assert.equal(after.approverId, second.id);
   });
 

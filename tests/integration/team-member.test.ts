@@ -7,6 +7,7 @@ import { isDomainError } from "@/domain/errors";
 import { updateCompanySettings } from "@/modules/organisation";
 import { getTeamMember } from "@/modules/people";
 import { seedCompany } from "./fixtures";
+import { firstRow } from "../support/rows";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 
 // The test clock is 2026-11-01 15:00 UTC: Nov 1 in Chicago.
@@ -104,7 +105,7 @@ describe("team member page", { skip }, () => {
     assert.deepEqual(before.upcoming[0]?.details, { days: 2, note: NOTE, decisionNote: REASON });
     assert.ok(before.balances && before.balances.items.length > 0, "and the balances");
 
-    const [company] = await t.db.select().from(schema.companies).where(eq(schema.companies.id, co.companyId));
+    const company = firstRow(await t.db.select().from(schema.companies).where(eq(schema.companies.id, co.companyId)));
     await updateCompanySettings(ctx, co.people.boss, { ...company, managersSeeDetails: false });
 
     const after = await getTeamMember(ctx, co.people.mo, co.people.ana.id);

@@ -77,7 +77,14 @@ if (!adminEmail) {
   console.log("SEED_ADMIN_EMAIL is not set; users already exist. Skipping seed.");
   process.exit(0);
 }
-const adminName = process.env.SEED_ADMIN_NAME?.trim() || adminEmail.split("@")[0];
+const adminName = process.env.SEED_ADMIN_NAME?.trim() || adminEmail.split("@")[0] || adminEmail;
+
+/** The row an `insert ... returning` gave back; Postgres always returns one for a plain insert. */
+function returned<T>(rows: T[], what: string): T {
+  const [row] = rows;
+  if (!row) throw new Error(`Inserting the ${what} returned no row.`);
+  return row;
+}
 
 await db.transaction(async (tx) => {
   // The seed sets an instance up, like the first install: it may write before any company exists.
@@ -99,9 +106,9 @@ await db.transaction(async (tx) => {
     console.log("More than one company exists; the first-run seed doesn't apply. Skipping.");
     return;
   }
-  let [company] = companies;
+  let company = companies[0];
   if (!company) {
-    [company] = await tx.insert(schema.companies).values({ name: companyName }).returning();
+    company = returned(await tx.insert(schema.companies).values({ name: companyName }).returning(), "company");
     console.log(`Created company "${company.name}".`);
   }
 
@@ -112,9 +119,9 @@ await db.transaction(async (tx) => {
       .onConflictDoNothing({ target: [schema.leaveTypes.companyId, schema.leaveTypes.code] });
   }
 
-  let [admin] = await tx.select().from(schema.user).where(eq(schema.user.email, adminEmail));
+  let admin = (await tx.select().from(schema.user).where(eq(schema.user.email, adminEmail)))[0];
   if (!admin) {
-    [admin] = await tx
+    const inserted = await tx
       .insert(schema.user)
       .values({
         id: randomUUID(),
@@ -126,6 +133,7 @@ await db.transaction(async (tx) => {
         canSelfApprove: true,
       })
       .returning();
+    admin = returned(inserted, "admin");
     console.log(`Created admin ${admin.email}.`);
   }
   // There is a company and a first admin now: the web setup (/setup) closes for good.

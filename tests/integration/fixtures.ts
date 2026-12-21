@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
@@ -6,6 +7,9 @@ import type { Actor, Role } from "@/domain/actor";
 import { byUser } from "@/domain/change-source";
 import type { ServiceContext } from "@/server/context";
 import { getApprovalTriage } from "@/modules/approvals";
+import { firstRow } from "../support/rows";
+
+export type Person = Actor & { email: string; name: string };
 
 export interface PersonSpec {
   role?: Role;
@@ -16,12 +20,12 @@ export interface PersonSpec {
   createdAt?: string;
 }
 
-export interface Company {
+export interface Company<K extends string = string> {
   companyId: string;
   /** Active, first by sort order: the default leave type. */
   pto: string;
   archived: string;
-  people: Record<string, Actor & { email: string; name: string }>;
+  people: Record<K, Person>;
 }
 
 /**
@@ -29,49 +33,65 @@ export interface Company {
  * (Thu 2026-11-26), Mon-Fri working days, and the given people. Every call makes a new
  * company, so tests in one file never see each other's rows.
  */
-export async function seedCompany(db: Database, people: Record<string, PersonSpec>): Promise<Company> {
-  const [company] = await db
-    .insert(schema.companies)
-    .values({ name: `Co ${randomUUID().slice(0, 8)}` })
-    .returning();
-  const [pto] = await db.insert(schema.leaveTypes).values({ companyId: company.id, code: "PTO", name: "PTO", sortOrder: 0 }).returning();
-  const [archived] = await db
-    .insert(schema.leaveTypes)
-    .values({ companyId: company.id, code: "OLD", name: "Old", sortOrder: 1, archivedAt: new Date() })
-    .returning();
+export async function seedCompany<K extends string>(db: Database, people: Record<K, PersonSpec>): Promise<Company<K>> {
+  const company = firstRow(await db.insert(schema.companies).values({ name: `Co ${randomUUID().slice(0, 8)}` }).returning(), "company");
+  const pto = firstRow(
+    await db.insert(schema.leaveTypes).values({ companyId: company.id, code: "PTO", name: "PTO", sortOrder: 0 }).returning(),
+  );
+  const archived = firstRow(
+    await db
+      .insert(schema.leaveTypes)
+      .values({ companyId: company.id, code: "OLD", name: "Old", sortOrder: 1, archivedAt: new Date() })
+      .returning(),
+  );
   await db.insert(schema.holidays).values({ companyId: company.id, date: "2026-11-26", name: "Thanksgiving" });
 
-  const ids = Object.fromEntries(Object.keys(people).map((key) => [key, randomUUID()]));
-  const out: Company["people"] = {};
-  for (const [key, spec] of Object.entries(people)) {
-    const email = `${key.toLowerCase()}-${ids[key].slice(0, 8)}@example.com`;
+  const specs = Object.entries(people) as [K, PersonSpec][];
+  const ids = new Map<string, string>(specs.map(([key]) => [key, randomUUID()]));
+  const idOf = (key: string) => {
+    const id = ids.get(key);
+    if (!id) throw new Error(`seedCompany: no person "${key}"`);
+    return id;
+  };
+  const out = {} as Record<K, Person>;
+  for (const [key, spec] of specs) {
+    const id = idOf(key);
+    const email = `${key.toLowerCase()}-${id.slice(0, 8)}@example.com`;
+    const name = key.charAt(0).toUpperCase() + key.slice(1);
     await db.insert(schema.user).values({
-      id: ids[key],
-      name: key[0].toUpperCase() + key.slice(1),
+      id,
+      name,
       email,
       companyId: company.id,
       role: spec.role ?? "employee",
       canSelfApprove: spec.canSelfApprove ?? false,
       isActive: spec.isActive ?? true,
-      createdAt: spec.createdAt ? new Date(spec.createdAt) : undefined,
+      ...(spec.createdAt ? { createdAt: new Date(spec.createdAt) } : {}),
     });
     out[key] = {
-      id: ids[key],
+      id,
       companyId: company.id,
       role: spec.role ?? "employee",
       canSelfApprove: spec.canSelfApprove ?? false,
-      source: byUser(ids[key]),
+      source: byUser(id),
       email,
-      name: key[0].toUpperCase() + key.slice(1),
+      name,
     };
   }
   // Managers are linked after everyone exists, so specs can reference each other.
-  for (const [key, spec] of Object.entries(people)) {
+  for (const [key, spec] of specs) {
     if (spec.managerKey) {
-      await db.update(schema.user).set({ managerId: ids[spec.managerKey] }).where(eq(schema.user.id, ids[key]));
+      await db.update(schema.user).set({ managerId: idOf(spec.managerKey) }).where(eq(schema.user.id, idOf(key)));
     }
   }
   return { companyId: company.id, pto: pto.id, archived: archived.id, people: out };
+}
+
+/** The person seeded under `key`, for keys built at run time; fails the test when there is none. */
+export function personOf(co: Company, key: string): Person {
+  const person = co.people[key];
+  assert.ok(person, `no person "${key}" was seeded`);
+  return person;
 }
 
 /**
@@ -154,7 +174,7 @@ export interface LeaveTypeSpec {
 
 /** Adds a leave type with balance settings to a seeded company; returns its id. */
 export async function addLeaveType(db: Database, companyId: string, spec: LeaveTypeSpec): Promise<string> {
-  const [row] = await db
+  const row = firstRow(await db
     .insert(schema.leaveTypes)
     .values({
       companyId,
@@ -167,7 +187,7 @@ export async function addLeaveType(db: Database, companyId: string, spec: LeaveT
       sortOrder: spec.sortOrder ?? 10,
       archivedAt: spec.archived ? new Date() : null,
     })
-    .returning();
+    .returning());
   return row.id;
 }
 

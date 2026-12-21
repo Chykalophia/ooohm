@@ -10,6 +10,7 @@ import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { unwrapped } from "../support/unwrapped";
+import { firstRow } from "../support/rows";
 
 const NOW = new Date("2026-11-03T09:00:00Z");
 
@@ -48,7 +49,7 @@ describe("coverage limits", { skip }, () => {
 
     assert.equal((await setDepartmentLimit(ctx, boss, design.id, 2)).maxOff, 2);
     await setDepartmentLimit(ctx, boss, design.id, 2);
-    assert.equal((await listDepartmentsForAdmin(ctx, boss))[0].maxOff, 2);
+    assert.equal(firstRow(await listDepartmentsForAdmin(ctx, boss)).maxOff, 2);
     assert.equal((await setDepartmentLimit(ctx, boss, design.id, null)).maxOff, null);
 
     for (const bad of [0, -1, 1.5, 1000]) await rejectsWith(setDepartmentLimit(ctx, boss, design.id, bad), "invalid_input");

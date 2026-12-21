@@ -20,6 +20,7 @@ import { tombstoneEmail } from "@/modules/people/domain";
 import { deletePerson } from "@/modules/people";
 import { deactivatePerson } from "@/modules/people";
 import { createTestContext, skip } from "./harness";
+import { firstRow } from "../support/rows";
 
 const SEED_EMAIL = "founder@example.org";
 const TSX = path.resolve("node_modules/.bin/tsx");
@@ -67,8 +68,8 @@ describe("pnpm db:seed", { skip }, () => {
   test("never re-creates a first admin who was deleted, on any later start", async () => {
     runSeed({ VERCEL_ENV: "production" }, ["scripts/seed.mts", "--if-production"]);
     const founder = await withDb(async (db) => {
-      const [company] = await db.select().from(schema.companies);
-      const [first] = await admins(db);
+      const company = firstRow(await db.select().from(schema.companies));
+      const first = firstRow(await admins(db));
       assert.equal(first.email, SEED_EMAIL, "the first run creates the seed admin");
       assert.equal(first.companyId, company.id);
       assert.equal((await db.select().from(schema.installation)).length, 1, "and closes /setup");
@@ -81,17 +82,19 @@ describe("pnpm db:seed", { skip }, () => {
 
     // A second admin removes the founder the documented way: deactivate, then delete.
     await withDb(async (db) => {
-      const [second] = await db
-        .insert(schema.user)
-        .values({ id: randomUUID(), email: "second@example.org", name: "Second Admin", emailVerified: true, companyId: founder.companyId, role: "admin" })
-        .returning();
+      const second = firstRow(
+        await db
+          .insert(schema.user)
+          .values({ id: randomUUID(), email: "second@example.org", name: "Second Admin", emailVerified: true, companyId: founder.companyId, role: "admin" })
+          .returning(),
+      );
       const actor = toActor(second);
       assert.ok(actor);
       const ctx = createTestContext(db);
       await deactivatePerson(ctx, actor, founder.id);
       const outcome = await deletePerson(ctx, actor, founder.id, { mode: "records_kept", confirmName: founder.name });
       assert.equal(outcome.outcome, "deleted");
-      const [row] = await db.select().from(schema.user).where(eq(schema.user.id, founder.id));
+      const row = firstRow(await db.select().from(schema.user).where(eq(schema.user.id, founder.id)));
       assert.equal(row.email, tombstoneEmail(founder.id), "the founder's address is gone");
     });
 

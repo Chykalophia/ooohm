@@ -111,7 +111,7 @@ export async function listAllowances(ex: Executor, scope: BalanceScope): Promise
  *
  * @returns Only the rows this call created.
  */
-export async function insertMissingAllowances(tx: Executor, rows: readonly NewAllowance[]): Promise<AllowanceRow[]> {
+export async function insertMissingAllowances(tx: Transaction, rows: readonly NewAllowance[]): Promise<AllowanceRow[]> {
   if (rows.length === 0) return [];
   return tx
     .insert(allowances)
@@ -120,7 +120,7 @@ export async function insertMissingAllowances(tx: Executor, rows: readonly NewAl
     .returning();
 }
 
-export async function setCarriedOverDays(tx: Executor, id: string, carriedOverDays: number): Promise<AllowanceRow> {
+export async function setCarriedOverDays(tx: Transaction, id: string, carriedOverDays: number): Promise<AllowanceRow> {
   const [row] = await tx.update(allowances).set({ carriedOverDays }).where(eq(allowances.id, id)).returning();
   return row!;
 }
@@ -143,7 +143,7 @@ export async function findAllowance(
  * to the year rollover.
  */
 export async function writeAllowanceOverride(
-  tx: Executor,
+  tx: Transaction,
   values: { userId: string; leaveTypeId: string; year: number; days: number; adjustmentDays: number },
 ): Promise<AllowanceRow> {
   const [row] = await tx

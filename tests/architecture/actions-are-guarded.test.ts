@@ -47,6 +47,13 @@ function walkOwnBody(node: ts.Node, visit: (child: ts.Node) => void): void {
   });
 }
 
+/** Whether an export declaration exports only types (`export type { T }` or `export { type T }`). */
+function isTypeOnlyExport(statement: ts.ExportDeclaration): boolean {
+  if (statement.isTypeOnly) return true;
+  const clause = statement.exportClause;
+  return !!clause && ts.isNamedExports(clause) && clause.elements.length > 0 && clause.elements.every((element) => element.isTypeOnly);
+}
+
 /** How many action-pipeline calls `node`'s own body makes (not counting nested functions). */
 function countPipelineCalls(node: ts.Node): number {
   let count = isPipelineCall(node as ts.Expression) ? 1 : 0;
@@ -131,6 +138,11 @@ function checkActionModule(relative: string, source: string): string[] {
   sourceFile.forEachChild(inline);
   if (!fileLevel) return failures;
 
+  // An export list hides what it exports from the scan below, so a "use server" module may not have one
+  // (type-only lists export no action and are fine).
+  const exportLists = sourceFile.statements.filter((statement) => ts.isExportDeclaration(statement) && !isTypeOnlyExport(statement));
+  if (exportLists.length > 0) failures.push(`${relative}: an export list is not checked; export each action where it is declared`);
+
   const explicitTokenGuard = tokenActions[relative];
   if (explicitTokenGuard) {
     if (!explicitTokenGuard.test(source)) failures.push(`${relative}: token-guard allow-list no longer matches`);
@@ -139,11 +151,6 @@ function checkActionModule(relative: string, source: string): string[] {
 
   let exportedCount = 0;
   for (const statement of sourceFile.statements) {
-    if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
-      exportedCount++;
-      failures.push(`${relative}: an export list is not checked; export each action where it is declared`);
-      continue;
-    }
     if (!isExported(statement)) continue;
     if (ts.isFunctionDeclaration(statement)) {
       exportedCount++;
@@ -167,7 +174,7 @@ function checkActionModule(relative: string, source: string): string[] {
       failures.push(`${relative}: default export is not checked; export a named action`);
     }
   }
-  if (exportedCount === 0) failures.push(`${relative}: no exported server actions were checked`);
+  if (exportedCount === 0 && exportLists.length === 0) failures.push(`${relative}: no exported server actions were checked`);
   return failures;
 }
 
@@ -256,6 +263,12 @@ describe("the guard check itself", () => {
     assert.match(check(`async function a() { return { status: "ok" }; }\nexport { a };`).join(), /export list/);
     const guarded = `export const a = async (f: FormData) => runFormAction("a", f, s, async () => "ok");`;
     assert.deepEqual(check(`${guarded}\ntype T = string;\nexport type { T };`), []);
+    assert.deepEqual(check(`${guarded}\ntype T = string;\nexport { type T };`), []);
+  });
+
+  test("refuses an export list even in a token-guarded module", () => {
+    const source = `"use server";\nconst token = formData.get("token"); approveFromEmail(token);\nasync function unsafe() { await deleteEverything(); }\nexport { unsafe };`;
+    assert.match(checkActionModule("src/app/approve/[token]/actions.ts", source).join(), /export list/);
   });
 
   test("refuses unawaited work started after a bound pipeline call", () => {

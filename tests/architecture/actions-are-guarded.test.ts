@@ -24,13 +24,18 @@ const isDirective = (statement: ts.Statement): statement is ts.ExpressionStateme
 const isExported = (node: ts.Node) =>
   ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
 
+/** The only calls allowed after a bound pipeline result: they end the request, and start no other work. */
+const afterPipeline = /^(redirect|permanentRedirect|notFound)$/;
+
+function calleeName(call: ts.CallExpression): string {
+  const callee = call.expression;
+  return ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
+}
+
 function isPipelineCall(node: ts.Expression | undefined): boolean {
   let expression = node;
   while (expression && (ts.isAwaitExpression(expression) || ts.isParenthesizedExpression(expression))) expression = expression.expression;
-  if (!expression || !ts.isCallExpression(expression)) return false;
-  const callee = expression.expression;
-  const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
-  return pipeline.test(name);
+  return !!expression && ts.isCallExpression(expression) && pipeline.test(calleeName(expression));
 }
 
 /** Visits `node`'s descendants, but not into nested functions (their returns and awaits are their own). */
@@ -96,6 +101,7 @@ function unguarded(fn: ts.SignatureDeclaration & { body?: ts.ConciseBody | undef
       if (ts.isReturnStatement(node) && !afterBinding && !isPipelineCall(node.expression)) problem = "has a return that skips the action pipeline";
       else if (ts.isAwaitExpression(node) && !isPipelineCall(node.expression)) problem = afterBinding ? "awaits more work after the action pipeline" : "awaits work before the action pipeline";
       else if (ts.isAwaitExpression(node) && afterBinding) problem = "runs the action pipeline twice";
+      else if (afterBinding && ts.isCallExpression(node) && !afterPipeline.test(calleeName(node))) problem = "calls more than a redirect after the action pipeline";
       else if (ts.isThrowStatement(node)) problem = "throws outside the action pipeline";
     };
     if (ts.isFunctionLike(statement) || ts.isClassLike(statement)) return;
@@ -133,7 +139,7 @@ function checkActionModule(relative: string, source: string): string[] {
 
   let exportedCount = 0;
   for (const statement of sourceFile.statements) {
-    if (ts.isExportDeclaration(statement)) {
+    if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
       exportedCount++;
       failures.push(`${relative}: an export list is not checked; export each action where it is declared`);
       continue;
@@ -246,8 +252,16 @@ describe("the guard check itself", () => {
     );
   });
 
-  test("refuses an export list, which the scan cannot follow", () => {
+  test("refuses an export list, which the scan cannot follow, but not a type-only one", () => {
     assert.match(check(`async function a() { return { status: "ok" }; }\nexport { a };`).join(), /export list/);
+    const guarded = `export const a = async (f: FormData) => runFormAction("a", f, s, async () => "ok");`;
+    assert.deepEqual(check(`${guarded}\ntype T = string;\nexport type { T };`), []);
+  });
+
+  test("refuses unawaited work started after a bound pipeline call", () => {
+    const bound = `export async function a(f: FormData) { const state = await runFormAction("a", f, s, async () => "ok");`;
+    assert.match(check(`${bound} void deleteEverything(); return state; }`).join(), /more than a redirect/);
+    assert.match(check(`${bound} return deleteEverything(state); }`).join(), /more than a redirect/);
   });
 
   test("refuses an inline server action", () => {

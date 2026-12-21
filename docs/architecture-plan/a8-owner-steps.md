@@ -98,7 +98,8 @@ working as it does today.
    ```
 
    Both rows should say `false`, `false`, `{}`. `pnpm db:rls status` (run locally with `DATABASE_ADMIN_URL` set to the
-   owner's direct URL) also reports whether the app's login is bound.
+   owner's direct URL and `DATABASE_URL` to the app's production login, which it checks) also reports whether that
+   login is bound.
 2. **Set `DATABASE_ADMIN_URL`** to the owner's **direct** (non-pooler) connection string, then redeploy. The build
    migrates first (`vercel-build`), and every migration run grants the roles that exist their rights
    (`src/db/role-grants.ts`). The build log should not warn about a missing role.
@@ -125,7 +126,9 @@ working as it does today.
    company: three extra round trips (begin, set the company, commit). Note a few page timings now (Home, Calendar,
    Approvals, Reports, from Vercel's logs or the browser) to compare with step 5.
 5. **Turn RLS on.** Set `DATABASE_RLS=on` in Vercel and redeploy. Then, locally, with `DATABASE_ADMIN_URL` set to the
-   owner's direct URL and `BETTER_AUTH_URL=https://hr.cklph.dev`, run `pnpm db:rls on`. It refuses when the app's login
+   owner's direct URL, `DATABASE_URL` to the production `ooohm_app` URL, `DATABASE_RLS=on` and
+   `BETTER_AUTH_URL=https://hr.cklph.dev`, run `pnpm db:rls on`. Set them in the shell, not a copied `.env`, whose
+   localhost `DATABASE_URL` and `DATABASE_RLS=off` would make it check the wrong login or refuse. It refuses when the app's login
    is a superuser or has `BYPASSRLS`, and it switches RLS straight back off if the app does not answer ok on
    `/api/health` afterwards. Compare the page timings with step 4; `pnpm db:rls off` (then `DATABASE_RLS=off` and a
    redeploy) undoes it.

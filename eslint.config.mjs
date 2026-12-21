@@ -208,6 +208,8 @@ const eslintConfig = defineConfig([
   ...layers,
   themeTokens,
   ...sizeLimits,
+  // Unused code is an error, not a warning: warnings pile up unread.
+  { rules: { "@typescript-eslint/no-unused-vars": "error" } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

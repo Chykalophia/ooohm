@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { PendingLabel } from "@/components/ui/ooo-dots";
 import { NOTE_MAX_LENGTH } from "@/modules/leave/domain";
 import { type FormState, IDLE, nextFormKey } from "@/components/forms/form-state";

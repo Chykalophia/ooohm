@@ -29,7 +29,8 @@ Neon for migrations).
 - `DATABASE_ADMIN_URL` is set for the migrate step only, not on the app, so the app process never holds a login that can
   change the schema. It is **recommended, not required**, for one release: a missing one logs a warning in
   `pnpm db:migrate`. Making it required is a later, announced change.
-- `src/server/admin/db.ts` is not needed: the owner login is only used by `scripts/migrate.mts` through `migrationUrl`.
+- `src/server/admin/db.ts` is not needed: the owner login is only used by `scripts/migrate.mts` and
+  `scripts/rls.mts` (`pnpm db:rls`), through `migrationUrl`.
   Seed and import write data and run as `ooohm_app`.
 - Grants live in migration `0030` and `deploy/db/roles.sql`; tests: `tests/integration/database-roles.test.ts`.
 - On Vercel the migrate step is the build (`vercel-build`), and Vercel has no build-only variables, so

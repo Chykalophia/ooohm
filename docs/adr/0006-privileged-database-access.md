@@ -26,8 +26,9 @@ Neon for migrations).
 
 - Three logins, not two: `ooohm_erasure` may change `audit_log` and is used only to erase a person's data (the
   deletion flow rewrites and deletes audit rows by design). `ooohm_app` cannot, once the erasure login exists.
-- `DATABASE_ADMIN_URL` is set for the migrate step only, not on the app, where the host allows it (docker-compose's
-  `migrate` service, a CI job), so the app process never holds a login that can change the schema. On Vercel it does
+- The owner login goes to the migrate step only, not to the app, where the host runs migrations as a separate step,
+  so the app process never holds a login that can change the schema. In docker-compose the `migrate` service gets
+  it as its own `DATABASE_URL` while the app gets `APP_DATABASE_URL`; elsewhere it is `DATABASE_ADMIN_URL`. On Vercel it does
   hold one; see the last amendment. It is **recommended, not required**, for one release: a missing one logs a warning in
   `pnpm db:migrate`. Making it required is a later, announced change.
 - `src/server/admin/db.ts` is not needed: the owner login is only used by `scripts/migrate.mts` and

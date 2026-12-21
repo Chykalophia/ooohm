@@ -11,13 +11,14 @@ import { CROSS_COMPANY, crossCompany, scopeTransaction } from "@/db/tenant-scope
 import { inTransaction } from "@/modules/notifications";
 import { seedCompany, setAllowance, type Company } from "./fixtures";
 import { createTestContext, createTestDatabase, needsServer, RLS_TABLES, skip, type TestDatabase } from "./harness";
+import { firstRow } from "../support/rows";
 
 const PROTECTED = RLS_TABLES;
 
 describe("row-level security is fail-closed: a transaction sees only the company it names, or nothing (ADR-0004)", { skip }, () => {
   let t: TestDatabase;
-  let a: Company;
-  let b: Company;
+  let a: Company<"ann" | "amy">;
+  let b: Company<"bob" | "bea">;
   const probe = `rls_probe_${randomUUID().replaceAll("-", "").slice(0, 10)}`;
   const requestOf: Record<"a" | "b", string> = { a: "", b: "" };
 
@@ -25,15 +26,15 @@ describe("row-level security is fail-closed: a transaction sees only the company
     t = await createTestDatabase();
     a = await seedCompany(t.db, { ann: { role: "admin" }, amy: {} });
     b = await seedCompany(t.db, { bob: { role: "admin" }, bea: {} });
-    for (const [key, c, person] of [["a", a, a.people.amy], ["b", b, b.people.bea]] as const) {
-      const [r] = await t.db
+    for (const [key, c, person, admin] of [["a", a, a.people.amy, a.people.ann], ["b", b, b.people.bea, b.people.bob]] as const) {
+      const r = firstRow(await t.db
         .insert(schema.leaveRequests)
         .values({ companyId: c.companyId, userId: person.id, leaveTypeId: c.pto, startDate: "2026-11-02", endDate: "2026-11-02", dayPortion: "full", days: 1, status: "pending" })
-        .returning();
+        .returning());
       requestOf[key] = r.id;
       await t.db.insert(schema.leaveRequestDays).values({ requestId: r.id, year: 2026, days: 1 });
       await setAllowance(t.db, { userId: person.id, leaveTypeId: c.pto, year: 2026, days: 20 });
-      await t.db.insert(schema.apiKeys).values({ companyId: c.companyId, name: "k", prefix: randomUUID().slice(0, 8), keyHash: randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", ""), scopes: ["read"], createdBy: c.people[key === "a" ? "ann" : "bob"]!.id });
+      await t.db.insert(schema.apiKeys).values({ companyId: c.companyId, name: "k", prefix: randomUUID().slice(0, 8), keyHash: randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", ""), scopes: ["read"], createdBy: admin.id });
     }
     await t.db.insert(schema.auditLog).values({ companyId: null, actorKind: "system", actorProcess: "test", entityType: "system", entityId: "x", action: "noop" });
     await t.db.execute(sql.raw(`CREATE ROLE ${probe}`));
@@ -134,6 +135,16 @@ describe("row-level security is fail-closed: a transaction sees only the company
     });
   });
 
+  test("a malformed company setting fails closed: no rows, no error", async () => {
+    for (const setting of ["", " ", "not-a-uuid", `${a.companyId} `, `${a.companyId}x`, `'${a.companyId}'`]) {
+      await asProbe(setting, async (tx) => {
+        assert.deepEqual(await ids(tx, "leave_requests", "id"), [], JSON.stringify(setting));
+        assert.deepEqual(await ids(tx, "leave_request_days", "request_id"), [], JSON.stringify(setting));
+        assert.deepEqual(await ids(tx, "allowances", "user_id"), [], JSON.stringify(setting));
+      });
+    }
+  });
+
   test("a company scope set after a cross-company one narrows the transaction to that company", async () => {
     await asProbe(null, async (tx) => {
       await scopeTransaction(tx, crossCompany(CROSS_COMPANY.background));
@@ -144,7 +155,7 @@ describe("row-level security is fail-closed: a transaction sees only the company
   });
 
   test("once the policies are forced, migrations refuse a transaction pooler and run over a direct connection", { skip: needsServer }, async () => {
-    const [{ db }] = (await t.client.unsafe("select current_database() as db")) as unknown as { db: string }[];
+    const { db } = firstRow((await t.client.unsafe("select current_database() as db")) as unknown as { db: string }[]);
     const url = new URL(process.env.TEST_DATABASE_URL as string);
     url.pathname = "/" + db;
     await t.db.execute(sql.raw("ALTER TABLE leave_requests FORCE ROW LEVEL SECURITY"));

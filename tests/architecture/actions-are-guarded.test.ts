@@ -42,6 +42,24 @@ function walkOwnBody(node: ts.Node, visit: (child: ts.Node) => void): void {
   });
 }
 
+/** How many action-pipeline calls `node`'s own body makes (not counting nested functions). */
+function countPipelineCalls(node: ts.Node): number {
+  let count = isPipelineCall(node as ts.Expression) ? 1 : 0;
+  walkOwnBody(node, (child) => {
+    if (ts.isCallExpression(child) && isPipelineCall(child)) count++;
+  });
+  return count;
+}
+
+/** Whether a pipeline call in `node` awaits anything in its own arguments (before the pipeline's auth check runs). */
+function awaitsIn(node: ts.Node): boolean {
+  let found = false;
+  walkOwnBody(node, (child) => {
+    if (ts.isAwaitExpression(child) && !isPipelineCall(child.expression)) found = true;
+  });
+  return found;
+}
+
 /** A top-level `const x = await <pipeline call>(...)` statement in an action's body. */
 function bindsPipelineResult(statement: ts.Statement): boolean {
   if (!ts.isVariableStatement(statement)) return false;
@@ -59,7 +77,12 @@ function bindsPipelineResult(statement: ts.Statement): boolean {
 function unguarded(fn: ts.SignatureDeclaration & { body?: ts.ConciseBody | undefined }): string | null {
   const body = fn.body;
   if (!body) return "has no body";
-  if (!ts.isBlock(body)) return isPipelineCall(body) ? null : "does not return an action-pipeline call";
+  const pipelineCalls = countPipelineCalls(body);
+  if (pipelineCalls > 1) return "runs the action pipeline more than once";
+  if (!ts.isBlock(body)) {
+    if (!isPipelineCall(body)) return "does not return an action-pipeline call";
+    return awaitsIn(body) ? "awaits work in the action pipeline's arguments" : null;
+  }
   const last = body.statements.at(-1);
   const endsWithPipeline = !!last && ts.isReturnStatement(last) && isPipelineCall(last.expression);
   const bound = body.statements.findIndex(bindsPipelineResult);
@@ -75,7 +98,11 @@ function unguarded(fn: ts.SignatureDeclaration & { body?: ts.ConciseBody | undef
       else if (ts.isAwaitExpression(node) && afterBinding) problem = "runs the action pipeline twice";
       else if (ts.isThrowStatement(node)) problem = "throws outside the action pipeline";
     };
-    if (index === bound) return;
+    if (ts.isFunctionLike(statement) || ts.isClassLike(statement)) return;
+    if (index === bound) {
+      if (awaitsIn(statement)) problem ??= "awaits work in the action pipeline's arguments";
+      return;
+    }
     check(statement);
     walkOwnBody(statement, check);
   });
@@ -106,6 +133,11 @@ function checkActionModule(relative: string, source: string): string[] {
 
   let exportedCount = 0;
   for (const statement of sourceFile.statements) {
+    if (ts.isExportDeclaration(statement)) {
+      exportedCount++;
+      failures.push(`${relative}: an export list is not checked; export each action where it is declared`);
+      continue;
+    }
     if (!isExported(statement)) continue;
     if (ts.isFunctionDeclaration(statement)) {
       exportedCount++;
@@ -190,6 +222,32 @@ describe("the guard check itself", () => {
       check(`export async function a(f: FormData) { const state = await runFormAction("a", f, s, async () => "ok"); await deleteEverything(); return state; }`).join(),
       /awaits more work after/,
     );
+  });
+
+  test("refuses work awaited in the pipeline call's arguments", () => {
+    assert.match(check(`export const a = async (f: FormData) => runFormAction("a", await deleteEverything(), s, async () => "ok");`).join(), /arguments/);
+    assert.match(
+      check(`export async function a(f: FormData) { const state = await runFormAction("a", await deleteEverything(), s, async () => "ok"); return state; }`).join(),
+      /arguments/,
+    );
+  });
+
+  test("refuses running the pipeline twice", () => {
+    assert.match(
+      check(`export async function a(f: FormData) { const first = runFormAction("a", f, s, async () => "ok"); return runFormAction("b", f, s, async () => first); }`).join(),
+      /more than once/,
+    );
+  });
+
+  test("ignores a nested helper function's own returns", () => {
+    assert.deepEqual(
+      check(`export async function a(f: FormData) { function pick() { return f.get("x"); } return runFormAction("a", pick(), s, async () => "ok"); }`),
+      [],
+    );
+  });
+
+  test("refuses an export list, which the scan cannot follow", () => {
+    assert.match(check(`async function a() { return { status: "ok" }; }\nexport { a };`).join(), /export list/);
   });
 
   test("refuses an inline server action", () => {

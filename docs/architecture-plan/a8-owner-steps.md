@@ -56,11 +56,11 @@ Check it afterwards with `gh api repos/Chykalophia/ooohm/rulesets/26378374 --jq 
 
 ## 2. ADR statuses
 
-0004 and 0006 are accepted. For the other 13, how the code compares with the decision as written (checked 2026-12-21):
+0004 and 0006 are accepted. For the other 12, how the code compares with the decision as written (checked 2026-12-21):
 
 | ADR | Decision | As built |
 | --- | --- | --- |
-| 0001 | Modular monolith, Tier 3 for leave, approvals, balances | **Built as described.** 14 modules in `src/modules`, each with a README and `index.ts`. |
+| 0001 | Modular monolith, Tier 3 for leave, approvals, balances | **Built as described.** 13 modules in `src/modules`, each with a README and `index.ts`. |
 | 0002 | Manual composition root; `ids` on `ServiceContext`; a factory per Tier 3 module in `runtime.ts` | **Built differently.** `ServiceContext` and `ids` exist; there are no per-module factories (`leaveModule(ctx)`): use cases build their Drizzle adapters themselves. |
 | 0003 | Use cases return `ServiceResult`; the throw path is removed in A8 | **Partly built.** 6 use cases return it (submit, cancel, add for, remove for, decide, rename self); the rest still throw `DomainError`, and the action pipeline and API handler still accept both. This PR brands results so only `ok()`/`err()` values unwrap. |
 | 0005 | Identity in `src/server/identity/`; `cookieCache` off and pinned by a test; every action guarded | **Built differently.** `requireActor`/`currentUser` stay in `src/lib/auth.ts`. `cookieCache` is off; this PR adds the test that pins it (`tests/unit/auth-config.test.ts`). Actions are guarded (F6, tightened here). |
@@ -99,9 +99,24 @@ working as it does today.
 
    Both rows should say `false`, `false`, `{}`. `pnpm db:rls status` (run locally with `DATABASE_ADMIN_URL` set to the
    owner's direct URL) also reports whether the app's login is bound.
-2. **Set `DATABASE_ADMIN_URL`** in Vercel (Production) to the owner's **direct** (non-pooler) connection string, then
-   redeploy. The build migrates first (`vercel-build`), and every migration run grants the roles that exist their
-   rights (`src/db/role-grants.ts`). The build log should not warn about a missing role.
+2. **Set `DATABASE_ADMIN_URL`** to the owner's **direct** (non-pooler) connection string, then redeploy. The build
+   migrates first (`vercel-build`), and every migration run grants the roles that exist their rights
+   (`src/db/role-grants.ts`). The build log should not warn about a missing role.
+
+   **Decide first where this login lives.** ADR-0006 says the owner login is set "for the migrate step only, not on the
+   app". On Vercel the migrate step is the build, and Vercel has no build-only variables: a Production variable is
+   also in every function's environment. No code path reads it at run time (only `scripts/migrate.mts`, through
+   `migrationUrl`), but the running app would hold a login that can change the schema. Two ways:
+
+   - **A. Vercel variable, marked Sensitive** (works today, no code change). Accept the gap above and record it as an
+     amendment to ADR-0006.
+   - **B. Migrate outside Vercel** (keeps ADR-0006 as written). Store the owner URL only as a GitHub Actions secret, run
+     `pnpm db:migrate` in a job on pushes to `main` before Vercel builds, and drop the migrate step from
+     `vercel-build`. Needs a small code PR, and the job must finish before the deploy goes live.
+
+   Steps 3 to 5 wait for this choice: once `DATABASE_URL` is the app login, migrations need the owner login from
+   somewhere. (Today the Neon owner URL already sits in Vercel as `DATABASE_URL` and `DATABASE_URL_UNPOOLED`, so A is
+   no worse than now; B is the stricter end state.)
 3. **Switch the app's login.** Set `DATABASE_URL` to `ooohm_app` on the **pooled** host (`-pooler` in the host name)
    and `DATABASE_ERASURE_URL` to `ooohm_erasure` (pooled). Redeploy. (`DATABASE_URL_UNPOOLED` is only a fallback for
    migrations; with `DATABASE_ADMIN_URL` set it is not used.) Check: sign in, open Approvals and Reports, and see `/api/health` answer ok. From here the app login cannot

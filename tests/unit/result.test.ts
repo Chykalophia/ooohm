@@ -32,6 +32,16 @@ test("only results made by ok and err count: a value shaped like one does not", 
   assert.equal(isServiceResult(map(err({ code: "not_found", message: "Missing" }), String)), true);
 });
 
+test("a copy of a result, or an object given a real result's keys, is not a result", () => {
+  const real = err({ code: "not_found", message: "Missing" });
+  const forged: Record<PropertyKey, unknown> = { ok: true, value: "forged" };
+  for (const key of Object.getOwnPropertySymbols(real)) forged[key] = (real as unknown as Record<PropertyKey, unknown>)[key];
+  assert.equal(isServiceResult(forged), false, "symbols copied from a real result");
+  assert.equal(isServiceResult({ ...real }), false, "a spread copy");
+  assert.equal(isServiceResult(structuredClone(real)), false, "a structured clone");
+  assert.equal(isServiceResult(real), true);
+});
+
 test("the action runner unwraps real results and passes a look-alike through as data", async () => {
   assert.equal(await runActionWith("t", async () => ok("done")), "done");
   const lookAlike = { ok: false, error: { code: "forbidden", message: "not a failure, just data" } };

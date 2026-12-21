@@ -57,12 +57,15 @@ try {
     const { key } = await createApiKey(ctx, actor, { name: "End-to-end demo" });
     console.log(key);
   } else if (command === "endpoint") {
+    // Read both arguments first: the secret is shown only once, so a missing file must not leave an endpoint behind.
+    const url = arg(0);
+    const secretFile = arg(1);
     const { endpoint, secret } = await createWebhookEndpoint(ctx, actor, {
-      url: arg(0),
+      url,
       description: "End-to-end demo receiver",
       eventTypes: ["leave.requested", "leave.approved", "leave.cancelled"],
     });
-    writeFileSync(arg(1), secret);
+    writeFileSync(secretFile, secret);
     console.log(endpoint.id);
   } else if (command === "leave") {
     const type = firstRow(await db.select().from(schema.leaveTypes).where(eq(schema.leaveTypes.companyId, actor.companyId)).orderBy(schema.leaveTypes.sortOrder), "leave type");

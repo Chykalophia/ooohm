@@ -7,20 +7,25 @@ export type AppError = {
 };
 
 /**
- * Marks a result made by `ok` or `err`. The key is not exported, so nothing else can make a
- * value that type-checks as a `ServiceResult` or that `isServiceResult` accepts: a DTO or a
- * client's JSON shaped `{ ok, value }` or `{ ok: false, error }` stays plain data. The mark is
- * not enumerable, so equality checks and JSON ignore it.
+ * Marks a result made by `ok` or `err`. The brand is a type only, so nothing else can make a value
+ * that type-checks as a `ServiceResult`. At run time `isServiceResult` asks a module-private set
+ * that only `ok` and `err` add to, so no other object can pass, not even one given a copied key:
+ * a DTO or a client's JSON shaped `{ ok, value }` or `{ ok: false, error }` stays plain data, and
+ * so does a copy of a result (spread, `structuredClone`). Pass results on as they are. The set
+ * holds results weakly and adds no property, so equality checks and JSON see the plain shape.
  */
-const SERVICE_RESULT: unique symbol = Symbol("ServiceResult");
+declare const SERVICE_RESULT: unique symbol;
 type Branded = { readonly [SERVICE_RESULT]: true };
 
 export type Ok<T> = { readonly ok: true; readonly value: T } & Branded;
 export type Err = { readonly ok: false; readonly error: AppError } & Branded;
 export type ServiceResult<T> = Ok<T> | Err;
 
+const madeHere = new WeakSet<object>();
+
 function branded<R extends object>(result: R): R & Branded {
-  return Object.defineProperty(result, SERVICE_RESULT, { value: true }) as R & Branded;
+  madeHere.add(result);
+  return result as R & Branded;
 }
 
 export function ok<T>(value: T): ServiceResult<T> {
@@ -50,7 +55,7 @@ export function fromDomainError(error: unknown): ServiceResult<never> {
 
 /** Whether `value` is a result made by `ok` or `err` (never a look-alike object). */
 export function isServiceResult(value: unknown): value is ServiceResult<unknown> {
-  return typeof value === "object" && value !== null && Object.hasOwn(value, SERVICE_RESULT);
+  return typeof value === "object" && value !== null && madeHere.has(value);
 }
 
 /**

@@ -112,8 +112,10 @@ working as it does today.
    - **A. Vercel variable, marked Sensitive** (works today, no code change). Accept the gap above and record it as an
      amendment to ADR-0006.
    - **B. Migrate outside Vercel** (keeps ADR-0006 as written). Store the owner URL only as a GitHub Actions secret, run
-     `pnpm db:migrate` in a job on pushes to `main` before Vercel builds, and drop the migrate step from
-     `vercel-build`. Needs a small code PR, and the job must finish before the deploy goes live.
+     `pnpm db:migrate` in a job on pushes to `main`, with both `DATABASE_URL` and `DATABASE_ADMIN_URL` set to that
+     secret (the config needs `DATABASE_URL`), and drop the migrate step from `vercel-build`. Vercel's own Git deploy
+     would race that job, so turn it off for `main` and deploy from the same workflow after the migration succeeds
+     (a deploy hook or `vercel deploy --prod`). Needs a small code PR.
 
    Steps 3 to 5 wait for this choice: once `DATABASE_URL` is the app login, migrations need the owner login from
    somewhere. (Today the Neon owner URL already sits in Vercel as `DATABASE_URL` and `DATABASE_URL_UNPOOLED`, so A is

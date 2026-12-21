@@ -63,7 +63,11 @@ function countPipelineCalls(node: ts.Node): number {
   return count;
 }
 
-/** Whether a pipeline call in `node` awaits anything in its own arguments (before the pipeline's auth check runs). */
+/**
+ * Whether a pipeline call in `node` awaits anything in its own arguments (before the pipeline's auth check runs).
+ * A synchronous call in the arguments (`runFormAction("a", pick(f), ...)`) is allowed: reading the form is the
+ * common case, and without types a pure helper and a call that starts async work look the same. Review such calls.
+ */
 function awaitsIn(node: ts.Node): boolean {
   let found = false;
   walkOwnBody(node, (child) => {

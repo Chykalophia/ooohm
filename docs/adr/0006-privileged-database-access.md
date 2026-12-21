@@ -32,6 +32,10 @@ Neon for migrations).
 - `src/server/admin/db.ts` is not needed: the owner login is only used by `scripts/migrate.mts` through `migrationUrl`.
   Seed and import write data and run as `ooohm_app`.
 - Grants live in migration `0030` and `deploy/db/roles.sql`; tests: `tests/integration/database-roles.test.ts`.
+- On Vercel the migrate step is the build (`vercel-build`), and Vercel has no build-only variables, so
+  `DATABASE_ADMIN_URL` is a Production variable marked Sensitive and the app's runtime environment holds it too. No
+  code path reads it at run time. Accepted by the owner on 2026-12-21 over running migrations from a separate CI job;
+  revisit if the app ever needs a second deploy target or the owner login gains more rights.
 
 ## Consequences
 

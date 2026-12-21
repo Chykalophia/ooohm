@@ -100,26 +100,14 @@ working as it does today.
    Both rows should say `false`, `false`, `{}`. `pnpm db:rls status` (run locally with `DATABASE_ADMIN_URL` set to the
    owner's direct URL and `DATABASE_URL` to the app's production login, which it checks) also reports whether that
    login is bound.
-2. **Set `DATABASE_ADMIN_URL`** to the owner's **direct** (non-pooler) connection string, then redeploy. The build
-   migrates first (`vercel-build`), and every migration run grants the roles that exist their rights
-   (`src/db/role-grants.ts`). The build log should not warn about a missing role.
+2. **Set `DATABASE_ADMIN_URL`** in Vercel (Production) to the owner's **direct** (non-pooler) connection string,
+   marked **Sensitive**, then redeploy. The build migrates first (`vercel-build`), and every migration run grants the
+   roles that exist their rights (`src/db/role-grants.ts`). The build log should not warn about a missing role.
 
-   **Decide first where this login lives.** ADR-0006 says the owner login is set "for the migrate step only, not on the
-   app". On Vercel the migrate step is the build, and Vercel has no build-only variables: a Production variable is
-   also in every function's environment. No code path reads it at run time (only `scripts/migrate.mts`, through
-   `migrationUrl`), but the running app would hold a login that can change the schema. Two ways:
-
-   - **A. Vercel variable, marked Sensitive** (works today, no code change). Accept the gap above and record it as an
-     amendment to ADR-0006.
-   - **B. Migrate outside Vercel** (keeps ADR-0006 as written). Store the owner URL only as a GitHub Actions secret, run
-     `pnpm db:migrate` in a job on pushes to `main`, with both `DATABASE_URL` and `DATABASE_ADMIN_URL` set to that
-     secret (the config needs `DATABASE_URL`), and drop the migrate step from `vercel-build`. Vercel's own Git deploy
-     would race that job, so turn it off for `main` and deploy from the same workflow after the migration succeeds
-     (a deploy hook or `vercel deploy --prod`). Needs a small code PR.
-
-   Steps 3 to 5 wait for this choice: once `DATABASE_URL` is the app login, migrations need the owner login from
-   somewhere. (Today the Neon owner URL already sits in Vercel as `DATABASE_URL` and `DATABASE_URL_UNPOOLED`, so A is
-   no worse than now; B is the stricter end state.)
+   Decided 2026-12-21: the owner login lives in Vercel. Vercel has no build-only variables, so the running app's
+   environment holds it too, though no code path reads it at run time (only `scripts/migrate.mts`, through
+   `migrationUrl`). ADR-0006 records this as an amendment. Moving migrations to a GitHub Actions job, with Vercel
+   deploying only after it, is the stricter option if that changes.
 3. **Switch the app's login.** Set `DATABASE_URL` to `ooohm_app` on the **pooled** host (`-pooler` in the host name)
    and `DATABASE_ERASURE_URL` to `ooohm_erasure` (pooled). Redeploy. (`DATABASE_URL_UNPOOLED` is only a fallback for
    migrations; with `DATABASE_ADMIN_URL` set it is not used.) Check: sign in, open Approvals and Reports, and see `/api/health` answer ok. From here the app login cannot

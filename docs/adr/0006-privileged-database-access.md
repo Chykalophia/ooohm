@@ -34,7 +34,8 @@ Neon for migrations).
 - Grants live in migration `0030` and `deploy/db/roles.sql`; tests: `tests/integration/database-roles.test.ts`.
 - On Vercel the migrate step is the build (`vercel-build`), and Vercel has no build-only variables, so
   `DATABASE_ADMIN_URL` is a Production variable marked Sensitive and the app's runtime environment holds it too. The
-  app parses it into its config (`migrationUrl`) but never opens a connection with it; only `scripts/migrate.mts` does. Accepted by the owner on 2026-12-21 over running migrations from a separate CI job;
+  app parses it into its config (`migrationUrl`) but never opens a connection with it; only `scripts/migrate.mts` and
+  `scripts/rls.mts` (`pnpm db:rls`) do. Accepted by the owner on 2026-12-21 over running migrations from a separate CI job;
   revisit if the app ever needs a second deploy target or the owner login gains more rights.
 
 ## Consequences

@@ -106,7 +106,7 @@ working as it does today.
 
    Decided 2026-12-21: the owner login lives in Vercel. Vercel has no build-only variables, so the running app's
    environment holds it too. The app parses it into its database config (`migrationUrl`) at start, but only
-   `scripts/migrate.mts` opens a connection with it. ADR-0006 records this as an amendment. Moving migrations to a GitHub Actions job, with Vercel
+   the operator scripts `scripts/migrate.mts` and `scripts/rls.mts` (`pnpm db:rls`) open a connection with it. ADR-0006 records this as an amendment. Moving migrations to a GitHub Actions job, with Vercel
    deploying only after it, is the stricter option if that changes.
 3. **Switch the app's login.** Set `DATABASE_URL` to `ooohm_app` on the **pooled** host (`-pooler` in the host name)
    and `DATABASE_ERASURE_URL` to `ooohm_erasure` (pooled). Redeploy. (`DATABASE_URL_UNPOOLED` is only a fallback for

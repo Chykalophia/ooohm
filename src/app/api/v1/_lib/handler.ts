@@ -1,12 +1,11 @@
 import { z } from "zod";
-import { DomainError, isDomainError } from "@/domain/errors";
 import type { ApiClient } from "@/modules/integrations/domain";
 import { apiKeyFromAuthorization } from "@/lib/integration-crypto";
 import { log } from "@/lib/log";
 import type { RateLimiter } from "@/lib/rate-limit";
 import type { ServiceContext } from "@/server/context";
 import { authenticateApiKey } from "@/modules/integrations";
-import { isServiceResult } from "@/shared/lib/result";
+import { isServiceResult, type ServiceResult } from "@/shared/lib/result";
 
 /**
  * The shared body of every `/api/v1` route handler, with its dependencies injected so
@@ -74,15 +73,16 @@ export function parseQuery<S extends z.ZodType>(schema: S, params: URLSearchPara
  *    always costs exactly one index lookup, found or not.
  * 2. More than {@link REQUESTS_PER_KEY_PER_MINUTE} requests from the key this minute: 429
  *    with `Retry-After: 60`.
- * 3. Otherwise `work`'s result as JSON, 200. A bad query is 400 naming the parameter;
- *    `invalid_input` from a service is 400 with its message; `forbidden` (a missing
- *    scope) is 403; anything unexpected is logged and answered 500 without detail.
+ * 3. Otherwise `work`'s `ServiceResult`: an `ok` value as JSON, 200. A bad query is 400
+ *    naming the parameter; an `invalid_input` `err` is 400 with its message; a `forbidden`
+ *    `err` (a missing scope) is 403; any other `err`, and anything thrown (a `DomainError`
+ *    included: services refuse by returning `err`), is logged and answered 500 without detail.
  *
  * Every response is JSON with `Cache-Control: no-store`. The key is never logged.
  */
 export async function handleApiRequest(
   input: { ctx: ServiceContext; headers: Headers; client: string; limits: ApiLimits; route: string },
-  work: (client: ApiClient) => Promise<unknown>,
+  work: (client: ApiClient) => Promise<ServiceResult<unknown>>,
 ): Promise<Response> {
   const { ctx, limits } = input;
   let client: ApiClient | null = null;
@@ -98,16 +98,18 @@ export async function handleApiRequest(
 
   try {
     const result = await work(client);
-    if (!isServiceResult(result)) return apiJson(result);
+    if (!isServiceResult(result)) throw new TypeError("The route's work returned something other than a ServiceResult.");
     if (result.ok) return apiJson(result.value);
-    throw new DomainError(result.error.code, result.error.message, result.error.details);
+    const failure = result.error;
+    if (failure.code === "invalid_input") {
+      return apiError(400, "invalid_request", failure.message !== failure.code ? failure.message : "The request is not valid.");
+    }
+    if (failure.code === "forbidden") return apiError(403, "forbidden", "This API key may not do that.");
+    // The code and message only: details can name people.
+    log.error({ route: input.route, keyId: client.keyId, code: failure.code, message: failure.message }, "api_request_failed");
   } catch (err) {
     if (err instanceof InvalidQueryError) return apiError(400, "invalid_request", err.message);
-    if (isDomainError(err, "invalid_input")) {
-      return apiError(400, "invalid_request", err.message !== err.code ? err.message : "The request is not valid.");
-    }
-    if (isDomainError(err, "forbidden")) return apiError(403, "forbidden", "This API key may not do that.");
     log.error({ route: input.route, keyId: client.keyId, err }, "api_request_failed");
-    return apiError(500, "internal_error", "Something went wrong. Try again in a moment.");
   }
+  return apiError(500, "internal_error", "Something went wrong. Try again in a moment.");
 }

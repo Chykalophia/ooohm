@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DomainError } from "@/domain/errors";
-import { err, fromDomainError, isOk, isServiceResult, map, ok } from "@/shared/lib/result";
+import { err, fromDomainError, isOk, isServiceResult, map, ok, type ServiceResult } from "@/shared/lib/result";
 import { runActionWith } from "@/app/_lib/run-action";
 
 test("ok and err construct discriminated service results", () => {
@@ -42,10 +42,15 @@ test("a copy of a result, or an object given a real result's keys, is not a resu
   assert.equal(isServiceResult(real), true);
 });
 
-test("the action runner unwraps real results and passes a look-alike through as data", async () => {
+test("the action runner unwraps real results; a look-alike is data inside ok() and a failure on its own", async () => {
   assert.equal(await runActionWith("t", async () => ok("done")), "done");
   const lookAlike = { ok: false, error: { code: "forbidden", message: "not a failure, just data" } };
-  assert.deepEqual(await runActionWith("t", async () => lookAlike), lookAlike);
+  assert.deepEqual(await runActionWith("t", async () => ok(lookAlike)), lookAlike);
+  // Only a type escape returns one bare; it is never read as a refusal.
+  assert.deepEqual(await runActionWith("t", async () => lookAlike as unknown as ServiceResult<string>), {
+    status: "error",
+    message: "Something went wrong. Try again in a moment.",
+  });
   assert.deepEqual(await runActionWith("t", async () => err({ code: "not_found", message: "Missing" }), { not_found: "Gone." }), {
     status: "error",
     message: "Gone.",

@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { serviceContext } from "@/server/runtime";
 import type { ServiceContext } from "@/server/context";
+import type { ServiceResult } from "@/shared/lib/result";
 import { type ApiLimits, handleApiRequest, REQUESTS_PER_KEY_PER_MINUTE, UNAUTHORIZED_PER_CLIENT_PER_MINUTE } from "./handler";
 
 /**
@@ -19,7 +20,7 @@ const limits: ApiLimits = {
 };
 
 /** Runs one `/api/v1` GET through {@link handleApiRequest} with the app's context and limits. */
-export function apiGet(request: NextRequest, work: (ctx: ServiceContext, client: ApiClient, query: URLSearchParams) => Promise<unknown>) {
+export function apiGet(request: NextRequest, work: (ctx: ServiceContext, client: ApiClient, query: URLSearchParams) => Promise<ServiceResult<unknown>>) {
   const ctx = serviceContext();
   return handleApiRequest(
     { ctx, headers: request.headers, client: clientAddress(request.headers, env.TRUSTED_PROXY_HOPS), limits, route: request.nextUrl.pathname },

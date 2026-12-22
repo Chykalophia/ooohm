@@ -6,7 +6,7 @@ import { z } from "zod";
 import { importPeople, PEOPLE_IMPORT_HOURLY_LIMIT, previewPeopleImport } from "@/modules/people";
 import { adminStateAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";
-import { type AppError, map, type ServiceResult } from "@/shared/lib/result";
+import { type AppError, map, ok, type ServiceResult } from "@/shared/lib/result";
 import { type ImportState, importedMessage, previewRows } from "./import-state";
 
 /** Largest file accepted: far more than the row limit needs, well inside a server action's body limit. */
@@ -41,12 +41,12 @@ export async function peopleImportAction(_prev: ImportState, formData: FormData)
     "people_import",
     formData,
     importSchema,
-    async (ctx, actor, input): Promise<ImportState | ServiceResult<ImportState>> => {
+    async (ctx, actor, input): Promise<ServiceResult<ImportState>> => {
       let csv = input.csv ?? "";
       let fileName = input.fileName ?? "";
       if (input.intent === "check") {
-        if (!input.file || input.file.size === 0) return { status: "error", message: "Choose a CSV file first.", fields: ["file"] };
-        if (input.file.size > MAX_FILE_BYTES) return { status: "error", message: "That file is too big for one import. Split it into smaller files.", fields: ["file"] };
+        if (!input.file || input.file.size === 0) return ok({ status: "error", message: "Choose a CSV file first.", fields: ["file"] });
+        if (input.file.size > MAX_FILE_BYTES) return ok({ status: "error", message: "That file is too big for one import. Split it into smaller files.", fields: ["file"] });
         csv = await input.file.text();
         fileName = input.file.name.slice(0, 300);
       }
@@ -70,20 +70,20 @@ export async function peopleImportAction(_prev: ImportState, formData: FormData)
         const checked = await check();
         if (checked.ok) return checked;
         const message = refusalOf(checked.error);
-        return message === null ? checked : { status: "error", message, fields: ["file"] };
+        return message === null ? checked : ok({ status: "error", message, fields: ["file"] });
       }
       const imported = await importPeople(ctx, actor, { csv, sendInvites: input.sendInvites });
       if (imported.ok) {
         // The page keeps showing the outcome; this only drops cached copies of other
         // pages (People), so going back shows the new people.
         refresh();
-        return { status: "imported", id: randomUUID(), message: importedMessage(imported.value, input.sendInvites) };
+        return ok({ status: "imported", id: randomUUID(), message: importedMessage(imported.value, input.sendInvites) });
       }
       const message = refusalOf(imported.error);
       if (message === null) return imported;
       // A refused import comes back as a fresh check that says why.
       const rechecked = await check(message);
-      return rechecked.ok ? rechecked : { status: "error", message };
+      return rechecked.ok ? rechecked : ok({ status: "error", message });
     },
   );
 }

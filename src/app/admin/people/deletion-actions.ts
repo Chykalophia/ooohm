@@ -7,7 +7,7 @@ import type { FormState } from "@/components/forms/form-state";
 import { adminAction, adminActionThenGo } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";
 import { PERSON_MESSAGES, personSchema } from "@/app/admin/people/person-input";
-import { map } from "@/shared/lib/result";
+import { map, ok } from "@/shared/lib/result";
 
 const deleteSchema = z.object({
   userId: formFields.id,
@@ -36,8 +36,8 @@ export async function deletePersonAction(_prev: DeleteState, formData: FormData)
         return result;
       }
       const outcome = result.value;
-      if (outcome.outcome === "deleted") return `/admin/people?notice=${outcome.mode}`;
-      return `/admin/people?inactive=1&notice=${outcome.alreadyScheduled ? "already_scheduled" : "scheduled"}`;
+      if (outcome.outcome === "deleted") return ok(`/admin/people?notice=${outcome.mode}`);
+      return ok(`/admin/people?inactive=1&notice=${outcome.alreadyScheduled ? "already_scheduled" : "scheduled"}`);
     },
     { ...PERSON_MESSAGES, not_found: "That person isn't in your company, or was already deleted." },
   );

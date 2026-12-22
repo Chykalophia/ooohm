@@ -21,7 +21,7 @@ env:
   # Production's Postgres major version (Neon SQL editor: `SHOW server_version;`). The fresh
   # database runs the same one, because Postgres can print the same schema differently from one
   # major version to the next; the describe script refuses a server of another major.
-  PG_MAJOR: "17"
+  PG_MAJOR: "18"
 
 defaults:
   run:

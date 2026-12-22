@@ -1,6 +1,6 @@
 # ADR-0003: ServiceResult at the use-case boundary, migrating from thrown DomainError
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21, by the owner), amended below
 - **Date:** 2026-11-15
 
 ## Context
@@ -30,3 +30,11 @@ and mappings are good and are a public contract for messages.
 - Expected failures become visible in signatures; nobody can forget to handle `insufficient_balance`.
 - Messages, codes and HTTP statuses do not change, so the UI and the API do not change.
 - Slightly more verbose use-case code (`if (!r.ok) return r`).
+
+## Amendments (2026-12-21, as built)
+
+- Partly built: 6 use cases return `ServiceResult` (submit, cancel, add for, remove for, decide, rename self). The
+  rest move module by module. Until the last one moves, the pipeline and the API handler keep accepting a thrown
+  `DomainError`, so "the throw path is removed in A8" moves to the end of that migration.
+- Results are branded: `isServiceResult` accepts only values made by `ok()` or `err()`, so a DTO or a client's JSON
+  shaped like a result is never unwrapped. Pass results on as they are; a spread copy is plain data.

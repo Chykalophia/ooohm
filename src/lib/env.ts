@@ -11,6 +11,8 @@ const schema = z.object({
   // pglite:<dir> / OOOHM_DB=embedded for the embedded database.
   DATABASE_URL: z.string().optional(),
   DATABASE_URL_UNPOOLED: z.string().optional(),
+  /** The app's own login when `DATABASE_URL` is the owner's (an integration owns it); see resolveDatabaseConfig. */
+  APP_DATABASE_URL: z.string().optional(),
   DATABASE_ERASURE_URL: z.string().optional(),
   OOOHM_DB: z.enum(["postgres", "embedded"]).optional(),
 

@@ -1,6 +1,6 @@
 # ADR-0001: Adopt the SaaS Layered Architecture Reference as a modular monolith
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21, by the owner)
 - **Date:** 2026-11-15
 - **Deciders:** Peter (owner)
 

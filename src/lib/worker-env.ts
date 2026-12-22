@@ -12,6 +12,8 @@ import { BUILD_PLACEHOLDER_ENCRYPTION_KEY, envError, integrationEnvShape, nonEmp
 const schema = z.object({
   // Checked in full by resolveDatabaseConfig, like the app's.
   DATABASE_URL: z.string().optional(),
+  /** The app's own login when `DATABASE_URL` is the owner's (an integration owns it); see resolveDatabaseConfig. */
+  APP_DATABASE_URL: z.string().optional(),
   DATABASE_ERASURE_URL: z.string().optional(),
   ...integrationEnvShape,
   /** How often an idle loop looks for work, in milliseconds. Busy loops go again at once. */

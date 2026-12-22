@@ -46,6 +46,42 @@ describe("database configuration", () => {
     assert.equal(c.url, "postgres://ooohm_app:p@db/ooohm", "requests use the app role");
   });
 
+  test("APP_DATABASE_URL is the app's login when DATABASE_URL belongs to the owner (a Vercel integration that owns it)", () => {
+    const vercel = resolveDatabaseConfig({
+      DATABASE_URL: "postgres://neondb_owner:p@ep-x-pooler.eu-central-1.aws.neon.tech/neondb",
+      APP_DATABASE_URL: "postgres://ooohm_app:p@ep-x-pooler.eu-central-1.aws.neon.tech/neondb",
+      VERCEL: "1",
+    });
+    assert.equal(vercel.kind, "postgres");
+    if (vercel.kind !== "postgres") return;
+    assert.equal(vercel.url, "postgres://ooohm_app:p@ep-x-pooler.eu-central-1.aws.neon.tech/neondb", "requests use the app login");
+    assert.equal(vercel.migrationUrl, "postgres://neondb_owner:p@ep-x-pooler.eu-central-1.aws.neon.tech/neondb", "migrations use the owner's DATABASE_URL");
+    assert.equal(vercel.separateOwner, true, "the owner and the app are different logins");
+    assert.equal(vercel.prepare, false, "the pooler is judged on the app's URL");
+
+    const withUnpooled = resolveDatabaseConfig({
+      DATABASE_URL: "postgres://neondb_owner:p@ep-x-pooler.eu-central-1.aws.neon.tech/neondb",
+      DATABASE_URL_UNPOOLED: "postgres://neondb_owner:p@ep-x.eu-central-1.aws.neon.tech/neondb",
+      APP_DATABASE_URL: "postgres://ooohm_app:p@ep-x-pooler.eu-central-1.aws.neon.tech/neondb",
+    });
+    assert.equal(withUnpooled.kind === "postgres" && withUnpooled.migrationUrl, "postgres://neondb_owner:p@ep-x.eu-central-1.aws.neon.tech/neondb", "the direct owner URL still wins for migrations");
+
+    const withAdmin = resolveDatabaseConfig({
+      DATABASE_URL: "postgres://neondb_owner:p@pooled/neondb",
+      APP_DATABASE_URL: "postgres://ooohm_app:p@pooled/neondb",
+      DATABASE_ADMIN_URL: "postgres://neondb_owner:p@direct/neondb",
+    });
+    assert.equal(withAdmin.kind === "postgres" && withAdmin.migrationUrl, "postgres://neondb_owner:p@direct/neondb", "DATABASE_ADMIN_URL wins over everything");
+
+    const embedded = resolveDatabaseConfig({ OOOHM_DB: "embedded", APP_DATABASE_URL: "postgres://ooohm_app:p@db/ooohm" });
+    assert.equal(embedded.kind, "embedded", "embedded mode ignores APP_DATABASE_URL");
+
+    assert.throws(
+      () => resolveDatabaseConfig({ DATABASE_URL: "postgres://o:p@db/x", APP_DATABASE_URL: "mysql://a:p@db/x" }),
+      /APP_DATABASE_URL must start with postgres:\/\//,
+    );
+  });
+
   test("the erasure login decides its own prepared statements: a pooled erasure URL behind a direct app URL turns them off", () => {
     const mixed = resolveDatabaseConfig({
       DATABASE_URL: "postgres://ooohm_app:p@ep-x.eu-central-1.aws.neon.tech/ooohm",

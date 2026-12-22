@@ -9,7 +9,7 @@ This is the plan for bringing OOOhm into line with Chykalophia's *SaaS Layered A
 | [02-target-modules-and-tiers.md](02-target-modules-and-tiers.md) | The target tree, the tier for each module, and where every existing file goes |
 | [03-phased-plan.md](03-phased-plan.md) | Phases A0–A8. For each one: the tests written first, the steps, the exit criteria and the fitness functions it adds |
 | [04-fitness-functions.md](04-fitness-functions.md) | The CI checks, the draft dependency-cruiser config, the measured baseline and how to measure it again |
-| [../adr/](../adr/) | ADR seeds 0001–0014 (all Proposed; 0013 is caching, 0014 is an infrastructure-as-code investigation). These include the equivalents on this stack for the reference's Supabase-specific rules |
+| [../adr/](../adr/) | ADRs 0001–0014, all accepted (0004 and 0006 on 2026-12-14/15, the rest on 2026-12-21, several amended as built; 0013 is caching, 0014 is an infrastructure-as-code investigation). These include the equivalents on this stack for the reference's Supabase-specific rules |
 
 ## Handoff decisions (2026-12-12)
 

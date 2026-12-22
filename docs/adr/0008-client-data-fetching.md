@@ -1,6 +1,6 @@
 # ADR-0008: Server Components read; no client data library for now
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21, by the owner)
 - **Date:** 2026-11-15
 
 ## Context

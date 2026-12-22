@@ -1,6 +1,6 @@
 # ADR-0009: Module template, public API, and one Drizzle schema
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21, by the owner), amended below
 - **Date:** 2026-11-15
 
 ## Context
@@ -25,3 +25,11 @@ from `src/db/schema.ts`, and several modules join the same tables.
 
 - One file per use case keeps files small and makes ownership obvious.
 - A single schema keeps migrations simple; splitting it later doesn't change SQL.
+
+## Amendments (2026-12-21, as built)
+
+- As built, each `index.ts` re-exports its application files, some use cases return row types (such as
+  `LeaveRequestRow`), and the UI kit stays in `src/components`; there is no `src/shared/ui`.
+- The target stays: `index.ts` exports no Drizzle row type. The F11 check is written with a baseline of today's row
+  exports, and the baseline shrinks module by module as DTOs replace rows, like the other baselines (ADR-0012).
+- `src/components` is the UI kit's home.

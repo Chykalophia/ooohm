@@ -9,6 +9,7 @@ import { rejectsWith } from "./assertions";
 import { addLeaveType, allowancesOf, companyAudit, companyEvents, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { unwrapped } from "../support/unwrapped";
+import { at } from "../support/rows";
 
 describe("admin: allowance overrides", { skip }, () => {
   let t: TestDatabase;
@@ -45,8 +46,8 @@ describe("admin: allowance overrides", { skip }, () => {
       audit.map((a) => [a.action, a.actorId, a.entityId, a.subjectUserId]),
       [["allowance.edited", co.people.boss.id, row.id, co.people.ana.id]],
     );
-    assert.deepEqual(audit[0].before, { userId: co.people.ana.id, leaveTypeId: vac, year: 2026, days: 15, carriedOverDays: 3, adjustmentDays: 0 });
-    assert.deepEqual(audit[0].after, {
+    assert.deepEqual(at(audit, 0).before, { userId: co.people.ana.id, leaveTypeId: vac, year: 2026, days: 15, carriedOverDays: 3, adjustmentDays: 0 });
+    assert.deepEqual(at(audit, 0).after, {
       userId: co.people.ana.id,
       leaveTypeId: vac,
       year: 2026,

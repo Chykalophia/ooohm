@@ -11,6 +11,7 @@ import { jpegHeader, pngImage } from "../support/images";
 import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { at, firstRow } from "../support/rows";
 
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
@@ -26,7 +27,7 @@ describe("company logo", { skip }, () => {
   test("an admin uploads a logo: stored once, audited and announced, then shown in the app and served publicly", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
-    const [{ name }] = await t.db.select({ name: schema.companies.name }).from(schema.companies).where(eq(schema.companies.id, co.companyId));
+    const { name } = firstRow(await t.db.select({ name: schema.companies.name }).from(schema.companies).where(eq(schema.companies.id, co.companyId)));
     assert.equal(await getCompanyLogo(ctx, co.companyId), null, "no logo until one is uploaded");
 
     const png = pngImage(400, 100);
@@ -37,12 +38,12 @@ describe("company logo", { skip }, () => {
 
     const audit = await companyAudit(t.db, co.companyId, "company.");
     assert.equal(audit.length, 1, "the same file again records nothing");
-    assert.equal(audit[0].actorId, co.people.boss.id);
-    assert.equal((audit[0].before as { logo: unknown }).logo, null);
-    assert.deepEqual((audit[0].after as { logo: unknown }).logo, { sha256: hash, contentType: "image/png", width: 400, height: 100 });
+    assert.equal(at(audit, 0).actorId, co.people.boss.id);
+    assert.equal((at(audit, 0).before as { logo: unknown }).logo, null);
+    assert.deepEqual((at(audit, 0).after as { logo: unknown }).logo, { sha256: hash, contentType: "image/png", width: 400, height: 100 });
     const events = await companyEvents(t.db, co.companyId, "company.updated");
     assert.equal(events.length, 1);
-    assert.deepEqual((events[0].payload as { logo: unknown }).logo, { sha256: hash, contentType: "image/png", width: 400, height: 100 });
+    assert.deepEqual((at(events, 0).payload as { logo: unknown }).logo, { sha256: hash, contentType: "image/png", width: 400, height: 100 });
 
     assert.deepEqual(await getCompanyLogo(ctx, co.companyId), { src: `/logo/${hash}.png`, alt: name, width: 120, height: 30 });
     assert.deepEqual(await getDeploymentLogo(ctx), { src: `/logo/${hash}.png`, alt: name, width: 120, height: 30 });
@@ -82,12 +83,12 @@ describe("company logo", { skip }, () => {
     await removeCompanyLogo(ctx, co.people.boss);
     assert.equal(await getCompanyLogo(ctx, co.companyId), null);
     assert.equal((await handleLogoFetch({ ctx, file: `${sha(jpeg)}.jpg` })).status, 404);
-    const [{ logo }] = await t.db.select({ logo: schema.companies.logo }).from(schema.companies).where(eq(schema.companies.id, co.companyId));
+    const { logo } = firstRow(await t.db.select({ logo: schema.companies.logo }).from(schema.companies).where(eq(schema.companies.id, co.companyId)));
     assert.equal(logo, null, "the bytes are deleted, not only hidden");
 
     const audit = await companyAudit(t.db, co.companyId, "company.");
     assert.equal(audit.length, 3, "upload, replace, remove; removing nothing records nothing");
-    assert.equal((audit[2].after as { logo: unknown }).logo, null);
+    assert.equal((at(audit, 2).after as { logo: unknown }).logo, null);
     const events = await companyEvents(t.db, co.companyId, "company.updated");
     assert.deepEqual(
       events.map((e) => (e.payload as { logo: { sha256: string } | null }).logo?.sha256 ?? null),

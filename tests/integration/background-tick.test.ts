@@ -14,6 +14,7 @@ import { rejectsWith } from "./assertions";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestContext, type TestDatabase } from "./harness";
 import { unwrapped } from "../support/unwrapped";
+import { firstRow } from "../support/rows";
 
 const T0 = new Date("2026-11-02T15:00:00Z");
 
@@ -110,7 +111,7 @@ describe("background tick: one bounded pass, inline after a change, safe to run 
     const due = await runTick(ctx, { fetch });
     assert.deepEqual([due.webhooks.attempted, due.webhooks.delivered], [1, 1]);
     assert.deepEqual(received, ["leave.requested", "leave.requested"]);
-    const [delivery] = await t.db.select().from(schema.webhookDeliveries).where(eq(schema.webhookDeliveries.endpointId, endpoint.id));
+    const delivery = firstRow(await t.db.select().from(schema.webhookDeliveries).where(eq(schema.webhookDeliveries.endpointId, endpoint.id)));
     assert.deepEqual([delivery.status, delivery.attempts], ["delivered", 2]);
   });
 

@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "incremental": false
+  },
+  "include": ["next-env.d.ts", "tests/**/*.ts", "tests/**/*.tsx", "tests/**/*.mts", "scripts/**/*.ts", "scripts/**/*.mts"]
+}

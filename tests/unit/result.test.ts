@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DomainError } from "@/domain/errors";
 import { err, fromDomainError, isOk, isServiceResult, map, ok } from "@/shared/lib/result";
+import { runActionWith } from "@/app/_lib/run-action";
 
 test("ok and err construct discriminated service results", () => {
   assert.deepEqual(ok(3), { ok: true, value: 3 });
@@ -21,4 +22,32 @@ test("map transforms only a successful value", () => {
 test("fromDomainError converts expected failures and rethrows unknown errors", () => {
   assert.deepEqual(fromDomainError(new DomainError("not_found", "Missing")), err({ code: "not_found", message: "Missing" }));
   assert.throws(() => fromDomainError(new Error("bug")), /bug/);
+});
+
+test("only results made by ok and err count: a value shaped like one does not", () => {
+  assert.equal(isServiceResult({ ok: true, value: 3 }), false, "a look-alike success");
+  assert.equal(isServiceResult({ ok: false, error: { code: "not_found", message: "Missing" } }), false, "a look-alike failure");
+  assert.equal(isServiceResult(JSON.parse(JSON.stringify(ok(3)))), false, "a result's JSON is plain data");
+  assert.equal(isServiceResult(map(ok(3), String)), true);
+  assert.equal(isServiceResult(map(err({ code: "not_found", message: "Missing" }), String)), true);
+});
+
+test("a copy of a result, or an object given a real result's keys, is not a result", () => {
+  const real = err({ code: "not_found", message: "Missing" });
+  const forged: Record<PropertyKey, unknown> = { ok: true, value: "forged" };
+  for (const key of Object.getOwnPropertySymbols(real)) forged[key] = (real as unknown as Record<PropertyKey, unknown>)[key];
+  assert.equal(isServiceResult(forged), false, "symbols copied from a real result");
+  assert.equal(isServiceResult({ ...real }), false, "a spread copy");
+  assert.equal(isServiceResult(structuredClone(real)), false, "a structured clone");
+  assert.equal(isServiceResult(real), true);
+});
+
+test("the action runner unwraps real results and passes a look-alike through as data", async () => {
+  assert.equal(await runActionWith("t", async () => ok("done")), "done");
+  const lookAlike = { ok: false, error: { code: "forbidden", message: "not a failure, just data" } };
+  assert.deepEqual(await runActionWith("t", async () => lookAlike), lookAlike);
+  assert.deepEqual(await runActionWith("t", async () => err({ code: "not_found", message: "Missing" }), { not_found: "Gone." }), {
+    status: "error",
+    message: "Gone.",
+  });
 });

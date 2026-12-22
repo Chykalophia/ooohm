@@ -9,6 +9,7 @@ import { pruneExpiredSignIns } from "@/modules/jobs";
 import { DAILY_JOBS } from "@/modules/jobs";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { firstRow, take } from "../support/rows";
 
 const MINUTE = 60_000;
 const NOW = new Date("2026-11-24T12:00:00Z");
@@ -79,7 +80,7 @@ describe("sign-in limits and leftovers", { skip }, () => {
       assert.equal(await mayEmailSignInLink(t.db, email, token, at), false);
       await discardSignInLink(t.db, token);
     }
-    const [kept] = await t.db.select({ n: sql<number>`count(*)` }).from(schema.verification).where(like(schema.verification.value, `%${email}%`));
+    const kept = firstRow(await t.db.select({ n: sql<number>`count(*)` }).from(schema.verification).where(like(schema.verification.value, `%${email}%`)));
     assert.equal(Number(kept.n), SIGN_IN_EMAILS_PER_ADDRESS, "only the links that went out are left");
     // Fifteen minutes after the sent ones, the address gets a link again.
     const later = new Date(sent.getTime() + (SIGN_IN_LINK_MINUTES + 1) * MINUTE);
@@ -94,12 +95,12 @@ describe("sign-in limits and leftovers", { skip }, () => {
     const justExpired = new Date(NOW.getTime() - 60 * MINUTE);
     const live = new Date(NOW.getTime() + 60 * MINUTE);
     const verification = (expiresAt: Date) => ({ ...link("gone@example.com", longGone), expiresAt });
-    const [gone, recent, current] = await t.db
+    const [gone, recent, current] = take(await t.db
       .insert(schema.verification)
       .values([verification(longGone), verification(justExpired), verification(live)])
-      .returning();
+      .returning(), 3);
     const session = (expiresAt: Date) => ({ id: randomUUID(), token: randomUUID(), userId, expiresAt });
-    const [oldSession, liveSession] = await t.db.insert(schema.session).values([session(longGone), session(live)]).returning();
+    const [oldSession, liveSession] = take(await t.db.insert(schema.session).values([session(longGone), session(live)]).returning(), 2);
 
     const pruned = await pruneExpiredSignIns(createTestContext(t.db, { now: NOW }));
     assert.ok(pruned.verifications >= 1 && pruned.sessions >= 1);
@@ -112,9 +113,11 @@ describe("sign-in limits and leftovers", { skip }, () => {
     assert.notEqual(oldSession.id, liveSession.id);
 
     // The daily job runs the same prune.
-    const [later] = await t.db.insert(schema.verification).values(verification(longGone)).returning();
-    const [laterSession] = await t.db.insert(schema.session).values(session(longGone)).returning();
-    const summary = await DAILY_JOBS.integration_retention(createTestContext(t.db, { now: NOW }));
+    const later = firstRow(await t.db.insert(schema.verification).values(verification(longGone)).returning());
+    const laterSession = firstRow(await t.db.insert(schema.session).values(session(longGone)).returning());
+    const retention = DAILY_JOBS.integration_retention;
+    assert.ok(retention, "the daily retention job exists");
+    const summary = await retention(createTestContext(t.db, { now: NOW }));
     assert.equal(summary.verifications, 1);
     assert.equal(summary.sessions, 1);
     assert.equal((await t.db.select().from(schema.verification).where(eq(schema.verification.id, later.id))).length, 0);

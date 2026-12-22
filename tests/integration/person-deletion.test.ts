@@ -170,22 +170,22 @@ describe("admin: deleting people", { skip }, () => {
     }));
     await unwrapped(decideLeaveRequest(ctx, boss, { requestId: own.id, decision: "approve", reason: "Enjoy" }));
     await unwrapped(submitLeaveRequest(ctx, zeb, { leaveTypeId: co.pto, startDate: "2026-12-14", endDate: "2026-12-14", dayPortion: "full" }));
-    await setAllowanceOverride(ctx, boss, {
+    await unwrapped(setAllowanceOverride(ctx, boss, {
       userId: zeb.id,
       leaveTypeId: co.pto,
       year: 2026,
       days: 20,
       adjustmentDays: 0,
       reason: "Senior",
-    });
-    await setAllowanceOverride(ctx, boss, {
+    }));
+    await unwrapped(setAllowanceOverride(ctx, boss, {
       userId: zeb.id,
       leaveTypeId: co.pto,
       year: 2027,
       days: 22,
       adjustmentDays: 0,
       reason: "Senior",
-    });
+    }));
 
     // Mia reports to Zebulon for a while; Zebulon approves her leave, then she moves back.
     await updatePerson(ctx, boss, mia.id, {
@@ -251,14 +251,14 @@ describe("admin: deleting people", { skip }, () => {
     });
     // An audit row about someone else that quotes Zebulon, as the app writes it: Mia's
     // allowance snapshot (with her userId) and the reason an admin typed.
-    await setAllowanceOverride(ctx, boss, {
+    await unwrapped(setAllowanceOverride(ctx, boss, {
       userId: mia.id,
       leaveTypeId: co.pto,
       year: 2026,
       days: 21,
       adjustmentDays: 0,
       reason: `Covering for ${ZEB_NAME} (once ${FORMER_NAME}), ${zebEmail}`,
-    });
+    }));
 
     // Everything so far goes to the webhook; then Zebulon is deactivated, whose event waits.
     await dispatchOutboxBatch(ctx);
@@ -479,7 +479,7 @@ describe("admin: deleting people", { skip }, () => {
 
     // Nothing new can be written for the tombstone, and the API reports nothing for it.
     await rejectsWith(
-      setAllowanceOverride(ctx, boss, { userId: zeb.id, leaveTypeId: co.pto, year: 2026, days: 5, adjustmentDays: 0, reason: "late edit" }),
+      unwrapped(setAllowanceOverride(ctx, boss, { userId: zeb.id, leaveTypeId: co.pto, year: 2026, days: 5, adjustmentDays: 0, reason: "late edit" })),
       "not_found",
     );
     assert.equal((await t.db.select().from(schema.allowances).where(eq(schema.allowances.userId, zeb.id))).length, 0);
@@ -872,14 +872,14 @@ describe("admin: deleting people", { skip }, () => {
       dayPortion: "full",
       note: "Sam Lee: dentist",
     }));
-    await setAllowanceOverride(ctx, co.people.boss, {
+    await unwrapped(setAllowanceOverride(ctx, co.people.boss, {
       userId: stays.id,
       leaveTypeId: co.pto,
       year: 2026,
       days: 22,
       adjustmentDays: 0,
       reason: "Raise for Sam Lee after review",
-    });
+    }));
     const theirAudit = async () =>
       (await companyAudit(t.db, co.companyId))
         .filter((a) => a.subjectUserId === stays.id)

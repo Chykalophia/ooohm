@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { map } from "@/shared/lib/result";
 import { MAX_ALLOWANCE_DAYS } from "@/modules/balances/domain";
 import { formatCount } from "@/lib/format";
 import { removeAllowanceRule, setAllowanceRule } from "@/modules/balances";
@@ -25,8 +26,7 @@ export async function setAllowanceRuleAction(_prev: FormState, formData: FormDat
     formData,
     z.object({ leaveTypeId: formFields.id, departmentId: formFields.optionalId, levelId: formFields.optionalId, days: formFields.number }),
     async (ctx, actor, input) => {
-      const result = await setAllowanceRule(ctx, actor, input);
-      return `Saved.${moved(result.allowancesUpdated)}`;
+      return map(await setAllowanceRule(ctx, actor, input), (rule) => `Saved.${moved(rule.allowancesUpdated)}`);
     },
     MESSAGES,
   );
@@ -38,8 +38,7 @@ export async function removeAllowanceRuleAction(_prev: FormState, formData: Form
     formData,
     z.object({ id: formFields.id }),
     async (ctx, actor, { id }) => {
-      const result = await removeAllowanceRule(ctx, actor, id);
-      return `Removed.${moved(result.allowancesUpdated)}`;
+      return map(await removeAllowanceRule(ctx, actor, id), (removed) => `Removed.${moved(removed.allowancesUpdated)}`);
     },
     MESSAGES,
   );

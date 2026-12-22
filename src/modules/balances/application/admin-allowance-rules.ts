@@ -42,6 +42,7 @@ import { type AllowanceDefaults, loadAllowanceDefaults } from "@/modules/balance
 import { inTransaction } from "@/modules/notifications";
 import { payload, snapshot } from "@/modules/balances/application/allowance-rule-removal";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 export interface AllowanceRuleInput extends Placement {
   leaveTypeId: string;
@@ -96,11 +97,16 @@ export async function getAllowanceRulesForm(ctx: ServiceContext, actor: Actor, l
  * rule, or updates the days of the one for that exact target. Moves the matching
  * people's rows that were following the default ({@link followDefaults}).
  *
- * @throws DomainError `forbidden`, `invalid_input` (no target, or days out of range or
- *   finer than a tenth), or `not_found` (a leave type, department or level outside the
- *   actor's company).
+ * @returns `ok` with the rule, or `err` with `forbidden`, `invalid_input` (no target, or
+ *   days out of range or finer than a tenth), `not_found` (a leave type, department or
+ *   level outside the actor's company), or `conflict` (another admin added the same rule
+ *   at the same time). A failure rolls everything back first.
  */
-export async function setAllowanceRule(ctx: ServiceContext, actor: Actor, input: AllowanceRuleInput): Promise<AllowanceRuleResult> {
+export function setAllowanceRule(ctx: ServiceContext, actor: Actor, input: AllowanceRuleInput): Promise<ServiceResult<AllowanceRuleResult>> {
+  return attempt(() => setRule(ctx, actor, input));
+}
+
+async function setRule(ctx: ServiceContext, actor: Actor, input: AllowanceRuleInput): Promise<AllowanceRuleResult> {
   assertCanAdminister(actor);
   const rule = normalizeAllowanceRule(input);
   for (const id of [input.leaveTypeId, rule.departmentId, rule.levelId]) if (id !== null && !isUuid(id)) throw new DomainError("not_found");
@@ -149,9 +155,14 @@ export async function setAllowanceRule(ctx: ServiceContext, actor: Actor, input:
  * Removes a rule; its people go back to the next rule that matches them, or the type's
  * default, and rows that were following it move too ({@link followDefaults}).
  *
- * @throws DomainError `forbidden` or `not_found`.
+ * @returns `ok` with how many rows moved, or `err` with `forbidden` or `not_found`. A
+ *   failure rolls everything back first.
  */
-export async function removeAllowanceRule(ctx: ServiceContext, actor: Actor, id: string): Promise<{ allowancesUpdated: number }> {
+export function removeAllowanceRule(ctx: ServiceContext, actor: Actor, id: string): Promise<ServiceResult<{ allowancesUpdated: number }>> {
+  return attempt(() => removeRule(ctx, actor, id));
+}
+
+async function removeRule(ctx: ServiceContext, actor: Actor, id: string): Promise<{ allowancesUpdated: number }> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   return inTransaction(ctx, actor.companyId, async (tx) => {

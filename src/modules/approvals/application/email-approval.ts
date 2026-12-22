@@ -9,6 +9,7 @@ import { findRequestForReview } from "@/modules/leave/read-model";
 import { findActorById } from "@/modules/people/read-model";
 import { decideLeaveRequest } from "@/modules/approvals/application/approvals";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 export { approveLinkFor } from "@/modules/approvals/application/approve-link";
 
 type Review = NonNullable<Awaited<ReturnType<typeof findRequestForReview>>>;
@@ -72,8 +73,16 @@ export async function readEmailApproval(ctx: ServiceContext, token: string): Pro
  * the link: the same {@link decideLeaveRequest} as the Approvals page, with every check
  * it makes plus `assignedTo`, and an audit row and event whose actor reads
  * `via: "email_link"`. Declining needs a reason, so it is never offered here.
+ *
+ * @returns `ok` with the {@link EmailApproval} to show (a refusal the link can explain,
+ *   such as `not_yours` or `decided`, is one of its states), or `err` with any other
+ *   failure of the decision (`insufficient_balance`, for one), after it rolled back.
  */
-export async function approveFromEmail(ctx: ServiceContext, token: string): Promise<EmailApproval> {
+export function approveFromEmail(ctx: ServiceContext, token: string): Promise<ServiceResult<EmailApproval>> {
+  return attempt(() => approveThroughLink(ctx, token));
+}
+
+async function approveThroughLink(ctx: ServiceContext, token: string): Promise<EmailApproval> {
   const { approval, actor } = await resolveLink(ctx, token);
   if (approval.state !== "ready" || !actor) return approval;
   const decided = await decideLeaveRequest(ctx, actor, { requestId: approval.request.id, decision: "approve", assignedTo: actor.id });

@@ -26,18 +26,18 @@ describe("admin: allowance overrides", { skip }, () => {
     await setAllowance(t.db, { userId: co.people.ana.id, leaveTypeId: vac, year: 2026, days: 15, carriedOverDays: 3 });
     const ctx = createTestContext(t.db);
 
-    const { row, changed } = await setAllowanceOverride(ctx, co.people.boss, {
+    const { row, changed } = await unwrapped(setAllowanceOverride(ctx, co.people.boss, {
       userId: co.people.ana.id,
       leaveTypeId: vac,
       year: 2026,
       days: 20,
       adjustmentDays: -1.5,
       reason: " Promotion ",
-    });
+    }));
     assert.equal(changed, true);
     assert.deepEqual([row.days, row.carriedOverDays, row.adjustmentDays], [20, 3, -1.5]);
     // Same values again: nothing written or recorded, and the caller is told so.
-    const again = await setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: vac, year: 2026, days: 20, adjustmentDays: -1.5, reason: "again" });
+    const again = await unwrapped(setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: vac, year: 2026, days: 20, adjustmentDays: -1.5, reason: "again" }));
     assert.equal(again.changed, false, "a no-op is reported as one, not as a save");
     assert.equal(again.row.id, row.id);
 
@@ -86,7 +86,7 @@ describe("admin: allowance overrides", { skip }, () => {
     const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 10, carryoverEnabled: true });
     await setAllowance(t.db, { userId: co.people.ana.id, leaveTypeId: vac, year: 2025, days: 10 });
     const ctx = createTestContext(t.db);
-    await setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: vac, year: 2026, days: 12, adjustmentDays: 1, reason: "Raise" });
+    await unwrapped(setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: vac, year: 2026, days: 12, adjustmentDays: 1, reason: "Raise" }));
     await runYearRollover(createTestContext(t.db, { now: new Date("2026-11-01T15:00:00Z") }), 2025);
     const vac2026 = (await allowancesOf(t.db, co.people.ana.id)).find((r) => r.leaveTypeId === vac && r.year === 2026);
     assert.deepEqual(vac2026, { leaveTypeId: vac, year: 2026, days: 12, carriedOverDays: 10, adjustmentDays: 1 }, "the rollover set only the carry");
@@ -102,7 +102,7 @@ describe("admin: allowance overrides", { skip }, () => {
       (await allowancesOf(t.db, co.people.ana.id)).find((r) => r.leaveTypeId === vac && r.year === 2026)?.carriedOverDays;
     assert.equal(await carried(), 10, "the rollover carried all 10 unused days");
 
-    await setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: vac, year: 2025, days: 4, adjustmentDays: 0, reason: "Was wrong" });
+    await unwrapped(setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: vac, year: 2025, days: 4, adjustmentDays: 0, reason: "Was wrong" }));
     assert.equal(await carried(), 4, "2026's carry follows the edit without another rollover run");
     const detail2025 = await getPersonDetail(ctx, co.people.boss, co.people.ana.id, 2025);
     const vac2025 = detail2025.balances?.items.find((i) => i.leaveTypeId === vac)?.balance;
@@ -133,7 +133,7 @@ describe("admin: allowance overrides", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: {} });
     const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 10, carryoverEnabled: true });
     const ctx = createTestContext(t.db);
-    await setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: vac, year: 2026, days: 4, adjustmentDays: 0, reason: "r" });
+    await unwrapped(setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: vac, year: 2026, days: 4, adjustmentDays: 0, reason: "r" }));
     assert.deepEqual(
       (await allowancesOf(t.db, co.people.ana.id)).map((r) => [r.year, r.days, r.carriedOverDays]),
       [[2026, 4, 0]],
@@ -146,7 +146,7 @@ describe("admin: allowance overrides", { skip }, () => {
     await setAllowance(t.db, { userId: co.people.ana.id, leaveTypeId: co.pto, year: 2026, days: 10 });
     const ctx = createTestContext(t.db);
     await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-16", endDate: "2026-11-20", dayPortion: "full" }));
-    await setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: co.pto, year: 2026, days: 3, adjustmentDays: 0, reason: "Correction" });
+    await unwrapped(setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: co.pto, year: 2026, days: 3, adjustmentDays: 0, reason: "Correction" }));
     const { balances } = await getPersonDetail(ctx, co.people.boss, co.people.ana.id, 2026);
     const pto = balances?.items.find((i) => i.leaveTypeId === co.pto)?.balance;
     assert.ok(pto?.tracked);
@@ -170,14 +170,14 @@ describe("admin: allowance overrides", { skip }, () => {
       order.push("holder done");
     });
     await isLocked;
-    const override = setAllowanceOverride(ctx, co.people.boss, {
+    const override = unwrapped(setAllowanceOverride(ctx, co.people.boss, {
       userId: co.people.ana.id,
       leaveTypeId: co.pto,
       year: 2026,
       days: 4,
       adjustmentDays: 0,
       reason: "x",
-    }).then(() => order.push("override done"));
+    })).then(() => order.push("override done"));
     await new Promise((r) => setTimeout(r, 100));
     const blocked = [...order];
     // Release before asserting, so a failure here cannot leave the transaction open.
@@ -192,14 +192,14 @@ describe("admin: allowance overrides", { skip }, () => {
     const other = await seedCompany(t.db, { x: {} });
     const ctx = createTestContext(t.db);
     const base = { userId: co.people.ana.id, leaveTypeId: co.pto, year: 2026, days: 5, adjustmentDays: 0, reason: "r" };
-    await rejectsWith(setAllowanceOverride(ctx, co.people.mgr, base), "forbidden");
-    await rejectsWith(setAllowanceOverride(ctx, co.people.boss, { ...base, userId: other.people.x.id }), "not_found");
-    await rejectsWith(setAllowanceOverride(ctx, co.people.boss, { ...base, leaveTypeId: other.pto }), "not_found");
-    await rejectsWith(setAllowanceOverride(ctx, co.people.boss, { ...base, reason: " " }), "invalid_input");
-    await rejectsWith(setAllowanceOverride(ctx, co.people.boss, { ...base, days: -1 }), "invalid_input");
-    await rejectsWith(setAllowanceOverride(ctx, co.people.boss, { ...base, days: 1.25 }), "invalid_input");
-    await rejectsWith(setAllowanceOverride(ctx, co.people.boss, { ...base, year: 1999 }), "invalid_input");
-    await rejectsWith(setAllowanceOverride(ctx, co.people.boss, { ...base, year: 2024 }), "invalid_input");
+    await rejectsWith(unwrapped(setAllowanceOverride(ctx, co.people.mgr, base)), "forbidden");
+    await rejectsWith(unwrapped(setAllowanceOverride(ctx, co.people.boss, { ...base, userId: other.people.x.id })), "not_found");
+    await rejectsWith(unwrapped(setAllowanceOverride(ctx, co.people.boss, { ...base, leaveTypeId: other.pto })), "not_found");
+    await rejectsWith(unwrapped(setAllowanceOverride(ctx, co.people.boss, { ...base, reason: " " })), "invalid_input");
+    await rejectsWith(unwrapped(setAllowanceOverride(ctx, co.people.boss, { ...base, days: -1 })), "invalid_input");
+    await rejectsWith(unwrapped(setAllowanceOverride(ctx, co.people.boss, { ...base, days: 1.25 })), "invalid_input");
+    await rejectsWith(unwrapped(setAllowanceOverride(ctx, co.people.boss, { ...base, year: 1999 })), "invalid_input");
+    await rejectsWith(unwrapped(setAllowanceOverride(ctx, co.people.boss, { ...base, year: 2024 })), "invalid_input");
     assert.deepEqual(await companyAudit(t.db, co.companyId), []);
     assert.deepEqual(await allowancesOf(t.db, co.people.ana.id), []);
   });

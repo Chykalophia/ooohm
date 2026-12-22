@@ -53,7 +53,7 @@ describe("approve from the email", { skip }, () => {
     assert.equal(look.state === "ready" && look.request.note, "Trip");
     assert.equal(firstRow(await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, req.id))).status, "pending");
 
-    const done = await approveFromEmail(ctx, token);
+    const done = await unwrapped(approveFromEmail(ctx, token));
     assert.equal(done.state, "approved");
     const audit = await auditFor(t.db, req.id);
     assert.deepEqual(
@@ -66,7 +66,7 @@ describe("approve from the email", { skip }, () => {
     const events = await eventsFor(t.db, co.companyId, req.id);
     assert.deepEqual((at(events, 1).payload as { actor: unknown }).actor, { type: "user", id: co.people.manager.id, via: "email_link" });
 
-    assert.equal((await approveFromEmail(ctx, token)).state, "decided", "a second press changes nothing");
+    assert.equal((await unwrapped(approveFromEmail(ctx, token))).state, "decided", "a second press changes nothing");
     assert.equal((await readEmailApproval(ctx, token)).state, "decided");
     assert.equal((await auditFor(t.db, req.id)).length, 2);
   });
@@ -74,24 +74,24 @@ describe("approve from the email", { skip }, () => {
   test("expired, tampered, moved and deactivated links do nothing", async () => {
     const { co, req, token } = await requested();
     const later = createTestContext(t.db, { now: new Date(NOW.getTime() + 8 * 86_400_000) });
-    assert.equal((await approveFromEmail(later, token)).state, "expired");
+    assert.equal((await unwrapped(approveFromEmail(later, token))).state, "expired");
 
     const ctx = createTestContext(t.db, { now: NOW });
     const [body, sig] = take(token.split("."), 2);
-    assert.equal((await approveFromEmail(ctx, `${body}.${sig.slice(1)}x`)).state, "invalid");
-    assert.equal((await approveFromEmail(ctx, "nonsense")).state, "invalid");
-    assert.equal((await approveFromEmail(withoutLinkKey(ctx), token)).state, "invalid", "nothing to check it with");
+    assert.equal((await unwrapped(approveFromEmail(ctx, `${body}.${sig.slice(1)}x`))).state, "invalid");
+    assert.equal((await unwrapped(approveFromEmail(ctx, "nonsense"))).state, "invalid");
+    assert.equal((await unwrapped(approveFromEmail(withoutLinkKey(ctx), token))).state, "invalid", "nothing to check it with");
 
     // Routed to someone else since: the manager may no longer decide it.
     await t.db.update(schema.leaveRequests).set({ approverId: co.people.boss.id }).where(eq(schema.leaveRequests.id, req.id));
     assert.equal((await readEmailApproval(ctx, token)).state, "not_yours");
-    assert.equal((await approveFromEmail(ctx, token)).state, "not_yours");
+    assert.equal((await unwrapped(approveFromEmail(ctx, token))).state, "not_yours");
     // An admin's link is bound the same way: once the request is the manager's again, the boss's link stops working.
     const bossToken = (approveLinkFor(ctx, req.id, co.people.boss.id) ?? "").split("/approve/")[1] ?? "";
     assert.equal((await readEmailApproval(ctx, bossToken)).state, "ready");
     await t.db.update(schema.leaveRequests).set({ approverId: co.people.manager.id }).where(eq(schema.leaveRequests.id, req.id));
     assert.equal((await readEmailApproval(ctx, bossToken)).state, "not_yours");
-    assert.equal((await approveFromEmail(ctx, bossToken)).state, "not_yours");
+    assert.equal((await unwrapped(approveFromEmail(ctx, bossToken))).state, "not_yours");
     await assert.rejects(
       unwrapped(decideLeaveRequest(ctx, co.people.boss, { requestId: req.id, decision: "approve", assignedTo: co.people.boss.id })),
       (err: unknown) => (err as { code?: string }).code === "forbidden",
@@ -99,7 +99,7 @@ describe("approve from the email", { skip }, () => {
     );
 
     await t.db.update(schema.user).set({ isActive: false }).where(eq(schema.user.id, co.people.manager.id));
-    assert.equal((await approveFromEmail(ctx, token)).state, "not_yours");
+    assert.equal((await unwrapped(approveFromEmail(ctx, token))).state, "not_yours");
     const row = firstRow(await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, req.id)));
     assert.equal(row.status, "pending");
   });

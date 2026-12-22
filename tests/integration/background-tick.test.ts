@@ -90,7 +90,7 @@ describe("background tick: one bounded pass, inline after a change, safe to run 
     const { co } = await companyWithEndpoint(["balance.adjusted"]);
     const { fetch, received } = receiver();
     ctx.wake = async () => void (await runTick(ctx, { fetch }));
-    await setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: co.pto, year: 2026, days: 12, adjustmentDays: 0, reason: "contract" });
+    await unwrapped(setAllowanceOverride(ctx, co.people.boss, { userId: co.people.ana.id, leaveTypeId: co.pto, year: 2026, days: 12, adjustmentDays: 0, reason: "contract" }));
     await ctx.settle();
     assert.deepEqual(received, ["balance.adjusted"]);
   });

@@ -339,8 +339,8 @@ describe("admin: people", { skip }, () => {
     await setAllowance(t.db, { userId: mgr.id, leaveTypeId: co.pto, year: 2026, days: 20 });
     const anaRequest = await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" }));
     const mgrOwn = await unwrapped(submitLeaveRequest(ctx, mgr, { leaveTypeId: co.pto, startDate: "2026-11-17", dayPortion: "full" }));
-    await issueCalendarFeed(ctx, mgr, "personal");
-    await issueCalendarFeed(ctx, mgr, "team");
+    await unwrapped(issueCalendarFeed(ctx, mgr, "personal"));
+    await unwrapped(issueCalendarFeed(ctx, mgr, "team"));
     await addSession(t.db, mgr.id);
     await addSession(t.db, mgr.id);
     await addSession(t.db, ana.id);
@@ -413,14 +413,14 @@ describe("admin: people", { skip }, () => {
     const ctx = createTestContext(t.db);
     const { boss, leaver, emp } = co.people;
     const hook = { description: "", eventTypes: ["leave.requested"] };
-    const kept = await createApiKey(ctx, leaver, { name: "Payroll" });
-    const revoked = await createApiKey(ctx, leaver, { name: "Old" });
-    await revokeApiKey(ctx, leaver, revoked.apiKey.id);
-    await createApiKey(ctx, boss, { name: "Boss's own" });
-    await createWebhookEndpoint(ctx, leaver, { ...hook, url: "https://hooks.example.com/a" });
-    const gone = await createWebhookEndpoint(ctx, leaver, { ...hook, url: "https://hooks.example.com/b" });
-    await deleteWebhookEndpoint(ctx, leaver, gone.endpoint.id);
-    await createWebhookEndpoint(ctx, boss, { ...hook, url: "https://hooks.example.com/c" });
+    const kept = await unwrapped(createApiKey(ctx, leaver, { name: "Payroll" }));
+    const revoked = await unwrapped(createApiKey(ctx, leaver, { name: "Old" }));
+    await unwrapped(revokeApiKey(ctx, leaver, revoked.apiKey.id));
+    await unwrapped(createApiKey(ctx, boss, { name: "Boss's own" }));
+    await unwrapped(createWebhookEndpoint(ctx, leaver, { ...hook, url: "https://hooks.example.com/a" }));
+    const gone = await unwrapped(createWebhookEndpoint(ctx, leaver, { ...hook, url: "https://hooks.example.com/b" }));
+    await unwrapped(deleteWebhookEndpoint(ctx, leaver, gone.endpoint.id));
+    await unwrapped(createWebhookEndpoint(ctx, boss, { ...hook, url: "https://hooks.example.com/c" }));
 
     const result = await deactivatePerson(ctx, boss, leaver.id);
     assert.deepEqual([result.liveApiKeysCreated, result.liveWebhookEndpointsCreated], [1, 1], "only theirs, only live ones");
@@ -694,7 +694,7 @@ describe("admin: people", { skip }, () => {
   test("reactivation lets them back in; turned-off feed links stay off", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: {} });
     const ctx = createTestContext(t.db);
-    await issueCalendarFeed(ctx, co.people.ana, "personal");
+    await unwrapped(issueCalendarFeed(ctx, co.people.ana, "personal"));
     await deactivatePerson(ctx, co.people.boss, co.people.ana.id);
     await rejectsWith(reactivatePerson(ctx, co.people.ana as Actor, co.people.ana.id), "forbidden");
     const back = await reactivatePerson(ctx, co.people.boss, co.people.ana.id);

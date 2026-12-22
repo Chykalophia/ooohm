@@ -20,6 +20,7 @@ import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { at, firstRow, take } from "../support/rows";
+import { unwrapped } from "../support/unwrapped";
 
 const URL_WITH_TOKEN = "https://hooks.example.com/catch/123/s3cr3t-path-token?sig=abc";
 
@@ -38,7 +39,7 @@ describe("webhook endpoints and API keys (admin)", { skip }, () => {
   test("create: the secret is returned once, stored only sealed, and never in the audit row or event; only the URL's origin is", async () => {
     const co = await company();
     const ctx = createTestContext(t.db);
-    const { endpoint, secret } = await createWebhookEndpoint(ctx, co.people.boss, input);
+    const { endpoint, secret } = await unwrapped(createWebhookEndpoint(ctx, co.people.boss, input));
     assert.match(secret, /^whsec_/);
     assert.deepEqual(endpoint.eventTypes, ["leave.requested", "leave.approved"], "catalogue order");
 
@@ -69,13 +70,13 @@ describe("webhook endpoints and API keys (admin)", { skip }, () => {
   test("URLs are checked against the target policy: https and public only, unless development flags allow", async () => {
     const co = await company();
     const strict = createTestContext(t.db);
-    await rejectsWith(createWebhookEndpoint(strict, co.people.boss, { ...input, url: "http://hooks.example.com/x" }), "insecure_url");
-    await rejectsWith(createWebhookEndpoint(strict, co.people.boss, { ...input, url: "https://127.0.0.1/x" }), "blocked_address");
-    await rejectsWith(createWebhookEndpoint(strict, co.people.boss, { ...input, url: "https://localhost/x" }), "blocked_address");
-    await rejectsWith(createWebhookEndpoint(strict, co.people.boss, { ...input, eventTypes: [] }), "invalid_input");
-    await rejectsWith(createWebhookEndpoint(strict, co.people.boss, { ...input, eventTypes: ["leave.exploded"] }), "invalid_input");
+    await rejectsWith(unwrapped(createWebhookEndpoint(strict, co.people.boss, { ...input, url: "http://hooks.example.com/x" })), "insecure_url");
+    await rejectsWith(unwrapped(createWebhookEndpoint(strict, co.people.boss, { ...input, url: "https://127.0.0.1/x" })), "blocked_address");
+    await rejectsWith(unwrapped(createWebhookEndpoint(strict, co.people.boss, { ...input, url: "https://localhost/x" })), "blocked_address");
+    await rejectsWith(unwrapped(createWebhookEndpoint(strict, co.people.boss, { ...input, eventTypes: [] })), "invalid_input");
+    await rejectsWith(unwrapped(createWebhookEndpoint(strict, co.people.boss, { ...input, eventTypes: ["leave.exploded"] })), "invalid_input");
     const dev = createTestContext(t.db, { webhookTargets: { allowInsecure: true, allowPrivate: true } });
-    const { endpoint } = await createWebhookEndpoint(dev, co.people.boss, { ...input, url: "http://localhost:4000/hook" });
+    const { endpoint } = await unwrapped(createWebhookEndpoint(dev, co.people.boss, { ...input, url: "http://localhost:4000/hook" }));
     assert.equal(endpoint.url, "http://localhost:4000/hook");
     assert.equal((await companyEvents(t.db, co.companyId, "webhook_endpoint.created")).length, 1, "refused creates record nothing");
   });
@@ -84,15 +85,15 @@ describe("webhook endpoints and API keys (admin)", { skip }, () => {
     const co = await company();
     const other = await company();
     const ctx = createTestContext(t.db);
-    await rejectsWith(createWebhookEndpoint(ctx, co.people.ana, input), "forbidden");
+    await rejectsWith(unwrapped(createWebhookEndpoint(ctx, co.people.ana, input)), "forbidden");
     await rejectsWith(listWebhookEndpoints(ctx, co.people.ana), "forbidden");
-    const { endpoint } = await createWebhookEndpoint(ctx, other.people.boss, input);
+    const { endpoint } = await unwrapped(createWebhookEndpoint(ctx, other.people.boss, input));
     await rejectsWith(getWebhookEndpoint(ctx, co.people.boss, endpoint.id), "not_found");
-    await rejectsWith(updateWebhookEndpoint(ctx, co.people.boss, endpoint.id, input), "not_found");
-    await rejectsWith(setWebhookEndpointEnabled(ctx, co.people.boss, endpoint.id, false), "not_found");
-    await rejectsWith(rotateWebhookSecret(ctx, co.people.boss, endpoint.id), "not_found");
-    await rejectsWith(deleteWebhookEndpoint(ctx, co.people.boss, endpoint.id), "not_found");
-    await rejectsWith(sendWebhookPing(ctx, co.people.boss, endpoint.id), "not_found");
+    await rejectsWith(unwrapped(updateWebhookEndpoint(ctx, co.people.boss, endpoint.id, input)), "not_found");
+    await rejectsWith(unwrapped(setWebhookEndpointEnabled(ctx, co.people.boss, endpoint.id, false)), "not_found");
+    await rejectsWith(unwrapped(rotateWebhookSecret(ctx, co.people.boss, endpoint.id)), "not_found");
+    await rejectsWith(unwrapped(deleteWebhookEndpoint(ctx, co.people.boss, endpoint.id)), "not_found");
+    await rejectsWith(unwrapped(sendWebhookPing(ctx, co.people.boss, endpoint.id)), "not_found");
     await rejectsWith(getWebhookEndpoint(ctx, co.people.boss, "not-a-uuid"), "not_found");
     assert.deepEqual((await listWebhookEndpoints(ctx, co.people.boss)).endpoints, []);
   });
@@ -101,25 +102,25 @@ describe("webhook endpoints and API keys (admin)", { skip }, () => {
     const co = await company();
     const ctx = createTestContext(t.db);
     await t.db.update(schema.user).set({ role: "employee" }).where(eq(schema.user.id, co.people.boss.id));
-    await rejectsWith(createWebhookEndpoint(ctx, co.people.boss, input), "forbidden");
-    await rejectsWith(createApiKey(ctx, co.people.boss, { name: "x" }), "forbidden");
+    await rejectsWith(unwrapped(createWebhookEndpoint(ctx, co.people.boss, input)), "forbidden");
+    await rejectsWith(unwrapped(createApiKey(ctx, co.people.boss, { name: "x" })), "forbidden");
   });
 
   test("every change writes its audit row and event in pairs; a save that changes nothing records nothing", async () => {
     const co = await company();
     const ctx = createTestContext(t.db);
-    const { endpoint } = await createWebhookEndpoint(ctx, co.people.boss, input);
-    assert.equal(await updateWebhookEndpoint(ctx, co.people.boss, endpoint.id, input), false);
-    assert.equal(await updateWebhookEndpoint(ctx, co.people.boss, endpoint.id, { ...input, description: "Renamed" }), true);
-    assert.equal(await setWebhookEndpointEnabled(ctx, co.people.boss, endpoint.id, false), true);
-    assert.equal(await setWebhookEndpointEnabled(ctx, co.people.boss, endpoint.id, false), false);
-    await rejectsWith(sendWebhookPing(ctx, co.people.boss, endpoint.id), "conflict");
-    await setWebhookEndpointEnabled(ctx, co.people.boss, endpoint.id, true);
-    const { secret } = await rotateWebhookSecret(ctx, co.people.boss, endpoint.id);
+    const { endpoint } = await unwrapped(createWebhookEndpoint(ctx, co.people.boss, input));
+    assert.equal(await unwrapped(updateWebhookEndpoint(ctx, co.people.boss, endpoint.id, input)), false);
+    assert.equal(await unwrapped(updateWebhookEndpoint(ctx, co.people.boss, endpoint.id, { ...input, description: "Renamed" })), true);
+    assert.equal(await unwrapped(setWebhookEndpointEnabled(ctx, co.people.boss, endpoint.id, false)), true);
+    assert.equal(await unwrapped(setWebhookEndpointEnabled(ctx, co.people.boss, endpoint.id, false)), false);
+    await rejectsWith(unwrapped(sendWebhookPing(ctx, co.people.boss, endpoint.id)), "conflict");
+    await unwrapped(setWebhookEndpointEnabled(ctx, co.people.boss, endpoint.id, true));
+    const { secret } = await unwrapped(rotateWebhookSecret(ctx, co.people.boss, endpoint.id));
     const row = firstRow(await t.db.select().from(schema.webhookEndpoints).where(eq(schema.webhookEndpoints.id, endpoint.id)));
     assert.equal(ctx.secrets.open(row.secretCiphertext, endpoint.id), secret);
-    await sendWebhookPing(ctx, co.people.boss, endpoint.id);
-    await deleteWebhookEndpoint(ctx, co.people.boss, endpoint.id);
+    await unwrapped(sendWebhookPing(ctx, co.people.boss, endpoint.id));
+    await unwrapped(deleteWebhookEndpoint(ctx, co.people.boss, endpoint.id));
     await rejectsWith(getWebhookEndpoint(ctx, co.people.boss, endpoint.id), "not_found");
 
     const expected = [
@@ -140,10 +141,10 @@ describe("webhook endpoints and API keys (admin)", { skip }, () => {
   test("moving an endpoint to another path on the same host shows in the audit row and event, without the path", async () => {
     const co = await company();
     const ctx = createTestContext(t.db);
-    const { endpoint } = await createWebhookEndpoint(ctx, co.people.boss, input);
+    const { endpoint } = await unwrapped(createWebhookEndpoint(ctx, co.people.boss, input));
     const moved = "https://hooks.example.com/catch/999/0ther-path-token";
-    assert.equal(await updateWebhookEndpoint(ctx, co.people.boss, endpoint.id, { ...input, url: moved }), true);
-    assert.equal(await updateWebhookEndpoint(ctx, co.people.boss, endpoint.id, { ...input, url: moved, description: "Renamed" }), true);
+    assert.equal(await unwrapped(updateWebhookEndpoint(ctx, co.people.boss, endpoint.id, { ...input, url: moved })), true);
+    assert.equal(await unwrapped(updateWebhookEndpoint(ctx, co.people.boss, endpoint.id, { ...input, url: moved, description: "Renamed" })), true);
 
     const [urlEdit, descriptionEdit] = take(await companyAudit(t.db, co.companyId, "webhook_endpoint.updated"), 2);
     assert.deepEqual(diffAuditSnapshots(urlEdit.before, urlEdit.after), [{ field: "urlChanged", after: true }], "the same origin, yet a change shows");
@@ -168,16 +169,16 @@ describe("webhook endpoints and API keys (admin)", { skip }, () => {
     const co = await company();
     const ctx = createTestContext(t.db);
     const ids: string[] = [];
-    for (let i = 0; i < MAX_WEBHOOK_ENDPOINTS; i++) ids.push((await createWebhookEndpoint(ctx, co.people.boss, input)).endpoint.id);
-    await rejectsWith(createWebhookEndpoint(ctx, co.people.boss, input), "limit_reached");
-    await deleteWebhookEndpoint(ctx, co.people.boss, at(ids, 0));
-    await createWebhookEndpoint(ctx, co.people.boss, input);
+    for (let i = 0; i < MAX_WEBHOOK_ENDPOINTS; i++) ids.push((await unwrapped(createWebhookEndpoint(ctx, co.people.boss, input))).endpoint.id);
+    await rejectsWith(unwrapped(createWebhookEndpoint(ctx, co.people.boss, input)), "limit_reached");
+    await unwrapped(deleteWebhookEndpoint(ctx, co.people.boss, at(ids, 0)));
+    await unwrapped(createWebhookEndpoint(ctx, co.people.boss, input));
   });
 
   test("API keys: shown once, stored as a hash, revocable, audited without the key", async () => {
     const co = await company();
     const ctx = createTestContext(t.db);
-    const { key, apiKey } = await createApiKey(ctx, co.people.boss, { name: " Payroll  export " });
+    const { key, apiKey } = await unwrapped(createApiKey(ctx, co.people.boss, { name: " Payroll  export " }));
     assert.match(key, /^ooohm_[A-Za-z0-9_-]{43}$/);
     assert.equal(apiKey.name, "Payroll export");
     assert.deepEqual(apiKey.scopes, ["read"]);
@@ -193,8 +194,8 @@ describe("webhook endpoints and API keys (admin)", { skip }, () => {
     const used = firstRow(await t.db.select().from(schema.apiKeys).where(eq(schema.apiKeys.id, apiKey.id)));
     assert.deepEqual(used.lastUsedAt, ctx.now());
 
-    assert.equal(await revokeApiKey(ctx, co.people.boss, apiKey.id), true);
-    assert.equal(await revokeApiKey(ctx, co.people.boss, apiKey.id), false, "revoking twice changes nothing");
+    assert.equal(await unwrapped(revokeApiKey(ctx, co.people.boss, apiKey.id)), true);
+    assert.equal(await unwrapped(revokeApiKey(ctx, co.people.boss, apiKey.id)), false, "revoking twice changes nothing");
     assert.equal(await authenticateApiKey(ctx, key), null);
 
     const audits = await companyAudit(t.db, co.companyId, "api_key.");
@@ -211,18 +212,18 @@ describe("webhook endpoints and API keys (admin)", { skip }, () => {
     const co = await company();
     const other = await company();
     const ctx = createTestContext(t.db);
-    await rejectsWith(createApiKey(ctx, co.people.ana, { name: "x" }), "forbidden");
+    await rejectsWith(unwrapped(createApiKey(ctx, co.people.ana, { name: "x" })), "forbidden");
     await rejectsWith(listApiKeys(ctx, co.people.ana), "forbidden");
-    await rejectsWith(createApiKey(ctx, co.people.boss, { name: "   " }), "invalid_input");
-    const { apiKey } = await createApiKey(ctx, other.people.boss, { name: "theirs" });
-    await rejectsWith(revokeApiKey(ctx, co.people.boss, apiKey.id), "not_found");
+    await rejectsWith(unwrapped(createApiKey(ctx, co.people.boss, { name: "   " })), "invalid_input");
+    const { apiKey } = await unwrapped(createApiKey(ctx, other.people.boss, { name: "theirs" }));
+    await rejectsWith(unwrapped(revokeApiKey(ctx, co.people.boss, apiKey.id)), "not_found");
     assert.equal((await authenticateApiKey(ctx, "ooohm_" + "A".repeat(43))), null, "an unknown key");
   });
 
   test("last used is written at most once a minute per key", async () => {
     const co = await company();
     const ctx = createTestContext(t.db);
-    const { key, apiKey } = await createApiKey(ctx, co.people.boss, { name: "busy" });
+    const { key, apiKey } = await unwrapped(createApiKey(ctx, co.people.boss, { name: "busy" }));
     const at = (iso: string) => createTestContext(t.db, { now: new Date(iso) });
     const lastUsed = async () => firstRow(await t.db.select().from(schema.apiKeys).where(eq(schema.apiKeys.id, apiKey.id))).lastUsedAt?.toISOString();
     await authenticateApiKey(at("2026-11-01T10:00:00Z"), key);

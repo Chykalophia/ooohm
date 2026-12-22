@@ -52,7 +52,7 @@ describe("background tick: one bounded pass, inline after a change, safe to run 
   async function companyWithEndpoint(eventTypes: string[]) {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { managerKey: "boss" } });
     const url = `https://hooks-${randomUUID().slice(0, 8)}.example.com/in`;
-    const { endpoint } = await createWebhookEndpoint(ctx, co.people.boss, { url, description: "", eventTypes });
+    const { endpoint } = await unwrapped(createWebhookEndpoint(ctx, co.people.boss, { url, description: "", eventTypes }));
     await ctx.settle();
     // The endpoint's own `webhook_endpoint.created` is not what these tests are about.
     await t.db.update(schema.eventsOutbox).set({ deliveredAt: T0 }).where(sql`${schema.eventsOutbox.deliveredAt} is null`);

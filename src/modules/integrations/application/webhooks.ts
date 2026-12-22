@@ -49,6 +49,7 @@ import {
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 /** Deliveries shown on an endpoint's page. */
 export const DELIVERIES_PAGE_SIZE = 25;
@@ -169,14 +170,18 @@ export async function getWebhookEndpoint(ctx: ServiceContext, actor: Actor, id: 
  * Takes the company lock, so the {@link MAX_WEBHOOK_ENDPOINTS} cap holds under
  * concurrency. The endpoint receives events written from now on, never older ones.
  *
- * @throws DomainError `forbidden`, `invalid_input`, `insecure_url`, `blocked_address`,
- *   or `limit_reached`.
+ * @returns `err` `forbidden`, `invalid_input`, `insecure_url`, `blocked_address`, or
+ *   `limit_reached`.
  */
-export async function createWebhookEndpoint(
+export function createWebhookEndpoint(
   ctx: ServiceContext,
   actor: Actor,
   input: WebhookEndpointInput,
-): Promise<{ endpoint: WebhookEndpointView; secret: string }> {
+): Promise<ServiceResult<{ endpoint: WebhookEndpointView; secret: string }>> {
+  return attempt(() => createEndpoint(ctx, actor, input));
+}
+
+async function createEndpoint(ctx: ServiceContext, actor: Actor, input: WebhookEndpointInput): Promise<{ endpoint: WebhookEndpointView; secret: string }> {
   assertCanAdminister(actor);
   const fields = normalizeInput(ctx, input);
   const id = ctx.ids.next();
@@ -197,10 +202,14 @@ export async function createWebhookEndpoint(
  * Changes an endpoint's URL, description or event types. Records nothing when nothing
  * changed. The secret stays the same.
  *
- * @returns Whether anything changed.
- * @throws DomainError as {@link createWebhookEndpoint} (but not `limit_reached`), or `not_found`.
+ * @returns Whether anything changed; `err` as {@link createWebhookEndpoint} (but not
+ *   `limit_reached`), or `not_found`.
  */
-export async function updateWebhookEndpoint(ctx: ServiceContext, actor: Actor, id: string, input: WebhookEndpointInput): Promise<boolean> {
+export function updateWebhookEndpoint(ctx: ServiceContext, actor: Actor, id: string, input: WebhookEndpointInput): Promise<ServiceResult<boolean>> {
+  return attempt(() => updateEndpointFields(ctx, actor, id, input));
+}
+
+async function updateEndpointFields(ctx: ServiceContext, actor: Actor, id: string, input: WebhookEndpointInput): Promise<boolean> {
   assertCanAdminister(actor);
   const fields = normalizeInput(ctx, input);
   return withEndpoint(ctx, actor, id, async (tx, before) => {
@@ -217,26 +226,29 @@ export async function updateWebhookEndpoint(ctx: ServiceContext, actor: Actor, i
  * Turns an endpoint on or off. While off it gets no new deliveries; ones already
  * queued wait, and resume when it is turned back on.
  *
- * @returns Whether it changed.
- * @throws DomainError `forbidden` or `not_found`.
+ * @returns Whether it changed; `err` `forbidden` or `not_found`.
  */
-export async function setWebhookEndpointEnabled(ctx: ServiceContext, actor: Actor, id: string, enabled: boolean): Promise<boolean> {
-  return withEndpoint(ctx, actor, id, async (tx, before) => {
+export function setWebhookEndpointEnabled(ctx: ServiceContext, actor: Actor, id: string, enabled: boolean): Promise<ServiceResult<boolean>> {
+  return attempt(() => withEndpoint(ctx, actor, id, async (tx, before) => {
     if (before.enabled === enabled) return false;
     const after = await updateEndpoint(tx, actor.companyId, id, { enabled });
     const type = enabled ? INTEGRATION_EVENT_TYPES.webhookEndpointEnabled : INTEGRATION_EVENT_TYPES.webhookEndpointDisabled;
     await record(tx, actor, type, before, after);
     return true;
-  });
+  }));
 }
 
 /**
  * Replaces an endpoint's signing secret at once: every attempt from now on, retries of
  * older events included, is signed with the new one. Returns it once.
  *
- * @throws DomainError `forbidden` or `not_found`.
+ * @returns `err` `forbidden` or `not_found`.
  */
-export async function rotateWebhookSecret(ctx: ServiceContext, actor: Actor, id: string): Promise<{ secret: string }> {
+export function rotateWebhookSecret(ctx: ServiceContext, actor: Actor, id: string): Promise<ServiceResult<{ secret: string }>> {
+  return attempt(() => rotateSecret(ctx, actor, id));
+}
+
+async function rotateSecret(ctx: ServiceContext, actor: Actor, id: string): Promise<{ secret: string }> {
   const secret = generateWebhookSecret();
   await withEndpoint(ctx, actor, id, async (tx, before) => {
     const after = await updateEndpoint(tx, actor.companyId, id, { secretCiphertext: ctx.secrets.seal(secret, id) });
@@ -249,16 +261,15 @@ export async function rotateWebhookSecret(ctx: ServiceContext, actor: Actor, id:
  * Deletes an endpoint (soft: deliveries and audit rows keep pointing at it) and cancels
  * its pending deliveries. It disappears from every screen and gets nothing more.
  *
- * @returns How many pending deliveries were cancelled.
- * @throws DomainError `forbidden` or `not_found`.
+ * @returns How many pending deliveries were cancelled; `err` `forbidden` or `not_found`.
  */
-export async function deleteWebhookEndpoint(ctx: ServiceContext, actor: Actor, id: string): Promise<number> {
-  return withEndpoint(ctx, actor, id, async (tx, before) => {
+export function deleteWebhookEndpoint(ctx: ServiceContext, actor: Actor, id: string): Promise<ServiceResult<number>> {
+  return attempt(() => withEndpoint(ctx, actor, id, async (tx, before) => {
     const after = await updateEndpoint(tx, actor.companyId, id, { deletedAt: ctx.now(), enabled: false });
     const cancelled = await cancelPendingDeliveries(tx, id);
     await record(tx, actor, INTEGRATION_EVENT_TYPES.webhookEndpointDeleted, before, after);
     return cancelled;
-  });
+  }));
 }
 
 /**
@@ -266,11 +277,11 @@ export async function deleteWebhookEndpoint(ctx: ServiceContext, actor: Actor, i
  * signs and sends it like any delivery, with the same retries. Refused for a disabled
  * endpoint, since nothing would send it.
  *
- * @returns The delivery's id.
- * @throws DomainError `forbidden`, `not_found`, or `conflict` (the endpoint is off).
+ * @returns The delivery's id; `err` `forbidden`, `not_found`, or `conflict` (the
+ *   endpoint is off).
  */
-export async function sendWebhookPing(ctx: ServiceContext, actor: Actor, id: string): Promise<string> {
-  return withEndpoint(ctx, actor, id, async (tx, row) => {
+export function sendWebhookPing(ctx: ServiceContext, actor: Actor, id: string): Promise<ServiceResult<string>> {
+  return attempt(() => withEndpoint(ctx, actor, id, async (tx, row) => {
     if (!row.enabled) throw new DomainError("conflict");
     const now = ctx.now();
     const data: PingPayload = { endpointId: row.id, message: "This is a test event from OOOhm." };
@@ -280,7 +291,7 @@ export async function sendWebhookPing(ctx: ServiceContext, actor: Actor, id: str
     ]);
     await record(tx, actor, INTEGRATION_EVENT_TYPES.webhookEndpointPinged, row, row);
     return deliveryId!;
-  });
+  }));
 }
 
 /**
@@ -288,10 +299,14 @@ export async function sendWebhookPing(ctx: ServiceContext, actor: Actor, id: str
  * and event id and a fresh set of attempts, due at once. A delivery still pending is
  * already queued.
  *
- * @throws DomainError `forbidden`, `not_found`, or `conflict` (still pending, or the
- *   endpoint is off).
+ * @returns `err` `forbidden`, `not_found`, or `conflict` (still pending, or the endpoint
+ *   is off).
  */
-export async function redeliverWebhook(ctx: ServiceContext, actor: Actor, endpointId: string, deliveryId: string): Promise<void> {
+export function redeliverWebhook(ctx: ServiceContext, actor: Actor, endpointId: string, deliveryId: string): Promise<ServiceResult<void>> {
+  return attempt(() => redeliver(ctx, actor, endpointId, deliveryId));
+}
+
+async function redeliver(ctx: ServiceContext, actor: Actor, endpointId: string, deliveryId: string): Promise<void> {
   if (!isUuid(deliveryId)) throw new DomainError("not_found");
   await withEndpoint(ctx, actor, endpointId, async (tx, endpoint) => {
     const delivery = await lockDelivery(tx, endpoint.id, deliveryId);

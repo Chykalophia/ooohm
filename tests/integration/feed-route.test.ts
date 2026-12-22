@@ -13,6 +13,7 @@ import {
 import { parseIcs } from "../support/ics-parser";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 /** Fresh limits on an injected clock, as the route builds them. */
 function limitsAt(clock: { now: number }): FeedLimits {
@@ -41,7 +42,7 @@ describe("ICS feed route", { skip }, () => {
   test("a live link answers 200 with a parseable calendar and the documented headers", async () => {
     const co = await seedCompany(t.db, { ana: {} });
     const ctx = createTestContext(t.db);
-    const { token } = await issueCalendarFeed(ctx, co.people.ana, "personal");
+    const { token } = await unwrapped(issueCalendarFeed(ctx, co.people.ana, "personal"));
 
     const res = await handleFeedFetch({ ctx, file: `${token}.ics`, client: "198.51.100.1", limits: limitsAt({ now: 0 }) });
     assert.equal(res.status, 200);
@@ -57,9 +58,9 @@ describe("ICS feed route", { skip }, () => {
   test("malformed, unknown, revoked and deactivated links all get the same bare 404; malformed ones never query", async () => {
     const co = await seedCompany(t.db, { ana: {}, ben: {} });
     const ctx = createTestContext(t.db);
-    const revoked = await issueCalendarFeed(ctx, co.people.ana, "team");
-    await revokeCalendarFeed(ctx, co.people.ana, "team");
-    const deactivated = await issueCalendarFeed(ctx, co.people.ben, "team");
+    const revoked = await unwrapped(issueCalendarFeed(ctx, co.people.ana, "team"));
+    await unwrapped(revokeCalendarFeed(ctx, co.people.ana, "team"));
+    const deactivated = await unwrapped(issueCalendarFeed(ctx, co.people.ben, "team"));
     await t.db.update(schema.user).set({ isActive: false }).where(eq(schema.user.id, co.people.ben.id));
 
     let queries = 0;
@@ -82,8 +83,8 @@ describe("ICS feed route", { skip }, () => {
   test("a link fetched too often gets 429 with Retry-After, without touching another link, until the window passes", async () => {
     const co = await seedCompany(t.db, { ana: {}, ben: {} });
     const ctx = createTestContext(t.db);
-    const ana = await issueCalendarFeed(ctx, co.people.ana, "personal");
-    const ben = await issueCalendarFeed(ctx, co.people.ben, "personal");
+    const ana = await unwrapped(issueCalendarFeed(ctx, co.people.ana, "personal"));
+    const ben = await unwrapped(issueCalendarFeed(ctx, co.people.ben, "personal"));
     const clock = { now: 0 };
     const limits = limitsAt(clock);
     // Different clients, so only the per-link limit is in play.
@@ -109,7 +110,7 @@ describe("ICS feed route", { skip }, () => {
   test("a client over its miss budget gets 429 for misses, but every live link from that same address is still served", async () => {
     const co = await seedCompany(t.db, { ana: {} });
     const ctx = createTestContext(t.db);
-    const ana = await issueCalendarFeed(ctx, co.people.ana, "team");
+    const ana = await unwrapped(issueCalendarFeed(ctx, co.people.ana, "team"));
 
     let queries = 0;
     const counting = t.withLogger({ logQuery: () => void queries++ });

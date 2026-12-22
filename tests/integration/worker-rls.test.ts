@@ -58,7 +58,7 @@ describe("the worker under DATABASE_RLS=on", { skip }, () => {
   test("pnpm worker delivers a due webhook once row-level security is on", { skip: needsServer }, async () => {
     const ctx = createTestContext(t.db, { now: T0 });
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { managerKey: "boss" } });
-    await createWebhookEndpoint(ctx, co.people.boss, { url: "https://hooks.example.com/ooohm", description: "", eventTypes: ["leave.requested"] });
+    await unwrapped(createWebhookEndpoint(ctx, co.people.boss, { url: "https://hooks.example.com/ooohm", description: "", eventTypes: ["leave.requested"] }));
     await unwrapped(submitLeaveRequest(ctx, co.people.ana, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full", note: "" }));
     assert.equal((await dispatchOutboxBatch(ctx)).webhookDeliveries, 1);
 

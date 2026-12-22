@@ -38,6 +38,7 @@ import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording"
 import { type HolidayFact, type RecountOutcome, recountLeave } from "@/modules/leave";
 import { commitThenNotify, inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 import type { HolidayDto } from "@/modules/holidays/application/dto";
 
 const toHolidayDto = (row: HolidayRow): HolidayDto => ({ id: row.id, date: row.date, name: row.name });
@@ -100,10 +101,18 @@ const fact = (row: HolidayRow): HolidayFact => ({ date: row.date, name: row.name
 /**
  * Adds a holiday and recounts the requests on its date.
  *
- * @throws DomainError `forbidden`, `invalid_input`, `already_exists` (a holiday on that
- *   date), or as {@link recountLeave}.
+ * Refused (as an `err`) with `forbidden`, `invalid_input`, `already_exists` (a holiday on
+ * that date), or as {@link recountLeave}.
  */
-export async function addHoliday(
+export function addHoliday(
+  ctx: ServiceContext,
+  actor: Actor,
+  input: { date: string; name: string },
+): Promise<ServiceResult<{ holiday: HolidayDto; recount: RecountOutcome }>> {
+  return attempt(() => addOneHoliday(ctx, actor, input));
+}
+
+async function addOneHoliday(
   ctx: ServiceContext,
   actor: Actor,
   input: { date: string; name: string },
@@ -133,12 +142,19 @@ export async function addHoliday(
  * have a holiday keep theirs and are skipped. Each added day is audited and gets its
  * own `holiday.created` event, exactly as if it had been added alone.
  *
- * @returns The days added and the dates skipped.
- * @throws DomainError `forbidden`, `invalid_input` (bad dates, end before start, a run
- *   too long, or a year out of range), `already_exists` (every day already has a
- *   holiday), or as {@link recountLeave}.
+ * @returns The days added and the dates skipped. Refused (as an `err`) with `forbidden`,
+ *   `invalid_input` (bad dates, end before start, a run too long, or a year out of
+ *   range), `already_exists` (every day already has a holiday), or as {@link recountLeave}.
  */
-export async function addHolidayRange(
+export function addHolidayRange(
+  ctx: ServiceContext,
+  actor: Actor,
+  input: { startDate: string; endDate: string; name: string },
+): Promise<ServiceResult<{ added: HolidayDto[]; skipped: string[]; recount: RecountOutcome }>> {
+  return attempt(() => addHolidayRun(ctx, actor, input));
+}
+
+async function addHolidayRun(
   ctx: ServiceContext,
   actor: Actor,
   input: { startDate: string; endDate: string; name: string },
@@ -170,9 +186,17 @@ export async function addHolidayRange(
  * requests on their dates are recounted once, together.
  *
  * @returns The holidays added (none when all were there already) and the recount.
- * @throws DomainError `forbidden`, `invalid_input`, or as {@link recountLeave}.
+ *   Refused (as an `err`) with `forbidden`, `invalid_input`, or as {@link recountLeave}.
  */
-export async function addUsFederalHolidays(
+export function addUsFederalHolidays(
+  ctx: ServiceContext,
+  actor: Actor,
+  year: number,
+): Promise<ServiceResult<{ added: HolidayDto[]; recount: RecountOutcome }>> {
+  return attempt(() => addFederalHolidays(ctx, actor, year));
+}
+
+async function addFederalHolidays(
   ctx: ServiceContext,
   actor: Actor,
   year: number,
@@ -195,22 +219,27 @@ function checkIds(ids: readonly string[]): string[] {
   return unique;
 }
 
-/** @throws DomainError `forbidden`, `not_found`, or `invalid_input`. */
-export async function renameHoliday(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<HolidayDto> {
-  const [row] = await renameHolidays(ctx, actor, [id], rawName);
-  if (!row) throw new DomainError("not_found");
-  return row;
+/** Renames one holiday; refused (as an `err`) with `forbidden`, `not_found`, or `invalid_input`. */
+export function renameHoliday(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<ServiceResult<HolidayDto>> {
+  return attempt(async () => {
+    const [row] = await renameHolidayRun(ctx, actor, [id], rawName);
+    if (!row) throw new DomainError("not_found");
+    return row;
+  });
 }
 
 /**
  * Renames holidays together (every day of a run), each audited. Days already called
  * that are left alone.
  *
- * @returns The holidays as they are now, by date.
- * @throws DomainError `forbidden`, `not_found` (any of them gone, or another
- *   company's), or `invalid_input`.
+ * @returns The holidays as they are now, by date. Refused (as an `err`) with
+ *   `forbidden`, `not_found` (any of them gone, or another company's), or `invalid_input`.
  */
-export async function renameHolidays(ctx: ServiceContext, actor: Actor, ids: readonly string[], rawName: string): Promise<HolidayDto[]> {
+export function renameHolidays(ctx: ServiceContext, actor: Actor, ids: readonly string[], rawName: string): Promise<ServiceResult<HolidayDto[]>> {
+  return attempt(() => renameHolidayRun(ctx, actor, ids, rawName));
+}
+
+async function renameHolidayRun(ctx: ServiceContext, actor: Actor, ids: readonly string[], rawName: string): Promise<HolidayDto[]> {
   assertCanAdminister(actor);
   const wanted = checkIds(ids);
   const name = normalizeHolidayName(rawName);
@@ -235,22 +264,25 @@ export async function renameHolidays(ctx: ServiceContext, actor: Actor, ids: rea
 /**
  * Deletes a holiday and recounts the requests on its date.
  *
- * @returns The recount.
- * @throws DomainError `forbidden`, `not_found`, or as {@link recountLeave}.
+ * @returns The recount. Refused (as an `err`) with `forbidden`, `not_found`, or as
+ *   {@link recountLeave}.
  */
-export async function deleteHoliday(ctx: ServiceContext, actor: Actor, id: string): Promise<RecountOutcome> {
-  return deleteHolidays(ctx, actor, [id]);
+export function deleteHoliday(ctx: ServiceContext, actor: Actor, id: string): Promise<ServiceResult<RecountOutcome>> {
+  return attempt(() => removeHolidays(ctx, actor, [id]));
 }
 
 /**
  * Deletes holidays together (every day of a run), each audited, and recounts the
  * requests on their dates once.
  *
- * @returns The recount.
- * @throws DomainError `forbidden`, `not_found` (any of them gone, or another
- *   company's; nothing is deleted then), or as {@link recountLeave}.
+ * @returns The recount. Refused (as an `err`) with `forbidden`, `not_found` (any of them
+ *   gone, or another company's; nothing is deleted then), or as {@link recountLeave}.
  */
-export async function deleteHolidays(ctx: ServiceContext, actor: Actor, ids: readonly string[]): Promise<RecountOutcome> {
+export function deleteHolidays(ctx: ServiceContext, actor: Actor, ids: readonly string[]): Promise<ServiceResult<RecountOutcome>> {
+  return attempt(() => removeHolidays(ctx, actor, ids));
+}
+
+async function removeHolidays(ctx: ServiceContext, actor: Actor, ids: readonly string[]): Promise<RecountOutcome> {
   assertCanAdminister(actor);
   const wanted = checkIds(ids);
   return commitThenNotify(ctx, actor.companyId, async (tx) => {

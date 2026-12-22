@@ -1,6 +1,5 @@
 import { toActor } from "@/domain/actor";
 import { canAdminister } from "@/domain/admin-permissions";
-import { isDomainError } from "@/domain/errors";
 import { currentUser } from "@/lib/auth";
 import { isCrossSiteRequest } from "@/lib/fetch-site";
 import { log } from "@/lib/log";
@@ -36,7 +35,13 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   if (id.length === 0 || id.length > 100) return bare(404);
 
   try {
-    const { fileName, csv } = await exportPersonRecords(serviceContext(), actor, id);
+    const result = await exportPersonRecords(serviceContext(), actor, id);
+    if (!result.ok) {
+      if (result.error.code === "not_found" || result.error.code === "forbidden") return bare(404);
+      log.error({ err: result.error }, "person_export_failed");
+      return bare(500);
+    }
+    const { fileName, csv } = result.value;
     return new Response(csv, {
       headers: {
         ...PRIVATE,
@@ -45,7 +50,6 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       },
     });
   } catch (err) {
-    if (isDomainError(err, "not_found") || isDomainError(err, "forbidden")) return bare(404);
     log.error({ err }, "person_export_failed");
     return bare(500);
   }

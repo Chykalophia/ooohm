@@ -196,11 +196,11 @@ describe("long lists page by their keys", { skip }, () => {
   test("webhook deliveries: newest first; same instant, then id", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
-    const { endpoint } = await createWebhookEndpoint(ctx, co.people.boss, {
+    const { endpoint } = await unwrapped(createWebhookEndpoint(ctx, co.people.boss, {
       url: "https://hooks.example.com/x",
       description: "",
       eventTypes: ["leave.requested"],
-    });
+    }));
     const at = new Date("2026-10-01T12:00:00.123Z");
     const rows = await t.db
       .insert(schema.webhookDeliveries)

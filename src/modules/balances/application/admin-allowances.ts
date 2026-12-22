@@ -30,6 +30,7 @@ import { recarryMemberLeaveType } from "@/modules/balances/application/rollover"
 import type { LeaveTypeForRollover } from "@/modules/balances/application/roll-over-year";
 import type { StoredAllowance } from "@/modules/balances/ports";
 import { inTransaction } from "@/modules/notifications";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 export interface AllowanceOverrideInput extends AllowanceEdit {
   userId: string;
@@ -70,11 +71,16 @@ function toStoredAllowance(row: AllowanceRow): StoredAllowance {
  * to last year then recomputes the carry into this year, as the rollover would
  * (`allowance.carried_over` / `allowance.created`, attributed to the admin too).
  *
- * @throws DomainError `forbidden`, `invalid_input` (amounts, reason, or a year before
- *   last), `not_found` (a person or leave type outside the actor's company),
- *   `no_company`, or `policy_unavailable` (editing last year under an unknown policy).
+ * @returns `ok` with the row, or `err` with `forbidden`, `invalid_input` (amounts, reason,
+ *   or a year before last), `not_found` (a person or leave type outside the actor's
+ *   company), `no_company`, or `policy_unavailable` (editing last year under an unknown
+ *   policy). A failure rolls everything back first.
  */
-export async function setAllowanceOverride(ctx: ServiceContext, actor: Actor, input: AllowanceOverrideInput): Promise<AllowanceOverrideResult> {
+export function setAllowanceOverride(ctx: ServiceContext, actor: Actor, input: AllowanceOverrideInput): Promise<ServiceResult<AllowanceOverrideResult>> {
+  return attempt(() => overrideAllowance(ctx, actor, input));
+}
+
+async function overrideAllowance(ctx: ServiceContext, actor: Actor, input: AllowanceOverrideInput): Promise<AllowanceOverrideResult> {
   assertCanAdminister(actor);
   const edit = normalizeAllowanceEdit(input);
   if (!isUuid(input.leaveTypeId)) throw new DomainError("not_found");

@@ -30,5 +30,26 @@ triggers), only constraints.
 
 - The CI check is `pnpm db:check-drift`, a step of the `checks` job: it runs `drizzle-kit generate` and fails on any
   change under `drizzle/`.
-- The scheduled live comparison against Neon is not built yet. It needs a read-only Neon role and its URL as a GitHub
-  secret, which the owner creates with the database roles (`docs/architecture-plan/a8-owner-steps.md`, section 3).
+- The scheduled live comparison against Neon was not built yet on that date. It is now: see the next amendment.
+
+## Amendments (2026-12-22, live comparison built)
+
+- `.github/workflows/live-drift.yml` runs every Monday at 06:00 UTC and on demand. It applies `drizzle/` to a fresh
+  Postgres of production's major version (`PG_MAJOR` at the top of the file), describes that database and production
+  with `scripts/describe-schema.mts`, and fails with the difference as a diff. Until the secret `NEON_SCHEMA_READ_URL`
+  exists it posts a notice and passes.
+- **It reads the system catalogs, not `pg_dump --schema-only`.** pg_dump takes an `ACCESS SHARE` lock on every table
+  it dumps, schema-only included, and that lock needs `SELECT` on the table (checked with pg_dump 18 against Postgres
+  16: `permission denied for table __drizzle_migrations`; column-level `SELECT` does not satisfy it either). A login
+  able to run pg_dump could therefore read every row in production. The catalogs and the `pg_get_*def` functions are
+  readable by any login that can connect, so the check's login (`ooohm_schema_read`) has `CONNECT` and nothing else.
+  Checked locally: with only `CONNECT` (no `USAGE` on any schema, no table rights, row-level security forced on the
+  protected tables) it describes the whole schema and is refused any row.
+- Compared, in `public` and `drizzle` (the migrator's table): tables, views, sequences and their columns,
+  constraints, indexes, policies, triggers, rules and statistics; enums with their label order; domains; functions.
+  Not compared: owners and grants (`src/db/role-grants.ts` sets the grants on every migration run), comments, objects
+  that belong to an extension, other schemas (Neon's `neon_auth`), and whether row-level security is switched on,
+  which `pnpm db:rls` changes rather than a migration.
+- `tests/integration/schema-description.test.ts` runs the same queries on Postgres and PGlite on every pull request:
+  two fresh databases describe alike, a hand-added column, index, constraint or dropped policy shows, and switching
+  row-level security does not.

@@ -5,6 +5,7 @@ import { LEVEL_NAME_MAX_LENGTH } from "@/modules/people/domain";
 import { createLevel, deleteLevel, renameLevel } from "@/modules/organisation";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
+import { map } from "@/shared/lib/result";
 import { formFields } from "@/app/_lib/form-fields";
 
 const MESSAGES = {
@@ -21,8 +22,7 @@ export async function createLevelAction(_prev: FormState, formData: FormData): P
     formData,
     z.object({ name: nameField }),
     async (ctx, actor, { name }) => {
-      const row = await createLevel(ctx, actor, name);
-      return `Added ${row.name}.`;
+      return map(await createLevel(ctx, actor, name), (row) => `Added ${row.name}.`);
     },
     MESSAGES,
   );
@@ -34,8 +34,7 @@ export async function renameLevelAction(_prev: FormState, formData: FormData): P
     formData,
     z.object({ id: formFields.id, name: nameField }),
     async (ctx, actor, { id, name }) => {
-      await renameLevel(ctx, actor, id, name);
-      return "Renamed.";
+      return map(await renameLevel(ctx, actor, id, name), () => "Renamed.");
     },
     MESSAGES,
   );
@@ -47,8 +46,7 @@ export async function deleteLevelAction(_prev: FormState, formData: FormData): P
     formData,
     z.object({ id: formFields.id }),
     async (ctx, actor, { id }) => {
-      await deleteLevel(ctx, actor, id);
-      return "Deleted.";
+      return map(await deleteLevel(ctx, actor, id), () => "Deleted.");
     },
     MESSAGES,
   );

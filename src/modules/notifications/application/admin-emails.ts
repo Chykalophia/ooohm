@@ -16,6 +16,7 @@ import { deleteEmailTemplate, findEmailTemplate, listEmailTemplates, upsertEmail
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications/application/notify";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 /**
  * The email editor (Admin → Emails): each email's subject and message, in the company's
@@ -100,9 +101,18 @@ export async function getEmailForAdmin(ctx: ServiceContext, actor: Actor, type: 
  * The email as it would go out with `draft`, filled with made-up data and the company's
  * accent. Saves and sends nothing.
  *
- * @throws DomainError `forbidden`, `not_found` or `invalid_input` (as {@link saveEmailCopy}).
+ * Refused (as an `err`) with `forbidden`, `not_found` or `invalid_input` (as {@link saveEmailCopy}).
  */
-export async function previewEmail(
+export function previewEmail(
+  ctx: ServiceContext,
+  actor: Actor,
+  type: string,
+  draft: { subject: string; message: string },
+): Promise<ServiceResult<EmailContent>> {
+  return attempt(() => renderPreview(ctx, actor, type, draft));
+}
+
+async function renderPreview(
   ctx: ServiceContext,
   actor: Actor,
   type: string,
@@ -125,11 +135,20 @@ function payload(kind: NotificationKind, copy: EmailCopy | null): Unattributed<E
  *
  * Records `email_template.updated` (or `.reset`), with the words before and after.
  *
- * @returns The copy now in force (`null` fields are the defaults).
- * @throws DomainError `forbidden`, `not_found`, `no_company`, or `invalid_input` with the
- *   field (`subject` or `message`) that is too long or names a variable the email does not have.
+ * @returns The copy now in force (`null` fields are the defaults). Refused (as an `err`)
+ *   with `forbidden`, `not_found`, `no_company`, or `invalid_input` with the field
+ *   (`subject` or `message`) that is too long or names a variable the email does not have.
  */
-export async function saveEmailCopy(
+export function saveEmailCopy(
+  ctx: ServiceContext,
+  actor: Actor,
+  type: string,
+  input: { subject: string; message: string },
+): Promise<ServiceResult<EmailCopy>> {
+  return attempt(() => storeEmailCopy(ctx, actor, type, input));
+}
+
+async function storeEmailCopy(
   ctx: ServiceContext,
   actor: Actor,
   type: string,
@@ -139,7 +158,7 @@ export async function saveEmailCopy(
   const kind = kindOf(type);
   const copy = normalizeFor(kind, input);
   if (copy.subject === null && copy.message === null) {
-    await resetEmailCopy(ctx, actor, kind);
+    await clearEmailCopy(ctx, actor, kind);
     return copy;
   }
   return inTransaction(ctx, actor.companyId, async (tx) => {
@@ -159,9 +178,13 @@ export async function saveEmailCopy(
  * Puts one email back to its default words. Doing it to an email already on its
  * defaults records nothing; otherwise records `email_template.reset`.
  *
- * @throws DomainError `forbidden`, `not_found` or `no_company`.
+ * Refused (as an `err`) with `forbidden`, `not_found` or `no_company`.
  */
-export async function resetEmailCopy(ctx: ServiceContext, actor: Actor, type: string): Promise<void> {
+export function resetEmailCopy(ctx: ServiceContext, actor: Actor, type: string): Promise<ServiceResult<void>> {
+  return attempt(() => clearEmailCopy(ctx, actor, type));
+}
+
+async function clearEmailCopy(ctx: ServiceContext, actor: Actor, type: string): Promise<void> {
   assertCanAdminister(actor);
   const kind = kindOf(type);
   await inTransaction(ctx, actor.companyId, async (tx) => {

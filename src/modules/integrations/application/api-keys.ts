@@ -34,6 +34,7 @@ import { inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
 import { CROSS_COMPANY, crossCompany } from "@/db/tenant-scope";
 import type { ApiKeyDto } from "@/modules/integrations/application/dto";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 /** `last_used_at` is written at most once per this window per key. */
 export const KEY_USE_STAMP_MS = 60_000;
@@ -68,9 +69,13 @@ export async function listApiKeys(ctx: ServiceContext, actor: Actor) {
  *
  * Takes the company lock, so the {@link MAX_API_KEYS} cap holds under concurrency.
  *
- * @throws DomainError `forbidden`, `invalid_input` (name), or `limit_reached`.
+ * @returns `err` `forbidden`, `invalid_input` (name), or `limit_reached`.
  */
-export async function createApiKey(ctx: ServiceContext, actor: Actor, input: { name: string }): Promise<{ key: string; apiKey: ApiKeyDto }> {
+export function createApiKey(ctx: ServiceContext, actor: Actor, input: { name: string }): Promise<ServiceResult<{ key: string; apiKey: ApiKeyDto }>> {
+  return attempt(() => createKey(ctx, actor, input));
+}
+
+async function createKey(ctx: ServiceContext, actor: Actor, input: { name: string }): Promise<{ key: string; apiKey: ApiKeyDto }> {
   assertCanAdminister(actor);
   const name = normalizeApiKeyName(input.name);
   const generated = generateApiKey();
@@ -103,10 +108,13 @@ export async function createApiKey(ctx: ServiceContext, actor: Actor, input: { n
  * Revokes a key at once: its next request gets 401. Revoking a revoked key changes and
  * records nothing.
  *
- * @returns Whether it was live.
- * @throws DomainError `forbidden` or `not_found`.
+ * @returns Whether it was live; `err` `forbidden` or `not_found`.
  */
-export async function revokeApiKey(ctx: ServiceContext, actor: Actor, id: string): Promise<boolean> {
+export function revokeApiKey(ctx: ServiceContext, actor: Actor, id: string): Promise<ServiceResult<boolean>> {
+  return attempt(() => revokeKey(ctx, actor, id));
+}
+
+async function revokeKey(ctx: ServiceContext, actor: Actor, id: string): Promise<boolean> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   return inTransaction(ctx, actor.companyId, async (tx) => {

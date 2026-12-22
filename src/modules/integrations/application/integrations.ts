@@ -12,6 +12,7 @@ import type { ServiceContext } from "@/server/context";
 import type { Adapter, AdapterContext } from "@/modules/integrations/application/integrations/adapter";
 import { assertActiveAdmin } from "@/modules/audit/recording";
 import { applyInboundSync, type InboundSyncResult } from "@/modules/integrations/application/inbound-sync";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 /** The longest a health check may take before the screen reports it as not responding. */
 export const HEALTH_CHECK_TIMEOUT_MS = 5_000;
@@ -74,11 +75,15 @@ export async function listAdapters(ctx: ServiceContext, actor: Actor): Promise<A
  * {@link SYNC_READ_TIMEOUT_MS}) and again inside every write transaction, so one demoted
  * or deactivated meanwhile writes nothing more.
  *
- * @throws DomainError `forbidden` (not, or no longer, an active admin), `not_found` (no such adapter, or
- *   it syncs nothing), or whatever the apply step throws. An adapter that fails or times
- *   out while reading throws its own error, which the caller logs.
+ * @returns `err` `forbidden` (not, or no longer, an active admin), `not_found` (no such
+ *   adapter, or it syncs nothing), or whatever the apply step refuses with. An adapter that
+ *   fails or times out while reading throws its own error, which the caller logs.
  */
-export async function syncAdapterNow(ctx: ServiceContext, actor: Actor, adapterId: string): Promise<InboundSyncResult> {
+export function syncAdapterNow(ctx: ServiceContext, actor: Actor, adapterId: string): Promise<ServiceResult<InboundSyncResult>> {
+  return attempt(() => syncAdapter(ctx, actor, adapterId));
+}
+
+async function syncAdapter(ctx: ServiceContext, actor: Actor, adapterId: string): Promise<InboundSyncResult> {
   await assertActiveAdmin(ctx.db, actor);
   const adapter = ctx.adapters.get(adapterId);
   if (!adapter || !(adapter.syncUsers || adapter.syncBalances)) throw new DomainError("not_found");

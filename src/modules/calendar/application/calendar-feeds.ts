@@ -35,6 +35,7 @@ import { inTransaction } from "@/modules/notifications";
 import { scopeOf } from "@/modules/calendar/application/calendar-scope";
 import { withCompany } from "@/server/tenant";
 import { scopeTransaction } from "@/db/tenant-scope";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 /** A live feed as its owner sees it. The link itself is never shown again after issue. */
 export interface FeedSummary {
@@ -144,10 +145,14 @@ export async function shouldSuggestCalendarFeed(ctx: ServiceContext, actor: Acto
  * `calendar_feed.issued`) in the same transaction; neither carries the token.
  *
  * @returns The token and its full URL. This is the only time either exists outside
- *   the caller's hands; show it once.
- * @throws DomainError `invalid_input` (unknown kind) or `forbidden` (inactive member).
+ *   the caller's hands; show it once. `err` `invalid_input` (unknown kind) or `forbidden`
+ *   (inactive member).
  */
-export async function issueCalendarFeed(ctx: ServiceContext, actor: Actor, kind: FeedKind): Promise<{ token: string; url: string; feed: FeedSummary }> {
+export function issueCalendarFeed(ctx: ServiceContext, actor: Actor, kind: FeedKind): Promise<ServiceResult<{ token: string; url: string; feed: FeedSummary }>> {
+  return attempt(() => issueFeed(ctx, actor, kind));
+}
+
+async function issueFeed(ctx: ServiceContext, actor: Actor, kind: FeedKind): Promise<{ token: string; url: string; feed: FeedSummary }> {
   if (!isFeedKind(kind)) throw new DomainError("invalid_input");
   return asMember(ctx, actor, async (tx) => {
     const now = ctx.now();
@@ -166,10 +171,14 @@ export async function issueCalendarFeed(ctx: ServiceContext, actor: Actor, kind:
 /**
  * Turns off the actor's live feed of `kind`: its link answers 404 from now on.
  *
- * @returns `false` when there was no live link (nothing changes or is recorded).
- * @throws DomainError `invalid_input` (unknown kind) or `forbidden` (inactive member).
+ * @returns `false` when there was no live link (nothing changes or is recorded); `err`
+ *   `invalid_input` (unknown kind) or `forbidden` (inactive member).
  */
-export async function revokeCalendarFeed(ctx: ServiceContext, actor: Actor, kind: FeedKind): Promise<boolean> {
+export function revokeCalendarFeed(ctx: ServiceContext, actor: Actor, kind: FeedKind): Promise<ServiceResult<boolean>> {
+  return attempt(() => revokeFeed(ctx, actor, kind));
+}
+
+async function revokeFeed(ctx: ServiceContext, actor: Actor, kind: FeedKind): Promise<boolean> {
   if (!isFeedKind(kind)) throw new DomainError("invalid_input");
   return asMember(ctx, actor, async (tx) => {
     const old = await revokeLiveFeed(tx, { userId: actor.id, kind }, ctx.now());

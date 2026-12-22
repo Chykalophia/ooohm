@@ -71,7 +71,7 @@ describe("REST API v1", { skip }, () => {
   async function companyWithKey() {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { managerKey: "boss" }, ben: { managerKey: "boss" }, cy: { managerKey: "boss" } });
     const ctx = createTestContext(t.db, { now: new Date("2026-11-02T15:00:00Z") });
-    const { key, apiKey } = await createApiKey(ctx, co.people.boss, { name: "test" });
+    const { key, apiKey } = await unwrapped(createApiKey(ctx, co.people.boss, { name: "test" }));
     return { co, ctx, key, keyId: apiKey.id };
   }
 
@@ -84,7 +84,7 @@ describe("REST API v1", { skip }, () => {
       await call("/api/v1/users", "ooohm_short"),
       await call("/api/v1/users", "ooohm_" + "B".repeat(43)),
     ];
-    await revokeApiKey(ctx, co.people.boss, keyId);
+    await unwrapped(revokeApiKey(ctx, co.people.boss, keyId));
     answers.push(await call("/api/v1/users", key));
     for (const a of answers) {
       assert.equal(a.status, 401);
@@ -97,7 +97,7 @@ describe("REST API v1", { skip }, () => {
 
   test("429 with Retry-After per key; another key is unaffected; the window resets", async () => {
     const { co, ctx, key } = await companyWithKey();
-    const { key: second } = await createApiKey(ctx, co.people.boss, { name: "second" });
+    const { key: second } = await unwrapped(createApiKey(ctx, co.people.boss, { name: "second" }));
     const clock = { now: 0 };
     const limits = {
       perKey: createRateLimiter({ limit: REQUESTS_PER_KEY_PER_MINUTE, windowMs: 60_000, now: () => clock.now }),
@@ -388,7 +388,7 @@ describe("REST API v1", { skip }, () => {
 
   test("the OpenAPI document declares every status and error code the handler actually answers with", async () => {
     const { co, ctx, key } = await companyWithKey();
-    const { key: writeOnly, apiKey } = await createApiKey(ctx, co.people.boss, { name: "write only" });
+    const { key: writeOnly, apiKey } = await unwrapped(createApiKey(ctx, co.people.boss, { name: "write only" }));
     await t.db.update(schema.apiKeys).set({ scopes: ["write"] }).where(eq(schema.apiKeys.id, apiKey.id));
     const produced: { status: number; code: string }[] = [];
     const call = async (credential: string | null, work: (client: ApiClient) => Promise<unknown>, limits = freshLimits()) => {

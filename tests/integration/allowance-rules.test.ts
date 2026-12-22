@@ -37,9 +37,9 @@ describe("allowance rules by department and level", { skip }, () => {
     const ctx = createTestContext(t.db, { now: NOW });
     const { boss } = co.people;
     const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 15 });
-    const dev = await createDepartment(ctx, boss, "Dev");
-    const senior = await createLevel(ctx, boss, "Senior");
-    const intern = await createLevel(ctx, boss, "Intern");
+    const dev = await unwrapped(createDepartment(ctx, boss, "Dev"));
+    const senior = await unwrapped(createLevel(ctx, boss, "Senior"));
+    const intern = await unwrapped(createLevel(ctx, boss, "Intern"));
     await place(co.people.ana.id, dev.id, senior.id);
     await place(co.people.ivy.id, dev.id, intern.id);
     return { co, ctx, vac, dev, senior, intern };
@@ -61,19 +61,19 @@ describe("allowance rules by department and level", { skip }, () => {
     const ctx = createTestContext(t.db, { now: NOW });
     const { boss, ana } = co.people;
 
-    const lead = await createLevel(ctx, boss, "  Lead ");
+    const lead = await unwrapped(createLevel(ctx, boss, "  Lead "));
     assert.equal(lead.name, "Lead");
-    await rejectsWith(createLevel(ctx, boss, "LEAD"), "already_exists");
-    await renameLevel(ctx, boss, lead.id, "Principal");
+    await rejectsWith(unwrapped(createLevel(ctx, boss, "LEAD")), "already_exists");
+    await unwrapped(renameLevel(ctx, boss, lead.id, "Principal"));
     await place(ana.id, null, lead.id);
     assert.deepEqual(
       (await listLevelsForAdmin(ctx, boss)).map((l) => [l.name, l.members]),
       [["Principal", 1]],
     );
-    await rejectsWith(deleteLevel(ctx, boss, lead.id), "level_not_empty");
+    await rejectsWith(unwrapped(deleteLevel(ctx, boss, lead.id)), "level_not_empty");
     await place(ana.id, null, null);
-    await deleteLevel(ctx, boss, lead.id);
-    await rejectsWith(createLevel(ctx, ana, "Nope"), "forbidden");
+    await unwrapped(deleteLevel(ctx, boss, lead.id));
+    await rejectsWith(unwrapped(createLevel(ctx, ana, "Nope")), "forbidden");
 
     assert.deepEqual(
       (await companyEvents(t.db, co.companyId, "level.")).map((e) => [e.type, e.payload]),
@@ -90,16 +90,16 @@ describe("allowance rules by department and level", { skip }, () => {
     const { co, ctx, vac, dev, senior, intern } = await seed();
     const { boss, ana, ivy, bo } = co.people;
 
-    await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 });
-    await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: null, levelId: intern.id, days: 10 });
+    await unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 }));
+    await unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: null, levelId: intern.id, days: 10 }));
 
     assert.equal(await allowanceOf(ctx, ana, vac), 20, "senior in Dev: the department's rule");
     assert.equal(await allowanceOf(ctx, ivy, vac), 10, "intern in Dev: the level's rule is more specific");
     assert.equal(await allowanceOf(ctx, bo, vac), 15, "outside both: the type's default");
 
-    await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: null, levelId: senior.id, days: 22 });
+    await unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: null, levelId: senior.id, days: 22 }));
     assert.equal(await allowanceOf(ctx, ana, vac), 22, "senior: the level's rule beats the department's");
-    await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: senior.id, days: 25 });
+    await unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: senior.id, days: 25 }));
     assert.equal(await allowanceOf(ctx, ana, vac), 25, "senior in Dev: department and level beat both");
 
     const rules = await listAllowanceRulesForAdmin(ctx, boss, vac);
@@ -124,11 +124,11 @@ describe("allowance rules by department and level", { skip }, () => {
     const { co, ctx, vac, dev } = await seed();
     const { boss, ana } = co.people;
 
-    const first = await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 });
-    const again = await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 22.5 });
+    const first = await unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 }));
+    const again = await unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 22.5 }));
     assert.equal(again.id, first.id);
     assert.equal(await allowanceOf(ctx, ana, vac), 22.5);
-    await removeAllowanceRule(ctx, boss, first.id);
+    await unwrapped(removeAllowanceRule(ctx, boss, first.id));
     assert.equal(await allowanceOf(ctx, ana, vac), 15);
 
     assert.deepEqual(
@@ -160,7 +160,7 @@ describe("allowance rules by department and level", { skip }, () => {
     await setAllowance(t.db, { userId: ana.id, leaveTypeId: vac, year: 2025, days: 15 });
     await setAllowance(t.db, { userId: ana.id, leaveTypeId: vac, year: 2027, days: 15 });
 
-    const result = await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 });
+    const result = await unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 }));
     assert.equal(result.allowancesUpdated, 2);
     const days = async (userId: string, year: number) =>
       (await allowancesOf(t.db, userId)).find((a) => a.leaveTypeId === vac && a.year === year)?.days;
@@ -176,26 +176,26 @@ describe("allowance rules by department and level", { skip }, () => {
     const balance = firstRow(await companyEvents(t.db, co.companyId, "balance.adjusted"));
     assert.equal((balance.payload as { reason: string }).reason, "allowance_rule");
 
-    await removeAllowanceRule(ctx, boss, result.id);
+    await unwrapped(removeAllowanceRule(ctx, boss, result.id));
     assert.equal(await days(ana.id, 2026), 15, "back to the default with the rule gone");
   });
 
   test("moving someone to another department or level moves their default-following rows", async () => {
     const { co, ctx, vac, dev, senior } = await seed();
     const { boss, bo } = co.people;
-    await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 });
-    await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: senior.id, days: 25 });
+    await unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 }));
+    await unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: senior.id, days: 25 }));
     await setAllowance(t.db, { userId: bo.id, leaveTypeId: vac, year: 2026, days: 15 });
 
     const person = { name: "Bo", managerId: null, role: "employee", canSelfApprove: false };
-    await updatePerson(ctx, boss, bo.id, { ...person, departmentId: dev.id, levelId: null });
+    await unwrapped(updatePerson(ctx, boss, bo.id, { ...person, departmentId: dev.id, levelId: null }));
     const row = () =>
       t.db
         .select({ days: schema.allowances.days })
         .from(schema.allowances)
         .where(and(eq(schema.allowances.userId, bo.id), eq(schema.allowances.leaveTypeId, vac), eq(schema.allowances.year, 2026)));
     assert.deepEqual(await row(), [{ days: 20 }]);
-    await updatePerson(ctx, boss, bo.id, { ...person, departmentId: dev.id, levelId: senior.id });
+    await unwrapped(updatePerson(ctx, boss, bo.id, { ...person, departmentId: dev.id, levelId: senior.id }));
     assert.deepEqual(await row(), [{ days: 25 }]);
     const updates = (await companyAudit(t.db, co.companyId, "user.updated")).filter((a) => a.subjectUserId === bo.id);
     assert.deepEqual(
@@ -210,20 +210,20 @@ describe("allowance rules by department and level", { skip }, () => {
       events.map((e) => (e.payload as { levelId: string | null }).levelId),
       [null, senior.id],
     );
-    await rejectsWith(updatePerson(ctx, boss, bo.id, { ...person, departmentId: dev.id, levelId: ZERO_UUID }), "invalid_input");
+    await rejectsWith(unwrapped(updatePerson(ctx, boss, bo.id, { ...person, departmentId: dev.id, levelId: ZERO_UUID })), "invalid_input");
   });
 
   test("deleting a level or department records the removal of its rules; a deleted person no longer holds a level", async () => {
     const { co, ctx, vac, dev, senior, intern } = await seed();
     const { boss, ana, ivy } = co.people;
-    const forLevel = await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: null, levelId: intern.id, days: 10 });
-    const forDept = await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 });
+    const forLevel = await unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: null, levelId: intern.id, days: 10 }));
+    const forDept = await unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 }));
 
-    await deactivatePerson(ctx, boss, ivy.id);
-    await deletePerson(ctx, boss, ivy.id, { mode: "records_kept", confirmName: "Ivy" });
-    await deleteLevel(ctx, boss, intern.id);
+    await unwrapped(deactivatePerson(ctx, boss, ivy.id));
+    await unwrapped(deletePerson(ctx, boss, ivy.id, { mode: "records_kept", confirmName: "Ivy" }));
+    await unwrapped(deleteLevel(ctx, boss, intern.id));
     await place(ana.id, null, senior.id);
-    await deleteDepartment(ctx, boss, dev.id);
+    await unwrapped(deleteDepartment(ctx, boss, dev.id));
 
     const removed = await companyEvents(t.db, co.companyId, "allowance_rule.removed");
     assert.deepEqual(
@@ -237,7 +237,7 @@ describe("allowance rules by department and level", { skip }, () => {
   test("the year rollover gives new rows from the rules", async () => {
     const { co, vac, dev } = await seed();
     const { boss, ana, bo } = co.people;
-    await setAllowanceRule(createTestContext(t.db, { now: NOW }), boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 });
+    await unwrapped(setAllowanceRule(createTestContext(t.db, { now: NOW }), boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 }));
     await runYearRollover(createTestContext(t.db, { now: new Date("2027-01-02T12:00:00Z") }));
     const days = async (userId: string) => (await allowancesOf(t.db, userId)).find((a) => a.leaveTypeId === vac && a.year === 2027)?.days;
     assert.equal(await days(ana.id), 20);
@@ -247,15 +247,15 @@ describe("allowance rules by department and level", { skip }, () => {
   test("rules need a department or level of the company and days in tenths; only admins set them", async () => {
     const { co, ctx, vac, dev } = await seed();
     const other = await seedCompany(t.db, { stranger: { role: "admin" } });
-    const otherDept = await createDepartment(createTestContext(t.db), other.people.stranger, "Elsewhere");
+    const otherDept = await unwrapped(createDepartment(createTestContext(t.db), other.people.stranger, "Elsewhere"));
     const { boss, ana } = co.people;
 
-    await rejectsWith(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: null, levelId: null, days: 5 }), "invalid_input");
-    await rejectsWith(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 1.25 }), "invalid_input");
-    await rejectsWith(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: otherDept.id, levelId: null, days: 5 }), "not_found");
-    await rejectsWith(setAllowanceRule(ctx, boss, { leaveTypeId: other.pto, departmentId: dev.id, levelId: null, days: 5 }), "not_found");
-    await rejectsWith(setAllowanceRule(ctx, ana, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 5 }), "forbidden");
-    await rejectsWith(removeAllowanceRule(ctx, boss, ZERO_UUID), "not_found");
+    await rejectsWith(unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: null, levelId: null, days: 5 })), "invalid_input");
+    await rejectsWith(unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 1.25 })), "invalid_input");
+    await rejectsWith(unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: otherDept.id, levelId: null, days: 5 })), "not_found");
+    await rejectsWith(unwrapped(setAllowanceRule(ctx, boss, { leaveTypeId: other.pto, departmentId: dev.id, levelId: null, days: 5 })), "not_found");
+    await rejectsWith(unwrapped(setAllowanceRule(ctx, ana, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 5 })), "forbidden");
+    await rejectsWith(unwrapped(removeAllowanceRule(ctx, boss, ZERO_UUID)), "not_found");
     assert.equal((await companyAudit(t.db, co.companyId, "allowance_rule.")).length, 0);
   });
 });

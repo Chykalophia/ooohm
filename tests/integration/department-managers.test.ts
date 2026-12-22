@@ -38,7 +38,7 @@ describe("department managers", { skip }, () => {
       out: {},
     });
     const ctx = createTestContext(t.db, { now: NOW });
-    const design = await createDepartment(ctx, co.people.boss, "Design");
+    const design = await unwrapped(createDepartment(ctx, co.people.boss, "Design"));
     for (const key of ["ana", "bo"] as const) {
       await t.db.update(schema.user).set({ departmentId: design.id }).where(eq(schema.user.id, co.people[key].id));
     }
@@ -56,16 +56,16 @@ describe("department managers", { skip }, () => {
     const { co, ctx, design } = await seed();
     const { boss, head } = co.people;
 
-    const set = await setDepartmentManager(ctx, boss, design.id, head.id);
+    const set = await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
     assert.equal(set.managerId, head.id);
-    await setDepartmentManager(ctx, boss, design.id, head.id);
+    await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
     const listed = firstRow(await listDepartmentsForAdmin(ctx, boss));
     assert.deepEqual(
       { id: listed.id, managerId: listed.managerId, managerName: listed.managerName },
       { id: design.id, managerId: head.id, managerName: "Head" },
     );
 
-    const cleared = await setDepartmentManager(ctx, boss, design.id, null);
+    const cleared = await unwrapped(setDepartmentManager(ctx, boss, design.id, null));
     assert.equal(cleared.managerId, null);
 
     const audit = await companyAudit(t.db, co.companyId, "department.manager");
@@ -94,19 +94,19 @@ describe("department managers", { skip }, () => {
     const { boss, head, out } = co.people;
     await t.db.update(schema.user).set({ isActive: false }).where(eq(schema.user.id, out.id));
 
-    await rejectsWith(setDepartmentManager(ctx, boss, design.id, out.id), "invalid_manager");
-    await rejectsWith(setDepartmentManager(ctx, boss, design.id, other.people.stranger.id), "invalid_manager");
-    await rejectsWith(setDepartmentManager(ctx, boss, design.id, "nobody"), "invalid_manager");
-    await rejectsWith(setDepartmentManager(ctx, head, design.id, head.id), "forbidden");
-    await rejectsWith(setDepartmentManager(ctx, boss, ZERO_UUID, head.id), "not_found");
-    await rejectsWith(setDepartmentManager(ctx, boss, "not-a-uuid", head.id), "not_found");
+    await rejectsWith(unwrapped(setDepartmentManager(ctx, boss, design.id, out.id)), "invalid_manager");
+    await rejectsWith(unwrapped(setDepartmentManager(ctx, boss, design.id, other.people.stranger.id)), "invalid_manager");
+    await rejectsWith(unwrapped(setDepartmentManager(ctx, boss, design.id, "nobody")), "invalid_manager");
+    await rejectsWith(unwrapped(setDepartmentManager(ctx, head, design.id, head.id)), "forbidden");
+    await rejectsWith(unwrapped(setDepartmentManager(ctx, boss, ZERO_UUID, head.id)), "not_found");
+    await rejectsWith(unwrapped(setDepartmentManager(ctx, boss, "not-a-uuid", head.id)), "not_found");
     assert.equal((await companyAudit(t.db, co.companyId, "department.manager")).length, 0);
   });
 
   test("requests from people without a manager go to their department's manager, who may decide them", async () => {
     const { co, ctx, design } = await seed();
     const { boss, head, mgr, ana, bo } = co.people;
-    await setDepartmentManager(ctx, boss, design.id, head.id);
+    await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
 
     const fromAna = await unwrapped(submitLeaveRequest(ctx, ana, day(co.pto)));
     const fromBo = await unwrapped(submitLeaveRequest(ctx, bo, day(co.pto)));
@@ -125,16 +125,16 @@ describe("department managers", { skip }, () => {
   test("changing the department's manager re-routes its pending requests, and the old one can no longer decide them", async () => {
     const { co, ctx, design } = await seed();
     const { boss, head, mgr, ana, bo } = co.people;
-    await setDepartmentManager(ctx, boss, design.id, head.id);
+    await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
     const fromAna = await unwrapped(submitLeaveRequest(ctx, ana, day(co.pto)));
     const fromBo = await unwrapped(submitLeaveRequest(ctx, bo, day(co.pto)));
 
-    await setDepartmentManager(ctx, boss, design.id, null);
+    await unwrapped(setDepartmentManager(ctx, boss, design.id, null));
     assert.equal(await approverOf(fromAna.id), boss.id, "back to the admin fallback");
     assert.equal(await approverOf(fromBo.id), mgr.id, "untouched: bo has his own manager");
     await rejectsWith(unwrapped(decideLeaveRequest(ctx, head, { requestId: fromAna.id, decision: "approve" })), "forbidden");
 
-    await setDepartmentManager(ctx, boss, design.id, head.id);
+    await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
     assert.equal(await approverOf(fromAna.id), head.id);
     const reassigned = await companyAudit(t.db, co.companyId, "leave_request.reassigned");
     assert.equal(reassigned.length, 2);
@@ -143,38 +143,38 @@ describe("department managers", { skip }, () => {
   test("moving someone into or out of a department re-routes their pending requests", async () => {
     const { co, ctx, design } = await seed();
     const { boss, head, out } = co.people;
-    await setDepartmentManager(ctx, boss, design.id, head.id);
+    await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
     const req = await unwrapped(submitLeaveRequest(ctx, out, day(co.pto)));
     assert.equal(req.approverId, boss.id);
 
     const person = { name: "Out", managerId: null, role: "employee", canSelfApprove: false };
-    const moved = await updatePerson(ctx, boss, out.id, { ...person, departmentId: design.id });
+    const moved = await unwrapped(updatePerson(ctx, boss, out.id, { ...person, departmentId: design.id }));
     assert.equal(moved.requestsReassigned, 1);
     assert.equal(await approverOf(req.id), head.id);
 
-    await updatePerson(ctx, boss, out.id, { ...person, departmentId: null });
+    await unwrapped(updatePerson(ctx, boss, out.id, { ...person, departmentId: null }));
     assert.equal(await approverOf(req.id), boss.id);
   });
 
   test("deactivating a department manager hands their requests on", async () => {
     const { co, ctx, design } = await seed();
     const { boss, head, ana } = co.people;
-    await setDepartmentManager(ctx, boss, design.id, head.id);
+    await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
     const req = await unwrapped(submitLeaveRequest(ctx, ana, day(co.pto)));
 
-    const result = await deactivatePerson(ctx, boss, head.id);
+    const result = await unwrapped(deactivatePerson(ctx, boss, head.id));
     assert.equal(result.requestsReassigned, 1);
     assert.equal(await approverOf(req.id), boss.id);
-    const kept = await setDepartmentManager(ctx, boss, design.id, head.id);
+    const kept = await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
     assert.equal(kept.managerId, head.id, "saving the form unchanged keeps them, deactivated as they are");
-    await setDepartmentManager(ctx, boss, design.id, null);
-    await rejectsWith(setDepartmentManager(ctx, boss, design.id, head.id), "invalid_manager");
+    await unwrapped(setDepartmentManager(ctx, boss, design.id, null));
+    await rejectsWith(unwrapped(setDepartmentManager(ctx, boss, design.id, head.id)), "invalid_manager");
   });
 
   test("a department manager sees their department's leave details and can add time off for its people, nobody else's", async () => {
     const { co, ctx, design } = await seed();
     const { boss, head, bo, out } = co.people;
-    await setDepartmentManager(ctx, boss, design.id, head.id);
+    await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
 
     const page = await getTeamMember(ctx, head, bo.id);
     assert.ok(page.balances, "sees the balances of someone in their department");
@@ -191,10 +191,10 @@ describe("department managers", { skip }, () => {
   test("deleting a deactivated department manager clears them from the department, audited", async () => {
     const { co, ctx, design } = await seed();
     const { boss, head } = co.people;
-    await setDepartmentManager(ctx, boss, design.id, head.id);
-    await deactivatePerson(ctx, boss, head.id);
+    await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
+    await unwrapped(deactivatePerson(ctx, boss, head.id));
 
-    await deletePerson(ctx, boss, head.id, { mode: "records_kept", confirmName: "Head" });
+    await unwrapped(deletePerson(ctx, boss, head.id, { mode: "records_kept", confirmName: "Head" }));
     const listed = firstRow(await listDepartmentsForAdmin(ctx, boss));
     assert.equal(listed.managerId, null, "no tombstone left managing the department");
     const audit = await companyAudit(t.db, co.companyId, "department.manager");

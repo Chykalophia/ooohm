@@ -67,6 +67,7 @@ import { type BalanceSummary, loadAllowanceDefaults, summarizeBalances } from "@
 import { revokeFeedsOnDeactivation } from "@/modules/calendar";
 import { commitThenNotify, type Notification } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 /** Most invites (new or resent) one admin may send per {@link INVITE_WINDOW_MINUTES}. */
 export const INVITE_LIMIT = 30;
@@ -318,13 +319,17 @@ export async function getPersonDetail(ctx: ServiceContext, actor: Actor, userId:
  * invite-only. Inviting an admin re-routes any request an admin had routed to
  * themself for want of another admin (see {@link rerouteApprovals}).
  *
- * @returns The new person.
- * @throws DomainError `forbidden` (not an admin), `invalid_input`, `already_exists`
- *   (the email has an account, in this company or any other: the message does not say
- *   which), `invalid_manager`, or `rate_limited` (over {@link INVITE_LIMIT} invites
- *   in {@link INVITE_WINDOW_MINUTES} minutes).
+ * @returns `ok` with the new person, or `err` with `forbidden` (not an admin),
+ *   `invalid_input`, `already_exists` (the email has an account, in this company or any
+ *   other: the message does not say which), `invalid_manager`, or `rate_limited` (over
+ *   {@link INVITE_LIMIT} invites in {@link INVITE_WINDOW_MINUTES} minutes). A failure rolls
+ *   everything back first, and no email goes out.
  */
-export async function invitePerson(ctx: ServiceContext, actor: Actor, input: InviteInput): Promise<PersonRow> {
+export function invitePerson(ctx: ServiceContext, actor: Actor, input: InviteInput): Promise<ServiceResult<PersonRow>> {
+  return attempt(() => invite(ctx, actor, input));
+}
+
+async function invite(ctx: ServiceContext, actor: Actor, input: InviteInput): Promise<PersonRow> {
   assertCanAdminister(actor);
   const email = normalizeEmail(input.email);
   const fields = normalizePersonInput(input);
@@ -364,10 +369,14 @@ export async function invitePerson(ctx: ServiceContext, actor: Actor, input: Inv
  * Emails an active person a fresh sign-in link, as the invite did. Counts towards the
  * invite rate limit and is audited (`user.invite_resent`).
  *
- * @throws DomainError `forbidden` (not an admin, or the person is deactivated),
- *   `not_found`, or `rate_limited`.
+ * @returns `ok` with the person, or `err` with `forbidden` (not an admin, or the person is
+ *   deactivated), `not_found`, or `rate_limited`.
  */
-export async function resendInvite(ctx: ServiceContext, actor: Actor, userId: string): Promise<PersonRow> {
+export function resendInvite(ctx: ServiceContext, actor: Actor, userId: string): Promise<ServiceResult<PersonRow>> {
+  return attempt(() => resend(ctx, actor, userId));
+}
+
+async function resend(ctx: ServiceContext, actor: Actor, userId: string): Promise<PersonRow> {
   assertCanAdminister(actor);
   return commitThenNotify(ctx, actor.companyId, async (tx) => {
     const company = await beginAdminChange(tx, actor);
@@ -429,11 +438,16 @@ async function assertEditAllowed(tx: Transaction, actor: Actor, before: PersonRo
  * Each moved request writes `leave_request.reassigned` / `leave.reassigned`, and its
  * new approver gets a review email after commit.
  *
- * @returns The person after the change (unchanged, with nothing recorded, when nothing differs).
- * @throws DomainError `forbidden`, `not_found`, `invalid_input`, `invalid_manager`,
- *   `manager_cycle`, or `last_admin` (demoting the last active admin).
+ * @returns `ok` with the person after the change (unchanged, with nothing recorded, when
+ *   nothing differs), or `err` with `forbidden`, `not_found`, `invalid_input`,
+ *   `invalid_manager`, `manager_cycle`, or `last_admin` (demoting the last active admin).
+ *   A failure rolls everything back first.
  */
-export async function updatePerson(ctx: ServiceContext, actor: Actor, userId: string, input: PersonInput): Promise<PersonUpdateResult> {
+export function updatePerson(ctx: ServiceContext, actor: Actor, userId: string, input: PersonInput): Promise<ServiceResult<PersonUpdateResult>> {
+  return attempt(() => editPerson(ctx, actor, userId, input));
+}
+
+async function editPerson(ctx: ServiceContext, actor: Actor, userId: string, input: PersonInput): Promise<PersonUpdateResult> {
   assertCanAdminister(actor);
   const fields = normalizePersonInput(input);
   return commitThenNotify(ctx, actor.companyId, async (tx) => {
@@ -509,10 +523,15 @@ export interface DeactivationResult {
  *
  * Doing it again to someone already inactive changes and records nothing.
  *
- * @throws DomainError `forbidden`, `not_found`, `self_change_not_allowed` (the actor
- *   themself), or `last_admin`.
+ * @returns `ok` with what the deactivation did, or `err` with `forbidden`, `not_found`,
+ *   `self_change_not_allowed` (the actor themself), or `last_admin`. A failure rolls
+ *   everything back first.
  */
-export async function deactivatePerson(ctx: ServiceContext, actor: Actor, userId: string): Promise<DeactivationResult> {
+export function deactivatePerson(ctx: ServiceContext, actor: Actor, userId: string): Promise<ServiceResult<DeactivationResult>> {
+  return attempt(() => deactivate(ctx, actor, userId));
+}
+
+async function deactivate(ctx: ServiceContext, actor: Actor, userId: string): Promise<DeactivationResult> {
   assertCanAdminister(actor);
   assertNotSelfDeactivation(actor.id, userId);
   return commitThenNotify(ctx, actor.companyId, async (tx) => {
@@ -562,9 +581,13 @@ export async function deactivatePerson(ctx: ServiceContext, actor: Actor, userId
  *
  * Doing it to someone already active changes and records nothing.
  *
- * @throws DomainError `forbidden` or `not_found`.
+ * @returns `ok` with the person, or `err` with `forbidden` or `not_found`.
  */
-export async function reactivatePerson(ctx: ServiceContext, actor: Actor, userId: string): Promise<PersonRow> {
+export function reactivatePerson(ctx: ServiceContext, actor: Actor, userId: string): Promise<ServiceResult<PersonRow>> {
+  return attempt(() => reactivate(ctx, actor, userId));
+}
+
+async function reactivate(ctx: ServiceContext, actor: Actor, userId: string): Promise<PersonRow> {
   assertCanAdminister(actor);
   return commitThenNotify(ctx, actor.companyId, async (tx) => {
     await beginAdminChange(tx, actor);

@@ -158,7 +158,7 @@ describe("admin: email copy", { skip }, () => {
     const theirs = ctx.sent.find((m) => m.to === other.people.zed.email);
     assert.match(theirs?.subject ?? "", /^Kim asked for /);
 
-    await invitePerson(ctx, co.people.boss, { email: "new.person@example.com", name: "New Person", role: "employee", departmentId: null, managerId: null, canSelfApprove: false });
+    await unwrapped(invitePerson(ctx, co.people.boss, { email: "new.person@example.com", name: "New Person", role: "employee", departmentId: null, managerId: null, canSelfApprove: false }));
     await ctx.settle();
     const company = await t.db.query.companies.findFirst({ where: (c, { eq }) => eq(c.id, co.companyId) });
     assert.equal(ctx.sent.find((m) => m.to === "new.person@example.com")?.subject, `Welcome to ${company?.name}`);

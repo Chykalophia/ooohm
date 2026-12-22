@@ -76,7 +76,7 @@ describe("admin: people", { skip }, () => {
     const ctx = createTestContext(t.db);
 
     const input = invite({ departmentId: dept.id, managerId: co.people.mgr.id, role: "manager", canSelfApprove: true });
-    const person = await invitePerson(ctx, co.people.boss, input);
+    const person = await unwrapped(invitePerson(ctx, co.people.boss, input));
 
     const row = await userRow(t.db, person.id);
     assert.deepEqual(
@@ -141,11 +141,11 @@ describe("admin: people", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, mgr: { role: "manager" }, emp: {} });
     const ctx = createTestContext(t.db);
     for (const who of [co.people.mgr, co.people.emp]) {
-      await rejectsWith(invitePerson(ctx, who, invite()), "forbidden");
+      await rejectsWith(unwrapped(invitePerson(ctx, who, invite())), "forbidden");
     }
     // A session that still says admin but whose row was demoted is refused too.
     await t.db.update(schema.user).set({ role: "employee" }).where(eq(schema.user.id, co.people.boss.id));
-    await rejectsWith(invitePerson(ctx, co.people.boss, invite()), "forbidden");
+    await rejectsWith(unwrapped(invitePerson(ctx, co.people.boss, invite())), "forbidden");
     await ctx.settle();
     assert.equal(ctx.sent.length, 0);
     assert.equal((await t.db.select().from(schema.user).where(eq(schema.user.companyId, co.companyId))).length, 3);
@@ -156,10 +156,10 @@ describe("admin: people", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: {} });
     const other = await seedCompany(t.db, { stranger: {} });
     const ctx = createTestContext(t.db);
-    await rejectsWith(invitePerson(ctx, co.people.boss, invite({ email: co.people.ana.email.toUpperCase() })), "already_exists");
-    await rejectsWith(invitePerson(ctx, co.people.boss, invite({ email: other.people.stranger.email })), "already_exists");
-    await rejectsWith(invitePerson(ctx, co.people.boss, invite({ email: "not-an-email" })), "invalid_input");
-    await rejectsWith(invitePerson(ctx, co.people.boss, invite({ role: "owner" })), "invalid_input");
+    await rejectsWith(unwrapped(invitePerson(ctx, co.people.boss, invite({ email: co.people.ana.email.toUpperCase() }))), "already_exists");
+    await rejectsWith(unwrapped(invitePerson(ctx, co.people.boss, invite({ email: other.people.stranger.email }))), "already_exists");
+    await rejectsWith(unwrapped(invitePerson(ctx, co.people.boss, invite({ email: "not-an-email" }))), "invalid_input");
+    await rejectsWith(unwrapped(invitePerson(ctx, co.people.boss, invite({ role: "owner" }))), "invalid_input");
   });
 
   test("an invite cannot reach into another company for a manager or department", async () => {
@@ -167,19 +167,19 @@ describe("admin: people", { skip }, () => {
     const other = await seedCompany(t.db, { theirs: { role: "manager" } });
     const theirDept = firstRow(await t.db.insert(schema.departments).values({ companyId: other.companyId, name: "Theirs" }).returning());
     const ctx = createTestContext(t.db);
-    await rejectsWith(invitePerson(ctx, co.people.boss, invite({ managerId: other.people.theirs.id })), "invalid_manager");
-    await rejectsWith(invitePerson(ctx, co.people.boss, invite({ departmentId: theirDept.id })), "invalid_input");
+    await rejectsWith(unwrapped(invitePerson(ctx, co.people.boss, invite({ managerId: other.people.theirs.id }))), "invalid_manager");
+    await rejectsWith(unwrapped(invitePerson(ctx, co.people.boss, invite({ departmentId: theirDept.id }))), "invalid_input");
   });
 
   test(`invites are limited to ${INVITE_LIMIT} an hour per admin, resends included; another admin is not affected`, async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, other: { role: "admin" } });
     const ctx = createTestContext(t.db);
     let last;
-    for (let i = 0; i < INVITE_LIMIT - 1; i++) last = await invitePerson(ctx, co.people.boss, invite());
-    await resendInvite(ctx, co.people.boss, last!.id);
-    await rejectsWith(invitePerson(ctx, co.people.boss, invite()), "rate_limited");
-    await rejectsWith(resendInvite(ctx, co.people.boss, last!.id), "rate_limited");
-    await invitePerson(ctx, co.people.other, invite());
+    for (let i = 0; i < INVITE_LIMIT - 1; i++) last = await unwrapped(invitePerson(ctx, co.people.boss, invite()));
+    await unwrapped(resendInvite(ctx, co.people.boss, last!.id));
+    await rejectsWith(unwrapped(invitePerson(ctx, co.people.boss, invite())), "rate_limited");
+    await rejectsWith(unwrapped(resendInvite(ctx, co.people.boss, last!.id)), "rate_limited");
+    await unwrapped(invitePerson(ctx, co.people.other, invite()));
   });
 
   test("a failed sign-in link or send is logged without the address and never fails the invite", async () => {
@@ -189,7 +189,7 @@ describe("admin: people", { skip }, () => {
         throw new Error("auth is down");
       },
     });
-    const person = await invitePerson(ctx, co.people.boss, invite());
+    const person = await unwrapped(invitePerson(ctx, co.people.boss, invite()));
     const logged = await captureStderr(() => ctx.settle());
     const line = JSON.parse(logged.find((l) => l.includes("invite_email_failed")) ?? "{}");
     assert.equal(line.userId, person.id);
@@ -201,7 +201,7 @@ describe("admin: people", { skip }, () => {
   test("resend emails a fresh link to an active person and is audited; never to a deactivated one", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: {}, gone: { isActive: false } });
     const ctx = createTestContext(t.db);
-    await resendInvite(ctx, co.people.boss, co.people.ana.id);
+    await unwrapped(resendInvite(ctx, co.people.boss, co.people.ana.id));
     await ctx.settle();
     assert.deepEqual(
       ctx.sent.map((m) => [m.to, subjectOf(m)]),
@@ -217,10 +217,10 @@ describe("admin: people", { skip }, () => {
       ["user.invite_resent"],
     );
 
-    await rejectsWith(resendInvite(ctx, co.people.boss, co.people.gone.id), "forbidden");
-    await rejectsWith(resendInvite(ctx, co.people.ana, co.people.boss.id), "forbidden");
+    await rejectsWith(unwrapped(resendInvite(ctx, co.people.boss, co.people.gone.id)), "forbidden");
+    await rejectsWith(unwrapped(resendInvite(ctx, co.people.ana, co.people.boss.id)), "forbidden");
     const other = await seedCompany(t.db, { x: {} });
-    await rejectsWith(resendInvite(ctx, co.people.boss, other.people.x.id), "not_found");
+    await rejectsWith(unwrapped(resendInvite(ctx, co.people.boss, other.people.x.id)), "not_found");
   });
 
   test("editing a person records exactly what changed; saving the same values records nothing", async () => {
@@ -229,7 +229,7 @@ describe("admin: people", { skip }, () => {
     const ctx = createTestContext(t.db);
     const { ana } = co.people;
 
-    const { person: edited } = await updatePerson(
+    const { person: edited } = await unwrapped(updatePerson(
       ctx,
       co.people.boss,
       ana.id,
@@ -240,17 +240,17 @@ describe("admin: people", { skip }, () => {
         role: "manager",
         canSelfApprove: true,
       }),
-    );
+    ));
     assert.deepEqual(
       [edited.name, edited.departmentId, edited.managerId, edited.role, edited.canSelfApprove],
       ["Ana Smith", dept.id, co.people.mgr.id, "manager", true],
     );
-    await updatePerson(
+    await unwrapped(updatePerson(
       ctx,
       co.people.boss,
       ana.id,
       editOf(edited, { departmentId: dept.id, managerId: co.people.mgr.id, role: "manager", canSelfApprove: true }),
-    );
+    ));
 
     const audit = await companyAudit(t.db, co.companyId);
     assert.equal(audit.length, 1, "the second save changed nothing");
@@ -275,12 +275,12 @@ describe("admin: people", { skip }, () => {
     const other = await seedCompany(t.db, { x: {} });
     const ctx = createTestContext(t.db);
     const { boss, mgr, ana } = co.people;
-    await rejectsWith(updatePerson(ctx, mgr, ana.id, editOf(ana)), "forbidden");
-    await rejectsWith(updatePerson(ctx, boss, other.people.x.id, editOf(other.people.x)), "not_found");
-    await rejectsWith(updatePerson(ctx, boss, mgr.id, editOf(mgr, { role: "manager", managerId: ana.id })), "manager_cycle");
-    await rejectsWith(updatePerson(ctx, boss, ana.id, editOf(ana, { managerId: ana.id })), "invalid_manager");
-    await rejectsWith(updatePerson(ctx, boss, ana.id, editOf(ana, { managerId: co.people.gone.id })), "invalid_manager");
-    await rejectsWith(updatePerson(ctx, boss, ana.id, editOf(ana, { managerId: other.people.x.id })), "invalid_manager");
+    await rejectsWith(unwrapped(updatePerson(ctx, mgr, ana.id, editOf(ana))), "forbidden");
+    await rejectsWith(unwrapped(updatePerson(ctx, boss, other.people.x.id, editOf(other.people.x))), "not_found");
+    await rejectsWith(unwrapped(updatePerson(ctx, boss, mgr.id, editOf(mgr, { role: "manager", managerId: ana.id }))), "manager_cycle");
+    await rejectsWith(unwrapped(updatePerson(ctx, boss, ana.id, editOf(ana, { managerId: ana.id }))), "invalid_manager");
+    await rejectsWith(unwrapped(updatePerson(ctx, boss, ana.id, editOf(ana, { managerId: co.people.gone.id }))), "invalid_manager");
+    await rejectsWith(unwrapped(updatePerson(ctx, boss, ana.id, editOf(ana, { managerId: other.people.x.id }))), "invalid_manager");
     assert.deepEqual(await companyAudit(t.db, co.companyId), []);
 
     const { managers } = await getPersonFormOptions(ctx, boss, mgr.id);
@@ -291,21 +291,21 @@ describe("admin: people", { skip }, () => {
     await t.db.update(schema.user).set({ isActive: false }).where(eq(schema.user.id, mgr.id));
     const forAna = await getPersonFormOptions(ctx, boss, ana.id);
     assert.deepEqual(forAna.managers.map((m) => m.label).sort(), ["Boss", "Mgr (deactivated)"]);
-    const { person: renamed } = await updatePerson(ctx, boss, ana.id, editOf(ana, { name: "Ana B", managerId: mgr.id }));
+    const { person: renamed } = await unwrapped(updatePerson(ctx, boss, ana.id, editOf(ana, { name: "Ana B", managerId: mgr.id })));
     assert.equal(renamed.managerId, mgr.id, "an unchanged inactive manager is kept");
-    await rejectsWith(updatePerson(ctx, boss, co.people.gone.id, editOf(co.people.gone, { managerId: mgr.id })), "invalid_manager");
+    await rejectsWith(unwrapped(updatePerson(ctx, boss, co.people.gone.id, editOf(co.people.gone, { managerId: mgr.id }))), "invalid_manager");
   });
 
   test("the last active admin cannot demote themself; with a second admin they can", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, sleepy: { role: "admin", isActive: false } });
     const ctx = createTestContext(t.db);
     const { boss } = co.people;
-    await rejectsWith(updatePerson(ctx, boss, boss.id, editOf(boss, { role: "manager" })), "last_admin");
+    await rejectsWith(unwrapped(updatePerson(ctx, boss, boss.id, editOf(boss, { role: "manager" }))), "last_admin");
     assert.equal((await userRow(t.db, boss.id)).role, "admin", "an inactive admin does not count");
 
     const ctx2 = createTestContext(t.db);
-    const second = await invitePerson(ctx2, boss, invite({ role: "admin" }));
-    await updatePerson(ctx, boss, boss.id, editOf(boss, { role: "manager" }));
+    const second = await unwrapped(invitePerson(ctx2, boss, invite({ role: "admin" })));
+    await unwrapped(updatePerson(ctx, boss, boss.id, editOf(boss, { role: "manager" })));
     assert.equal((await userRow(t.db, boss.id)).role, "manager");
     assert.equal((await userRow(t.db, second.id)).role, "admin");
   });
@@ -315,8 +315,8 @@ describe("admin: people", { skip }, () => {
     const ctx = createTestContext(t.db);
     const { a1, a2 } = co.people;
     const results = await Promise.allSettled([
-      updatePerson(ctx, a1, a2.id, editOf(a2, { role: "employee" })),
-      updatePerson(ctx, a2, a1.id, editOf(a1, { role: "employee" })),
+      unwrapped(updatePerson(ctx, a1, a2.id, editOf(a2, { role: "employee" }))),
+      unwrapped(updatePerson(ctx, a2, a1.id, editOf(a1, { role: "employee" }))),
     ]);
     assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
     const admins = await t.db
@@ -348,7 +348,7 @@ describe("admin: people", { skip }, () => {
     ctx.sent.length = 0;
     assert.equal(anaRequest.approverId, mgr.id);
 
-    const result = await deactivatePerson(ctx, boss, mgr.id);
+    const result = await unwrapped(deactivatePerson(ctx, boss, mgr.id));
     assert.deepEqual([result.sessionsRevoked, result.feedsRevoked, result.requestsReassigned], [2, 2, 1]);
 
     assert.equal((await userRow(t.db, mgr.id)).isActive, false);
@@ -403,7 +403,7 @@ describe("admin: people", { skip }, () => {
     );
 
     // Again: nothing more happens or is recorded.
-    const again = await deactivatePerson(ctx, boss, mgr.id);
+    const again = await unwrapped(deactivatePerson(ctx, boss, mgr.id));
     assert.equal(again.requestsReassigned, 0);
     assert.equal((await companyAudit(t.db, co.companyId)).length, audit.length);
   });
@@ -422,21 +422,21 @@ describe("admin: people", { skip }, () => {
     await deleteWebhookEndpoint(ctx, leaver, gone.endpoint.id);
     await createWebhookEndpoint(ctx, boss, { ...hook, url: "https://hooks.example.com/c" });
 
-    const result = await deactivatePerson(ctx, boss, leaver.id);
+    const result = await unwrapped(deactivatePerson(ctx, boss, leaver.id));
     assert.deepEqual([result.liveApiKeysCreated, result.liveWebhookEndpointsCreated], [1, 1], "only theirs, only live ones");
     const key = firstRow(await t.db.select().from(schema.apiKeys).where(eq(schema.apiKeys.id, kept.apiKey.id)));
     assert.equal(key.revokedAt, null, "company keys are not revoked by a deactivation");
     assert.deepEqual(
       [
-        (await deactivatePerson(ctx, boss, leaver.id)).liveApiKeysCreated,
-        (await deactivatePerson(ctx, boss, leaver.id)).liveWebhookEndpointsCreated,
+        (await unwrapped(deactivatePerson(ctx, boss, leaver.id))).liveApiKeysCreated,
+        (await unwrapped(deactivatePerson(ctx, boss, leaver.id))).liveWebhookEndpointsCreated,
       ],
       [1, 1],
       "still reported when done again",
     );
 
     // Paired: someone who created nothing reports nothing.
-    const plain = await deactivatePerson(ctx, boss, emp.id);
+    const plain = await unwrapped(deactivatePerson(ctx, boss, emp.id));
     assert.deepEqual([plain.liveApiKeysCreated, plain.liveWebhookEndpointsCreated], [0, 0]);
   });
 
@@ -456,7 +456,7 @@ describe("admin: people", { skip }, () => {
     await ctx.settle();
     ctx.sent.length = 0;
 
-    const { requestsReassigned } = await updatePerson(ctx, a2, a1.id, editOf(a1, { role: "employee" }));
+    const { requestsReassigned } = await unwrapped(updatePerson(ctx, a2, a1.id, editOf(a1, { role: "employee" })));
     assert.equal(requestsReassigned, 1);
     const demoted: Actor = { ...a1, role: "employee" };
     await rejectsWith(unwrapped(decideLeaveRequest(ctx, demoted, { requestId: empRequest.id, decision: "approve" })), "forbidden");
@@ -505,10 +505,10 @@ describe("admin: people", { skip }, () => {
     const request = await unwrapped(submitLeaveRequest(ctx, ena, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" }));
     assert.equal(request.approverId, alice.id);
 
-    const renamed = await updatePerson(ctx, boss, ena.id, editOf(ena, { name: "Ena B", managerId: alice.id }));
+    const renamed = await unwrapped(updatePerson(ctx, boss, ena.id, editOf(ena, { name: "Ena B", managerId: alice.id })));
     assert.equal(renamed.requestsReassigned, 0, "the same manager: nothing moves");
 
-    const changed = await updatePerson(ctx, boss, ena.id, editOf(ena, { name: "Ena B", managerId: carol.id }));
+    const changed = await unwrapped(updatePerson(ctx, boss, ena.id, editOf(ena, { name: "Ena B", managerId: carol.id })));
     assert.equal(changed.requestsReassigned, 1);
     await rejectsWith(unwrapped(decideLeaveRequest(ctx, alice, { requestId: request.id, decision: "approve" })), "forbidden");
     assert.deepEqual((await decidable(ctx, alice)).items, [], "the old manager no longer sees it");
@@ -545,7 +545,7 @@ describe("admin: people", { skip }, () => {
     test("moves to their new manager, and they can no longer decide it", async () => {
       const { co, ctx, request } = await selfRouted({ mgr: { role: "manager" } });
       const { boss, mgr } = co.people;
-      const { requestsReassigned } = await updatePerson(ctx, boss, boss.id, editOf(boss, { role: "admin", managerId: mgr.id }));
+      const { requestsReassigned } = await unwrapped(updatePerson(ctx, boss, boss.id, editOf(boss, { role: "admin", managerId: mgr.id })));
       assert.equal(requestsReassigned, 1);
       assert.equal(await approverOf(request.id), mgr.id);
       await rejectsWith(unwrapped(decideLeaveRequest(ctx, boss, { requestId: request.id, decision: "approve" })), "forbidden");
@@ -567,7 +567,7 @@ describe("admin: people", { skip }, () => {
       const { co, ctx, request } = await selfRouted({ mgr: { role: "manager", isActive: false } });
       const { boss, mgr } = co.people;
       await t.db.update(schema.user).set({ managerId: mgr.id }).where(eq(schema.user.id, boss.id));
-      const { requestsReassigned } = await updatePerson(ctx, boss, boss.id, editOf(boss, { role: "admin", managerId: null }));
+      const { requestsReassigned } = await unwrapped(updatePerson(ctx, boss, boss.id, editOf(boss, { role: "admin", managerId: null })));
       assert.equal(requestsReassigned, 0);
       assert.equal(await approverOf(request.id), boss.id);
       assert.deepEqual(await companyAudit(t.db, co.companyId, "leave_request.reassigned"), []);
@@ -577,7 +577,7 @@ describe("admin: people", { skip }, () => {
     test("moves to a second admin when one is promoted or invited", async () => {
       const promoted = await selfRouted({ b: {} });
       const { boss, b } = promoted.co.people;
-      const { requestsReassigned } = await updatePerson(promoted.ctx, boss, b.id, editOf(b, { role: "admin" }));
+      const { requestsReassigned } = await unwrapped(updatePerson(promoted.ctx, boss, b.id, editOf(b, { role: "admin" })));
       assert.equal(requestsReassigned, 1);
       assert.equal(await approverOf(promoted.request.id), b.id);
       await rejectsWith(unwrapped(decideLeaveRequest(promoted.ctx, boss, { requestId: promoted.request.id, decision: "approve" })), "forbidden");
@@ -588,7 +588,7 @@ describe("admin: people", { skip }, () => {
       );
 
       const invited = await selfRouted();
-      const admin = await invitePerson(invited.ctx, invited.co.people.boss, invite({ role: "admin" }));
+      const admin = await unwrapped(invitePerson(invited.ctx, invited.co.people.boss, invite({ role: "admin" })));
       assert.equal(await approverOf(invited.request.id), admin.id);
       const reassigned = await companyEvents(t.db, invited.co.companyId, "leave.reassigned");
       assert.deepEqual(
@@ -606,13 +606,13 @@ describe("admin: people", { skip }, () => {
 
       // Its pair: inviting or promoting a non-admin moves nothing.
       const unchanged = await selfRouted({ c: {} });
-      await invitePerson(unchanged.ctx, unchanged.co.people.boss, invite({ role: "manager" }));
-      const edit = await updatePerson(
+      await unwrapped(invitePerson(unchanged.ctx, unchanged.co.people.boss, invite({ role: "manager" })));
+      const edit = await unwrapped(updatePerson(
         unchanged.ctx,
         unchanged.co.people.boss,
         unchanged.co.people.c.id,
         editOf(unchanged.co.people.c, { role: "manager" }),
-      );
+      ));
       assert.equal(edit.requestsReassigned, 0);
       assert.equal(await approverOf(unchanged.request.id), unchanged.co.people.boss.id);
     });
@@ -626,9 +626,9 @@ describe("admin: people", { skip }, () => {
       const request = await unwrapped(submitLeaveRequest(ctx, boss, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" }));
       assert.equal(request.approverId, mgr.id);
 
-      await deactivatePerson(ctx, boss, mgr.id);
+      await unwrapped(deactivatePerson(ctx, boss, mgr.id));
       assert.equal(await approverOf(request.id), boss.id, "nobody else: back to the only admin");
-      await reactivatePerson(ctx, boss, mgr.id);
+      await unwrapped(reactivatePerson(ctx, boss, mgr.id));
       assert.equal(await approverOf(request.id), mgr.id);
       await rejectsWith(unwrapped(decideLeaveRequest(ctx, boss, { requestId: request.id, decision: "approve" })), "forbidden");
       assert.deepEqual(
@@ -643,7 +643,7 @@ describe("admin: people", { skip }, () => {
       const { boss, b } = co.people;
       await t.db.update(schema.user).set({ role: "admin" }).where(eq(schema.user.id, b.id));
       const admin = { ...b, role: "admin" as const };
-      const { requestsReassigned } = await updatePerson(ctx, admin, boss.id, editOf(boss, { role: "employee" }));
+      const { requestsReassigned } = await unwrapped(updatePerson(ctx, admin, boss.id, editOf(boss, { role: "employee" })));
       assert.equal(requestsReassigned, 1);
       assert.equal(await approverOf(request.id), b.id);
       await rejectsWith(
@@ -667,7 +667,7 @@ describe("admin: people", { skip }, () => {
       }
       let queries = 0;
       const counting = t.withLogger({ logQuery: () => void queries++ });
-      const { requestsReassigned } = await deactivatePerson(createTestContext(counting), personOf(co, "boss"), personOf(co, "mgr").id);
+      const { requestsReassigned } = await unwrapped(deactivatePerson(createTestContext(counting), personOf(co, "boss"), personOf(co, "mgr").id));
       assert.equal(requestsReassigned, reports);
       return queries;
     };
@@ -682,12 +682,12 @@ describe("admin: people", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, other: { role: "admin" }, ana: {} });
     const elsewhere = await seedCompany(t.db, { x: {} });
     const ctx = createTestContext(t.db);
-    await rejectsWith(deactivatePerson(ctx, co.people.boss, co.people.boss.id), "self_change_not_allowed");
-    await rejectsWith(deactivatePerson(ctx, co.people.ana, co.people.other.id), "forbidden");
-    await rejectsWith(deactivatePerson(ctx, co.people.boss, elsewhere.people.x.id), "not_found");
+    await rejectsWith(unwrapped(deactivatePerson(ctx, co.people.boss, co.people.boss.id)), "self_change_not_allowed");
+    await rejectsWith(unwrapped(deactivatePerson(ctx, co.people.ana, co.people.other.id)), "forbidden");
+    await rejectsWith(unwrapped(deactivatePerson(ctx, co.people.boss, elsewhere.people.x.id)), "not_found");
     assert.deepEqual(await companyAudit(t.db, co.companyId), []);
     // Another admin can deactivate an admin while one remains.
-    await deactivatePerson(ctx, co.people.boss, co.people.other.id);
+    await unwrapped(deactivatePerson(ctx, co.people.boss, co.people.other.id));
     assert.equal((await userRow(t.db, co.people.other.id)).isActive, false);
   });
 
@@ -695,11 +695,11 @@ describe("admin: people", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: {} });
     const ctx = createTestContext(t.db);
     await issueCalendarFeed(ctx, co.people.ana, "personal");
-    await deactivatePerson(ctx, co.people.boss, co.people.ana.id);
-    await rejectsWith(reactivatePerson(ctx, co.people.ana as Actor, co.people.ana.id), "forbidden");
-    const back = await reactivatePerson(ctx, co.people.boss, co.people.ana.id);
+    await unwrapped(deactivatePerson(ctx, co.people.boss, co.people.ana.id));
+    await rejectsWith(unwrapped(reactivatePerson(ctx, co.people.ana as Actor, co.people.ana.id)), "forbidden");
+    const back = await unwrapped(reactivatePerson(ctx, co.people.boss, co.people.ana.id));
     assert.equal(back.isActive, true);
-    await reactivatePerson(ctx, co.people.boss, co.people.ana.id);
+    await unwrapped(reactivatePerson(ctx, co.people.boss, co.people.ana.id));
     const live = await t.db
       .select()
       .from(schema.calendarFeedTokens)

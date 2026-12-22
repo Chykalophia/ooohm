@@ -188,14 +188,14 @@ describe("allowance rules by department and level", { skip }, () => {
     await setAllowance(t.db, { userId: bo.id, leaveTypeId: vac, year: 2026, days: 15 });
 
     const person = { name: "Bo", managerId: null, role: "employee", canSelfApprove: false };
-    await updatePerson(ctx, boss, bo.id, { ...person, departmentId: dev.id, levelId: null });
+    await unwrapped(updatePerson(ctx, boss, bo.id, { ...person, departmentId: dev.id, levelId: null }));
     const row = () =>
       t.db
         .select({ days: schema.allowances.days })
         .from(schema.allowances)
         .where(and(eq(schema.allowances.userId, bo.id), eq(schema.allowances.leaveTypeId, vac), eq(schema.allowances.year, 2026)));
     assert.deepEqual(await row(), [{ days: 20 }]);
-    await updatePerson(ctx, boss, bo.id, { ...person, departmentId: dev.id, levelId: senior.id });
+    await unwrapped(updatePerson(ctx, boss, bo.id, { ...person, departmentId: dev.id, levelId: senior.id }));
     assert.deepEqual(await row(), [{ days: 25 }]);
     const updates = (await companyAudit(t.db, co.companyId, "user.updated")).filter((a) => a.subjectUserId === bo.id);
     assert.deepEqual(
@@ -210,7 +210,7 @@ describe("allowance rules by department and level", { skip }, () => {
       events.map((e) => (e.payload as { levelId: string | null }).levelId),
       [null, senior.id],
     );
-    await rejectsWith(updatePerson(ctx, boss, bo.id, { ...person, departmentId: dev.id, levelId: ZERO_UUID }), "invalid_input");
+    await rejectsWith(unwrapped(updatePerson(ctx, boss, bo.id, { ...person, departmentId: dev.id, levelId: ZERO_UUID })), "invalid_input");
   });
 
   test("deleting a level or department records the removal of its rules; a deleted person no longer holds a level", async () => {
@@ -219,8 +219,8 @@ describe("allowance rules by department and level", { skip }, () => {
     const forLevel = await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: null, levelId: intern.id, days: 10 });
     const forDept = await setAllowanceRule(ctx, boss, { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 20 });
 
-    await deactivatePerson(ctx, boss, ivy.id);
-    await deletePerson(ctx, boss, ivy.id, { mode: "records_kept", confirmName: "Ivy" });
+    await unwrapped(deactivatePerson(ctx, boss, ivy.id));
+    await unwrapped(deletePerson(ctx, boss, ivy.id, { mode: "records_kept", confirmName: "Ivy" }));
     await deleteLevel(ctx, boss, intern.id);
     await place(ana.id, null, senior.id);
     await deleteDepartment(ctx, boss, dev.id);

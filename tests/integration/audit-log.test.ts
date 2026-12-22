@@ -14,6 +14,7 @@ import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { firstRow } from "../support/rows";
 import { at } from "../support/rows";
+import { unwrapped } from "../support/unwrapped";
 
 /**
  * Writes audit rows straight to the table, all stamped with the same instant unless `at`
@@ -66,7 +67,7 @@ describe("admin: audit log viewer", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: {}, ben: { role: "manager" } });
     const ctx = createTestContext(t.db);
     const { boss, ana, ben } = co.people;
-    await updatePerson(ctx, boss, ana.id, { name: "Ana", departmentId: null, managerId: ben.id, role: "employee", canSelfApprove: false });
+    await unwrapped(updatePerson(ctx, boss, ana.id, { name: "Ana", departmentId: null, managerId: ben.id, role: "employee", canSelfApprove: false }));
     await writeAudit(t.db, [{ companyId: co.companyId, action: "allowance.carried_over", subjectUserId: ana.id, at: "2020-01-01T00:00:00Z" }]);
 
     const log = await getAuditLog(ctx, boss, {});
@@ -279,7 +280,7 @@ describe("admin: audit log viewer", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, emp: {} });
     const other = await seedCompany(t.db, { theirs: { role: "admin" }, x: {} });
     const ctx = createTestContext(t.db);
-    await invitePerson(ctx, other.people.theirs, { email: `n-${randomUUID().slice(0, 6)}@example.com`, name: "N", departmentId: null, managerId: null, role: "employee", canSelfApprove: false });
+    await unwrapped(invitePerson(ctx, other.people.theirs, { email: `n-${randomUUID().slice(0, 6)}@example.com`, name: "N", departmentId: null, managerId: null, role: "employee", canSelfApprove: false }));
     assert.deepEqual((await getAuditLog(ctx, co.people.boss, {})).entries, []);
     assert.deepEqual((await getAuditLog(ctx, co.people.boss, { actorId: other.people.theirs.id })).entries, []);
     assert.ok(!(await getAuditLog(ctx, co.people.boss, {})).people.some((p) => p.id === other.people.x.id));

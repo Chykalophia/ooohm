@@ -34,6 +34,7 @@ import { beginAdminChange, inviteEmail, inviterName, personPayload, personSnapsh
 import { rerouteApprovals } from "@/modules/approvals";
 import { commitThenNotify, type Notification } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 /** Most people one admin may add by import in {@link PEOPLE_IMPORT_WINDOW_MINUTES}. */
 export const PEOPLE_IMPORT_HOURLY_LIMIT = 500;
@@ -74,10 +75,14 @@ async function planFile(ex: Executor, companyId: string, csv: string): Promise<P
 /**
  * What importing `csv` would do, row by row. Writes nothing.
  *
- * @throws DomainError `forbidden` (not an active admin), or `invalid_input` with a
- *   message to show when the file cannot be read as an import file.
+ * @returns `ok` with the plan, or `err` with `forbidden` (not an active admin), or
+ *   `invalid_input` with a message to show when the file cannot be read as an import file.
  */
-export async function previewPeopleImport(ctx: ServiceContext, actor: Actor, csv: string): Promise<PeopleImportPreview> {
+export function previewPeopleImport(ctx: ServiceContext, actor: Actor, csv: string): Promise<ServiceResult<PeopleImportPreview>> {
+  return attempt(() => preview(ctx, actor, csv));
+}
+
+async function preview(ctx: ServiceContext, actor: Actor, csv: string): Promise<PeopleImportPreview> {
   return withCompany(ctx, actor.companyId, async (ctx) => {
     assertCanAdminister(actor);
     await assertActiveAdmin(ctx.db, actor);
@@ -161,11 +166,21 @@ async function createPeople(
  * @param input.sendInvites Email each new person a sign-in link after commit. Without it
  *   they can still sign in from the sign-in page, and an admin can send the invite later
  *   from their page.
- * @throws DomainError `forbidden`, `invalid_input` (an unreadable file, or any row with a
- *   problem: nothing is written), or `rate_limited` (more than
- *   {@link PEOPLE_IMPORT_HOURLY_LIMIT} people imported in an hour).
+ * @returns `ok` with the counts, or `err` with `forbidden`, `invalid_input` (an unreadable
+ *   file, or any row with a problem: nothing is written), `already_exists` (someone in the
+ *   file was added another way meanwhile), or `rate_limited` (more than
+ *   {@link PEOPLE_IMPORT_HOURLY_LIMIT} people imported in an hour). A failure rolls
+ *   everything back first, and no email goes out.
  */
-export async function importPeople(
+export function importPeople(
+  ctx: ServiceContext,
+  actor: Actor,
+  input: { csv: string; sendInvites: boolean },
+): Promise<ServiceResult<PeopleImportResult>> {
+  return attempt(() => importFile(ctx, actor, input));
+}
+
+async function importFile(
   ctx: ServiceContext,
   actor: Actor,
   input: { csv: string; sendInvites: boolean },

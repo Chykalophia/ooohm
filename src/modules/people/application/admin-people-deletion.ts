@@ -59,6 +59,7 @@ import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording"
 import { inTransaction } from "@/modules/notifications";
 import { type DeletionCountsDone, executeDeletion } from "./admin-people-erasure";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 export type { DeletionCountsDone } from "./admin-people-erasure";
 export { exportPersonRecords } from "./admin-people-export";
@@ -168,12 +169,22 @@ async function beginAdminChange(tx: Transaction, actor: Actor): Promise<CompanyR
  *
  * @param input.mode `scrubbed` or `records_kept`.
  * @param input.confirmName The person's full name, as the admin typed it.
- * @throws DomainError `forbidden`, `not_found` (another company's id, or already deleted),
- *   `invalid_input` (unknown mode), `confirmation_mismatch`, or `deletion_blocked` with
- *   its `blockers`: still active, manages people, has pending requests to decide, or is
- *   the last admin.
+ * @returns `ok` with what was done, or `err` with `forbidden`, `not_found` (another
+ *   company's id, or already deleted), `invalid_input` (unknown mode),
+ *   `confirmation_mismatch`, or `deletion_blocked` with its blockers as `details`: still
+ *   active, manages people, has pending requests to decide, or is the last admin. A
+ *   failure rolls everything back first.
  */
-export async function deletePerson(
+export function deletePerson(
+  ctx: ServiceContext,
+  actor: Actor,
+  userId: string,
+  input: { mode: string; confirmName: string },
+): Promise<ServiceResult<DeletionOutcome>> {
+  return attempt(() => deleteOrSchedule(ctx, actor, userId, input));
+}
+
+async function deleteOrSchedule(
   ctx: ServiceContext,
   actor: Actor,
   userId: string,
@@ -238,10 +249,14 @@ export async function cancelScheduledScrubIn(tx: Transaction, actor: Actor, pers
  * Undoes a scheduled scrub: the person stays, deactivated. Doing it when nothing is
  * scheduled changes and records nothing.
  *
- * @returns Whether a scrub was scheduled (and now is not).
- * @throws DomainError `forbidden` or `not_found`.
+ * @returns `ok` with whether a scrub was scheduled (and now is not), or `err` with
+ *   `forbidden` or `not_found`.
  */
-export async function cancelScheduledDeletion(ctx: ServiceContext, actor: Actor, userId: string): Promise<boolean> {
+export function cancelScheduledDeletion(ctx: ServiceContext, actor: Actor, userId: string): Promise<ServiceResult<boolean>> {
+  return attempt(() => cancelScheduled(ctx, actor, userId));
+}
+
+async function cancelScheduled(ctx: ServiceContext, actor: Actor, userId: string): Promise<boolean> {
   assertCanAdminister(actor);
   return inTransaction(ctx, actor.companyId, async (tx) => {
     await beginAdminChange(tx, actor);

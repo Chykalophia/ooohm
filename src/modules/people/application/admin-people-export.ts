@@ -17,6 +17,7 @@ import { listAuditEntriesAbout } from "@/modules/audit";
 import { loadBalances } from "@/modules/balances";
 import { inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 const EXPORT_HEADER = [
   "record",
@@ -114,10 +115,15 @@ async function auditExport(ctx: ServiceContext, actor: Actor, userId: string) {
  * Audited as `user.records_exported` (an audit row, no event: nothing changed). Once
  * downloaded, the file is outside OOOhm.
  *
- * @returns The file name (by the person's short id, never their name) and the CSV text.
- * @throws DomainError `forbidden`, `not_found` (another company's id, or someone deleted), `no_company`.
+ * @returns `ok` with the file name (by the person's short id, never their name) and the
+ *   CSV text, or `err` with `forbidden`, `not_found` (another company's id, or someone
+ *   deleted), or `no_company`.
  */
-export async function exportPersonRecords(ctx: ServiceContext, actor: Actor, userId: string): Promise<{ fileName: string; csv: string }> {
+export function exportPersonRecords(ctx: ServiceContext, actor: Actor, userId: string): Promise<ServiceResult<{ fileName: string; csv: string }>> {
+  return attempt(() => exportRecords(ctx, actor, userId));
+}
+
+async function exportRecords(ctx: ServiceContext, actor: Actor, userId: string): Promise<{ fileName: string; csv: string }> {
   return withCompany(ctx, actor.companyId, async (ctx) => {
     assertCanAdminister(actor);
     const person = await auditExport(ctx, actor, userId);

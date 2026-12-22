@@ -161,9 +161,12 @@ and **2,127 dependencies**. It reports **6 edges across 5 cycles**; the import b
 
 ### F11 baseline measured on 2026-12-22
 
-`tests/architecture/no-rows-exported.test.ts` records 325 offending exports in `.no-rows-exported-known.json`
-(ADR-0009, as amended). Most are the `read-model.ts` entries, which re-export whole repository files until A4 and A5
-replace them with ports; the rest are `index.ts` use cases whose signatures carry row types. The file only shrinks: a
+`tests/architecture/no-rows-exported.test.ts` found 325 offending exports (ADR-0009, as amended). Most came from the
+`read-model.ts` entries, which re-exported whole repository files with `export *`. Naming only the exports other code
+uses removed 176, and DTOs for the holidays, API key and balances use cases removed 14 more, so
+`.no-rows-exported-known.json` starts at 135: 90 repository exports still reached through `read-model.ts` (until A4 and
+A5 replace them with ports) and 45 `index.ts` and `recording.ts` exports whose signatures carry `LeaveRequestRow`
+(approvals, audit, leave) or the organisation and people rows. The file only shrinks: a
 new offender fails the test, and so does a listed export that no longer offends, with a message naming the line to
 remove. A second test runs the check on a fixture tree to prove it finds each kind of offender through re-export chains.
 

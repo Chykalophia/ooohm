@@ -21,12 +21,14 @@ import { type AllowanceEdit, assertAllowanceYear, normalizeAllowanceEdit } from 
 import { yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import { type AllowanceRow, findAllowance, writeAllowanceOverride } from "@/modules/balances/infrastructure/drizzle-balances.repository";
-import { type CompanyRow, findCompany } from "@/modules/organisation/read-model";
-import { findLeaveTypeForAdmin, type LeaveTypeRow } from "@/modules/organisation/read-model";
+import { findCompany } from "@/modules/organisation/read-model";
+import { findLeaveTypeForAdmin } from "@/modules/organisation/read-model";
 import { lockMember } from "@/modules/people/read-model";
 import { assertActiveAdmin } from "@/modules/audit/recording";
 import { recordAllowanceChange } from "@/modules/balances/application/allowance-changes";
 import { recarryMemberLeaveType } from "@/modules/balances/application/rollover";
+import type { LeaveTypeForRollover } from "@/modules/balances/application/roll-over-year";
+import type { StoredAllowance } from "@/modules/balances/ports";
 import { inTransaction } from "@/modules/notifications";
 
 export interface AllowanceOverrideInput extends AllowanceEdit {
@@ -36,12 +38,24 @@ export interface AllowanceOverrideInput extends AllowanceEdit {
 }
 
 export interface AllowanceOverrideResult {
-  row: AllowanceRow;
+  row: StoredAllowance;
   /**
    * False when the amounts already matched: nothing was written or recorded, and the
    * reason was dropped. The caller must say so rather than report a save.
    */
   changed: boolean;
+}
+
+function toStoredAllowance(row: AllowanceRow): StoredAllowance {
+  return {
+    id: row.id,
+    userId: row.userId,
+    leaveTypeId: row.leaveTypeId,
+    year: row.year,
+    days: row.days,
+    carriedOverDays: row.carriedOverDays,
+    adjustmentDays: row.adjustmentDays,
+  };
 }
 
 /**
@@ -105,10 +119,10 @@ export async function setAllowanceOverride(ctx: ServiceContext, actor: Actor, in
 export async function writeAllowance(
   tx: Transaction,
   job: {
-    company: CompanyRow;
+    company: { id: string; timezone: string; allowancePolicy: string };
     currentYear: number;
     member: { id: string; isActive: boolean; createdAt: Date };
-    leaveType: LeaveTypeRow;
+    leaveType: LeaveTypeForRollover & { archivedAt: Date | null };
     year: number;
     days: number;
     adjustmentDays: number;
@@ -122,7 +136,7 @@ export async function writeAllowance(
   const { company, member, leaveType } = job;
   const where = { userId: member.id, leaveTypeId: leaveType.id, year: job.year };
   const before = await findAllowance(tx, where);
-  if (before && before.days === job.days && before.adjustmentDays === job.adjustmentDays) return { row: before, changed: false };
+  if (before && before.days === job.days && before.adjustmentDays === job.adjustmentDays) return { row: toStoredAllowance(before), changed: false };
   const after = await writeAllowanceOverride(tx, { ...where, days: job.days, adjustmentDays: job.adjustmentDays });
   await recordAllowanceChange(tx, { companyId: company.id, reason: job.reason, before: before ?? null, after, source: job.source, note: job.note });
   if (job.year < job.currentYear && member.isActive) {
@@ -136,5 +150,5 @@ export async function writeAllowance(
       source: job.source,
     });
   }
-  return { row: after, changed: true };
+  return { row: toStoredAllowance(after), changed: true };
 }

@@ -33,6 +33,7 @@ import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording"
 import { inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
 import { CROSS_COMPANY, crossCompany } from "@/db/tenant-scope";
+import type { ApiKeyDto } from "@/modules/integrations/application/dto";
 
 /** `last_used_at` is written at most once per this window per key. */
 export const KEY_USE_STAMP_MS = 60_000;
@@ -43,6 +44,10 @@ function snapshot(row: ApiKeyRow) {
 
 function payload(row: ApiKeyRow): Unattributed<ApiKeyEventPayload> {
   return { apiKeyId: row.id, name: row.name, prefix: row.prefix, scopes: row.scopes };
+}
+
+function toApiKeyDto(row: ApiKeyRow): ApiKeyDto {
+  return { id: row.id, name: row.name, prefix: row.prefix, scopes: row.scopes, createdAt: row.createdAt, lastUsedAt: row.lastUsedAt, revokedAt: row.revokedAt };
 }
 
 /**
@@ -65,7 +70,7 @@ export async function listApiKeys(ctx: ServiceContext, actor: Actor) {
  *
  * @throws DomainError `forbidden`, `invalid_input` (name), or `limit_reached`.
  */
-export async function createApiKey(ctx: ServiceContext, actor: Actor, input: { name: string }): Promise<{ key: string; apiKey: ApiKeyRow }> {
+export async function createApiKey(ctx: ServiceContext, actor: Actor, input: { name: string }): Promise<{ key: string; apiKey: ApiKeyDto }> {
   assertCanAdminister(actor);
   const name = normalizeApiKeyName(input.name);
   const generated = generateApiKey();
@@ -91,7 +96,7 @@ export async function createApiKey(ctx: ServiceContext, actor: Actor, input: { n
     });
     return row;
   });
-  return { key: generated.key, apiKey };
+  return { key: generated.key, apiKey: toApiKeyDto(apiKey) };
 }
 
 /**

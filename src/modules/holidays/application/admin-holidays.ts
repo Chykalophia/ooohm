@@ -38,6 +38,9 @@ import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording"
 import { type HolidayFact, type RecountOutcome, recountLeave } from "@/modules/leave";
 import { commitThenNotify, inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
+import type { HolidayDto } from "@/modules/holidays/application/dto";
+
+const toHolidayDto = (row: HolidayRow): HolidayDto => ({ id: row.id, date: row.date, name: row.name });
 
 function payload(row: HolidayRow): Unattributed<HolidayEventPayload> {
   return { holidayId: row.id, date: row.date, name: row.name };
@@ -71,7 +74,7 @@ function assertYear(year: number): void {
  *
  * @throws DomainError `forbidden`, `no_company` or `invalid_input`.
  */
-export async function listHolidaysForAdmin(ctx: ServiceContext, actor: Actor, year?: number): Promise<{ year: number; holidays: HolidayRow[] }> {
+export async function listHolidaysForAdmin(ctx: ServiceContext, actor: Actor, year?: number): Promise<{ year: number; holidays: HolidayDto[] }> {
   return withCompany(ctx, actor.companyId, async (ctx) => {
     assertCanAdminister(actor);
     let shown = year;
@@ -81,7 +84,8 @@ export async function listHolidaysForAdmin(ctx: ServiceContext, actor: Actor, ye
       shown = yearInTimeZone(company.timezone, ctx.now());
     }
     assertYear(shown);
-    return { year: shown, holidays: await listHolidayRows(ctx.db, actor.companyId, `${shown}-01-01`, `${shown}-12-31`) };
+    const rows = await listHolidayRows(ctx.db, actor.companyId, `${shown}-01-01`, `${shown}-12-31`);
+    return { year: shown, holidays: rows.map(toHolidayDto) };
   });
 }
 
@@ -103,7 +107,7 @@ export async function addHoliday(
   ctx: ServiceContext,
   actor: Actor,
   input: { date: string; name: string },
-): Promise<{ holiday: HolidayRow; recount: RecountOutcome }> {
+): Promise<{ holiday: HolidayDto; recount: RecountOutcome }> {
   assertCanAdminister(actor);
   assertHolidayDate(input.date);
   assertYear(Number(input.date.slice(0, 4)));
@@ -115,7 +119,7 @@ export async function addHoliday(
       if (!row) throw new DomainError("already_exists");
       await record(tx, actor, ADMIN_EVENT_TYPES.holidayCreated, { before: null, after: row });
       const { outcome, notify } = await recountLeave(tx, ctx, actor, { kind: "holidays", added: [fact(row)], removed: [] });
-      return { result: { holiday: row, recount: outcome }, notify };
+      return { result: { holiday: toHolidayDto(row), recount: outcome }, notify };
     });
   } catch (err) {
     if (isUniqueViolation(err)) throw new DomainError("already_exists");
@@ -138,7 +142,7 @@ export async function addHolidayRange(
   ctx: ServiceContext,
   actor: Actor,
   input: { startDate: string; endDate: string; name: string },
-): Promise<{ added: HolidayRow[]; skipped: string[]; recount: RecountOutcome }> {
+): Promise<{ added: HolidayDto[]; skipped: string[]; recount: RecountOutcome }> {
   assertCanAdminister(actor);
   const dates = holidayRangeDates(input.startDate, input.endDate);
   assertYear(Number(input.startDate.slice(0, 4)));
@@ -156,7 +160,7 @@ export async function addHolidayRange(
     const taken = new Set(added.map((row) => row.date));
     const skipped = dates.filter((date) => !taken.has(date));
     const { outcome, notify } = await recountLeave(tx, ctx, actor, { kind: "holidays", added: added.map(fact), removed: [] });
-    return { result: { added, skipped, recount: outcome }, notify };
+    return { result: { added: added.map(toHolidayDto), skipped, recount: outcome }, notify };
   });
 }
 
@@ -172,7 +176,7 @@ export async function addUsFederalHolidays(
   ctx: ServiceContext,
   actor: Actor,
   year: number,
-): Promise<{ added: HolidayRow[]; recount: RecountOutcome }> {
+): Promise<{ added: HolidayDto[]; recount: RecountOutcome }> {
   assertCanAdminister(actor);
   assertYear(year);
   return commitThenNotify(ctx, actor.companyId, async (tx) => {
@@ -180,7 +184,7 @@ export async function addUsFederalHolidays(
     const added = await insertHolidays(tx, actor.companyId, usFederalHolidays(year));
     for (const row of added) await record(tx, actor, ADMIN_EVENT_TYPES.holidayCreated, { before: null, after: row });
     const { outcome, notify } = await recountLeave(tx, ctx, actor, { kind: "holidays", added: added.map(fact), removed: [] });
-    return { result: { added, recount: outcome }, notify };
+    return { result: { added: added.map(toHolidayDto), recount: outcome }, notify };
   });
 }
 
@@ -192,7 +196,7 @@ function checkIds(ids: readonly string[]): string[] {
 }
 
 /** @throws DomainError `forbidden`, `not_found`, or `invalid_input`. */
-export async function renameHoliday(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<HolidayRow> {
+export async function renameHoliday(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<HolidayDto> {
   const [row] = await renameHolidays(ctx, actor, [id], rawName);
   if (!row) throw new DomainError("not_found");
   return row;
@@ -206,7 +210,7 @@ export async function renameHoliday(ctx: ServiceContext, actor: Actor, id: strin
  * @throws DomainError `forbidden`, `not_found` (any of them gone, or another
  *   company's), or `invalid_input`.
  */
-export async function renameHolidays(ctx: ServiceContext, actor: Actor, ids: readonly string[], rawName: string): Promise<HolidayRow[]> {
+export async function renameHolidays(ctx: ServiceContext, actor: Actor, ids: readonly string[], rawName: string): Promise<HolidayDto[]> {
   assertCanAdminister(actor);
   const wanted = checkIds(ids);
   const name = normalizeHolidayName(rawName);
@@ -224,7 +228,7 @@ export async function renameHolidays(ctx: ServiceContext, actor: Actor, ids: rea
     if (after.length !== changing.length) throw new DomainError("not_found");
     const renamed = new Map(after.map((row) => [row.id, row]));
     for (const row of changing) await record(tx, actor, ADMIN_EVENT_TYPES.holidayRenamed, { before: row, after: renamed.get(row.id)! });
-    return before.map((row) => renamed.get(row.id) ?? row);
+    return before.map((row) => toHolidayDto(renamed.get(row.id) ?? row));
   });
 }
 

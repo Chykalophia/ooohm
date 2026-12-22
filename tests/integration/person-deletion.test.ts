@@ -137,21 +137,21 @@ describe("admin: deleting people", { skip }, () => {
     // Labels admins type on company settings name people too.
     await unwrapped(createApiKey(ctx, boss, { name: `${ZEB_NAME} - Zapier` }));
 
-    const zebRow = await invitePerson(ctx, boss, {
+    const zebRow = await unwrapped(invitePerson(ctx, boss, {
       email: zebEmail,
       name: FORMER_NAME,
       departmentId: null,
       managerId: boss.id,
       role: "manager",
       canSelfApprove: false,
-    });
-    await updatePerson(ctx, boss, zebRow.id, {
+    }));
+    await unwrapped(updatePerson(ctx, boss, zebRow.id, {
       name: ZEB_NAME,
       departmentId: null,
       managerId: boss.id,
       role: "manager",
       canSelfApprove: false,
-    });
+    }));
     const zeb: Actor = {
       id: zebRow.id,
       companyId: co.companyId,
@@ -188,13 +188,13 @@ describe("admin: deleting people", { skip }, () => {
     }));
 
     // Mia reports to Zebulon for a while; Zebulon approves her leave, then she moves back.
-    await updatePerson(ctx, boss, mia.id, {
+    await unwrapped(updatePerson(ctx, boss, mia.id, {
       name: mia.name,
       departmentId: null,
       managerId: zeb.id,
       role: "employee",
       canSelfApprove: false,
-    });
+    }));
     const miaLeave = await unwrapped(submitLeaveRequest(ctx, mia, {
       leaveTypeId: co.pto,
       startDate: "2026-11-16",
@@ -203,13 +203,13 @@ describe("admin: deleting people", { skip }, () => {
       note: `Swapping with ${ZEB_NAME} (${zebEmail})`,
     }));
     await unwrapped(decideLeaveRequest(ctx, zeb, { requestId: miaLeave.id, decision: "approve", reason: "Covered" }));
-    await updatePerson(ctx, boss, mia.id, {
+    await unwrapped(updatePerson(ctx, boss, mia.id, {
       name: mia.name,
       departmentId: null,
       managerId: boss.id,
       role: "employee",
       canSelfApprove: false,
-    });
+    }));
     // Text that names them with odd spacing and nothing else of theirs (no email, no id).
     const miaCover = await unwrapped(submitLeaveRequest(ctx, mia, {
       leaveTypeId: co.pto,
@@ -268,7 +268,7 @@ describe("admin: deleting people", { skip }, () => {
       sent.bodies.some((b) => b.includes(zebEmail)),
       "the webhook received Zebulon's email before the delete",
     );
-    await deactivatePerson(ctx, boss, zeb.id);
+    await unwrapped(deactivatePerson(ctx, boss, zeb.id));
     // A session that outlived deactivation (one created in the same instant): a delete removes it all the same.
     await t.db
       .insert(schema.session)
@@ -325,7 +325,7 @@ describe("admin: deleting people", { skip }, () => {
     });
     assert.ok(preview.counts.auditEntries >= 8, `audit entries about Zebulon: ${preview.counts.auditEntries}`);
 
-    const outcome = await deletePerson(ctx, boss, zeb.id, { mode: "scrubbed", confirmName: "zebulon  quixtrade" });
+    const outcome = await unwrapped(deletePerson(ctx, boss, zeb.id, { mode: "scrubbed", confirmName: "zebulon  quixtrade" }));
     assert.equal(outcome.outcome, "deleted");
     if (outcome.outcome !== "deleted") return;
     assert.equal(outcome.tombstoneName, `Former employee #${zeb.id.replaceAll("-", "").slice(0, 6)}`);
@@ -475,7 +475,7 @@ describe("admin: deleting people", { skip }, () => {
     const team = await getTeamCalendar(ctx, boss, { month: "2026-11" });
     assert.ok(!team.people.some((p) => p.userId === zeb.id));
     await rejectsWith(getDeletionPreview(ctx, boss, zeb.id), "not_found");
-    await rejectsWith(deletePerson(ctx, boss, zeb.id, { mode: "scrubbed", confirmName: outcome.tombstoneName }), "not_found");
+    await rejectsWith(unwrapped(deletePerson(ctx, boss, zeb.id, { mode: "scrubbed", confirmName: outcome.tombstoneName })), "not_found");
 
     // Nothing new can be written for the tombstone, and the API reports nothing for it.
     await rejectsWith(
@@ -500,7 +500,7 @@ describe("admin: deleting people", { skip }, () => {
       inboxBefore.items.some((i) => i.requesterId === zeb.id),
       "their December request waits in Approvals",
     );
-    const outcome = await deletePerson(ctx, boss, zeb.id, { mode: "records_kept", confirmName: ZEB_NAME });
+    const outcome = await unwrapped(deletePerson(ctx, boss, zeb.id, { mode: "records_kept", confirmName: ZEB_NAME }));
     assert.equal(outcome.outcome, "deleted");
     if (outcome.outcome !== "deleted") return;
 
@@ -554,14 +554,14 @@ describe("admin: deleting people", { skip }, () => {
     assert.ok(log.entries.length > 5 && log.entries.every((e) => e.subjectName === `${ZEB_NAME} (deleted)`));
 
     // Re-invite: a brand-new person, nothing linking them to the tombstone.
-    const again = await invitePerson(ctx, boss, {
+    const again = await unwrapped(invitePerson(ctx, boss, {
       email: zebEmail,
       name: ZEB_NAME,
       departmentId: null,
       managerId: null,
       role: "employee",
       canSelfApprove: false,
-    });
+    }));
     assert.notEqual(again.id, zeb.id);
     const fresh = await userRow(t.db, again.id);
     assert.deepEqual([fresh.email, fresh.isActive, fresh.deletedAt, fresh.managerId], [zebEmail, true, null, null]);
@@ -584,7 +584,7 @@ describe("admin: deleting people", { skip }, () => {
     const blockersOf = async (id: string, name: string) => {
       let blockers: unknown;
       await assert.rejects(
-        deletePerson(ctx, boss, id, { mode: "scrubbed", confirmName: name }),
+        unwrapped(deletePerson(ctx, boss, id, { mode: "scrubbed", confirmName: name })),
         (err: { code?: string; details?: unknown }) => {
           assert.equal(err.code, "deletion_blocked");
           blockers = err.details;
@@ -624,35 +624,35 @@ describe("admin: deleting people", { skip }, () => {
     assert.deepEqual([last.stillActive, last.lastAdmin], [true, true]);
 
     // Confirmation, mode, other companies, non-admins.
-    await rejectsWith(deletePerson(ctx, boss, mgr.id, { mode: "scrubbed", confirmName: "Mg" }), "confirmation_mismatch");
-    await rejectsWith(deletePerson(ctx, boss, mgr.id, { mode: "archived", confirmName: mgr.name }), "invalid_input");
+    await rejectsWith(unwrapped(deletePerson(ctx, boss, mgr.id, { mode: "scrubbed", confirmName: "Mg" })), "confirmation_mismatch");
+    await rejectsWith(unwrapped(deletePerson(ctx, boss, mgr.id, { mode: "archived", confirmName: mgr.name })), "invalid_input");
     const other = await seedCompany(t.db, { admin2: { role: "admin" } });
-    await rejectsWith(deletePerson(ctx, other.people.admin2, mgr.id, { mode: "scrubbed", confirmName: mgr.name }), "not_found");
+    await rejectsWith(unwrapped(deletePerson(ctx, other.people.admin2, mgr.id, { mode: "scrubbed", confirmName: mgr.name })), "not_found");
     await rejectsWith(getDeletionPreview(ctx, other.people.admin2, mgr.id), "not_found");
-    await rejectsWith(exportPersonRecords(ctx, other.people.admin2, mgr.id), "not_found");
+    await rejectsWith(unwrapped(exportPersonRecords(ctx, other.people.admin2, mgr.id)), "not_found");
     for (const who of [ana, emp]) {
-      await rejectsWith(deletePerson(ctx, who, mgr.id, { mode: "scrubbed", confirmName: mgr.name }), "forbidden");
+      await rejectsWith(unwrapped(deletePerson(ctx, who, mgr.id, { mode: "scrubbed", confirmName: mgr.name })), "forbidden");
       await rejectsWith(getDeletionPreview(ctx, who, mgr.id), "forbidden");
-      await rejectsWith(exportPersonRecords(ctx, who, mgr.id), "forbidden");
-      await rejectsWith(cancelScheduledDeletion(ctx, who, mgr.id), "forbidden");
+      await rejectsWith(unwrapped(exportPersonRecords(ctx, who, mgr.id)), "forbidden");
+      await rejectsWith(unwrapped(cancelScheduledDeletion(ctx, who, mgr.id)), "forbidden");
     }
     // A session that still says admin but whose row was demoted is refused too.
     await t.db.update(schema.user).set({ role: "employee" }).where(eq(schema.user.id, boss.id));
-    await rejectsWith(deletePerson(ctx, boss, mgr.id, { mode: "scrubbed", confirmName: mgr.name }), "forbidden");
+    await rejectsWith(unwrapped(deletePerson(ctx, boss, mgr.id, { mode: "scrubbed", confirmName: mgr.name })), "forbidden");
     await t.db.update(schema.user).set({ role: "admin" }).where(eq(schema.user.id, boss.id));
 
     assert.equal(await auditCount(), before + 1, "refusals wrote nothing (the one row is Ana's submit)");
     assert.equal((await userRow(t.db, mgr.id)).deletedAt, null);
 
     // Once nothing blocks, it goes.
-    const done = await deletePerson(ctx, boss, mgr.id, { mode: "scrubbed", confirmName: mgr.name });
+    const done = await unwrapped(deletePerson(ctx, boss, mgr.id, { mode: "scrubbed", confirmName: mgr.name }));
     assert.equal(done.outcome, "deleted");
   });
 
   test("grace period: a scrub is scheduled with undo, the daily job runs it when due, attributed to the system on the admin's behalf", async () => {
     const { co, ctx, boss, zeb, zebEmail } = await richCompany({ grace: true });
 
-    const scheduled = await deletePerson(ctx, boss, zeb.id, { mode: "scrubbed", confirmName: ZEB_NAME });
+    const scheduled = await unwrapped(deletePerson(ctx, boss, zeb.id, { mode: "scrubbed", confirmName: ZEB_NAME }));
     assert.equal(scheduled.outcome, "scheduled");
     if (scheduled.outcome !== "scheduled") return;
     assert.deepEqual([scheduled.scheduledFor.getTime(), scheduled.alreadyScheduled], [NOW.getTime() + 7 * DAY, false]);
@@ -671,15 +671,15 @@ describe("admin: deleting people", { skip }, () => {
 
     // Asking again changes nothing; undo clears it (audited); doing undo again is a no-op.
     const later = createTestContext(t.db, { now: new Date(NOW.getTime() + 5 * DAY) });
-    const again = await deletePerson(later, boss, zeb.id, { mode: "scrubbed", confirmName: ZEB_NAME });
+    const again = await unwrapped(deletePerson(later, boss, zeb.id, { mode: "scrubbed", confirmName: ZEB_NAME }));
     assert.deepEqual(
       again,
       { outcome: "scheduled", userId: zeb.id, scheduledFor: scheduled.scheduledFor, alreadyScheduled: true },
       "the date it already had",
     );
     assert.equal((await companyAudit(t.db, co.companyId, "user.deletion_scheduled")).length, 1);
-    assert.equal(await cancelScheduledDeletion(ctx, boss, zeb.id), true);
-    assert.equal(await cancelScheduledDeletion(ctx, boss, zeb.id), false);
+    assert.equal(await unwrapped(cancelScheduledDeletion(ctx, boss, zeb.id)), true);
+    assert.equal(await unwrapped(cancelScheduledDeletion(ctx, boss, zeb.id)), false);
     row = await userRow(t.db, zeb.id);
     assert.deepEqual([row.scrubScheduledAt, row.scrubRequestedBy], [null, null]);
     assert.deepEqual(
@@ -688,15 +688,15 @@ describe("admin: deleting people", { skip }, () => {
     );
 
     // Reactivating cancels a schedule too (only a deactivated person can wait for one).
-    await deletePerson(ctx, boss, zeb.id, { mode: "scrubbed", confirmName: ZEB_NAME });
-    await reactivatePerson(ctx, boss, zeb.id);
+    await unwrapped(deletePerson(ctx, boss, zeb.id, { mode: "scrubbed", confirmName: ZEB_NAME }));
+    await unwrapped(reactivatePerson(ctx, boss, zeb.id));
     row = await userRow(t.db, zeb.id);
     assert.deepEqual([row.isActive, row.scrubScheduledAt], [true, null]);
     assert.equal((await companyEvents(t.db, co.companyId, "user.deletion_cancelled")).length, 2);
-    await deactivatePerson(ctx, boss, zeb.id);
+    await unwrapped(deactivatePerson(ctx, boss, zeb.id));
 
     // Scheduled again; the job does nothing before the date, and scrubs on it.
-    await deletePerson(ctx, boss, zeb.id, { mode: "scrubbed", confirmName: ZEB_NAME });
+    await unwrapped(deletePerson(ctx, boss, zeb.id, { mode: "scrubbed", confirmName: ZEB_NAME }));
     const early = createTestContext(t.db, { now: new Date(NOW.getTime() + 6 * DAY) });
     assert.deepEqual(await runDueScrubs(early), { scrubbed: 0, blocked: 0 });
     assert.equal((await userRow(t.db, zeb.id)).deletedAt, null);
@@ -750,12 +750,12 @@ describe("admin: deleting people", { skip }, () => {
       allowancePolicy: "annual_calendar_year",
       deletionGrace: true,
     }));
-    await deletePerson(ctx, boss, zed.id, { mode: "scrubbed", confirmName: "Zed" });
+    await unwrapped(deletePerson(ctx, boss, zed.id, { mode: "scrubbed", confirmName: "Zed" }));
     // Lee's scrub falls due an hour after Zed's, so a run meets Zed's first.
-    await deletePerson(createTestContext(t.db, { now: new Date(NOW.getTime() + 3_600_000) }), boss, lee.id, {
+    await unwrapped(deletePerson(createTestContext(t.db, { now: new Date(NOW.getTime() + 3_600_000) }), boss, lee.id, {
       mode: "scrubbed",
       confirmName: "Lee",
-    });
+    }));
     const req = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: co.pto,
       startDate: "2026-11-09",
@@ -774,8 +774,8 @@ describe("admin: deleting people", { skip }, () => {
     assert.deepEqual([waiting.scrubWaiting, waiting.blockers.pendingApprovals], [true, 1]);
     assert.equal((await getDeletionPreview(ctx, boss, zed.id)).scrubWaiting, false, "not yet due");
 
-    await deletePerson(ctx, boss, kim.id, { mode: "scrubbed", confirmName: "Kim" });
-    const kept = await deletePerson(ctx, boss, kim.id, { mode: "records_kept", confirmName: "Kim" });
+    await unwrapped(deletePerson(ctx, boss, kim.id, { mode: "scrubbed", confirmName: "Kim" }));
+    const kept = await unwrapped(deletePerson(ctx, boss, kim.id, { mode: "records_kept", confirmName: "Kim" }));
     assert.equal(kept.outcome, "deleted");
     const row = await userRow(t.db, kim.id);
     assert.deepEqual([row.deletionMode, row.scrubScheduledAt, row.name], ["records_kept", null, "Kim (deleted)"]);
@@ -792,30 +792,30 @@ describe("admin: deleting people", { skip }, () => {
         description: "",
         eventTypes: ["user.created", "user.updated"],
       }));
-      const ed = await invitePerson(ctx, boss, {
+      const ed = await unwrapped(invitePerson(ctx, boss, {
         email: `ed@${domain}`,
         name: "Ed Stone",
         departmentId: null,
         managerId: null,
         role: "employee",
         canSelfApprove: false,
-      });
-      const ted = await invitePerson(ctx, boss, {
+      }));
+      const ted = await unwrapped(invitePerson(ctx, boss, {
         email: `ted@${domain}`,
         name: "Ted Park",
         departmentId: null,
         managerId: null,
         role: "employee",
         canSelfApprove: false,
-      });
-      await updatePerson(ctx, boss, ted.id, {
+      }));
+      await unwrapped(updatePerson(ctx, boss, ted.id, {
         name: "Ted Park",
         departmentId: null,
         managerId: boss.id,
         role: "employee",
         canSelfApprove: false,
-      });
-      await deactivatePerson(ctx, boss, ed.id);
+      }));
+      await unwrapped(deactivatePerson(ctx, boss, ed.id));
       await dispatchOutboxBatch(ctx);
       await ctx.settle();
 
@@ -833,7 +833,7 @@ describe("admin: deleting people", { skip }, () => {
       assert.ok(before.audit.length >= 2 && before.events.length >= 2 && before.deliveries.length >= 2, JSON.stringify(before));
       assert.ok(before.deliveries.every(([, status]) => status === "pending"));
 
-      await deletePerson(ctx, boss, ed.id, { mode, confirmName: "Ed Stone" });
+      await unwrapped(deletePerson(ctx, boss, ed.id, { mode, confirmName: "Ed Stone" }));
       assert.deepEqual({ audit: await tedAudit(), events: await tedEvents(), deliveries: await tedDeliveries() }, before);
 
       const sent = recorder();
@@ -855,8 +855,8 @@ describe("admin: deleting people", { skip }, () => {
       role: "employee",
       canSelfApprove: false,
     });
-    const gone = await invitePerson(ctx, co.people.boss, person(`sam.a-${randomUUID().slice(0, 6)}@example.com`));
-    const stays = await invitePerson(ctx, co.people.boss, person(`sam.b-${randomUUID().slice(0, 6)}@example.com`));
+    const gone = await unwrapped(invitePerson(ctx, co.people.boss, person(`sam.a-${randomUUID().slice(0, 6)}@example.com`)));
+    const stays = await unwrapped(invitePerson(ctx, co.people.boss, person(`sam.b-${randomUUID().slice(0, 6)}@example.com`)));
     // Free text on the surviving Sam Lee's own records: their note, and a reason on their allowance.
     const samB: Actor = {
       id: stays.id,
@@ -890,8 +890,8 @@ describe("admin: deleting people", { skip }, () => {
         .map((e) => JSON.stringify(e.payload));
     const before = { audit: await theirAudit(), events: await theirEvents() };
     assert.ok(before.audit.some((a) => a.includes("Raise for Sam Lee")) && before.events.length >= 3, JSON.stringify(before));
-    await deactivatePerson(ctx, co.people.boss, gone.id);
-    await deletePerson(ctx, co.people.boss, gone.id, { mode: "scrubbed", confirmName: "Sam Lee" });
+    await unwrapped(deactivatePerson(ctx, co.people.boss, gone.id));
+    await unwrapped(deletePerson(ctx, co.people.boss, gone.id, { mode: "scrubbed", confirmName: "Sam Lee" }));
 
     assert.deepEqual(
       { audit: await theirAudit(), events: await theirEvents() },
@@ -927,12 +927,12 @@ describe("admin: deleting people", { skip }, () => {
       endDate: "2026-11-09",
       dayPortion: "full",
     }));
-    await deactivatePerson(ctx, boss, kim.id);
+    await unwrapped(deactivatePerson(ctx, boss, kim.id));
     assert.equal((await decidable(ctx, mgr)).total, 1, "deactivating keeps their request waiting");
 
     const auditBefore = (await companyAudit(t.db, co.companyId)).length;
     const eventsBefore = (await companyEvents(t.db, co.companyId)).length;
-    await deletePerson(ctx, boss, kim.id, { mode: "records_kept", confirmName: "Kim" });
+    await unwrapped(deletePerson(ctx, boss, kim.id, { mode: "records_kept", confirmName: "Kim" }));
     const after = firstRow(await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, req.id)));
     assert.equal(after.status, "cancelled");
     assert.equal((await decidable(ctx, mgr)).total, 0);
@@ -943,9 +943,9 @@ describe("admin: deleting people", { skip }, () => {
       "still one audit row and one event: the withdrawal is counted in user.deleted",
     );
 
-    await deactivatePerson(ctx, boss, mgr.id);
+    await unwrapped(deactivatePerson(ctx, boss, mgr.id));
     assert.equal((await getDeletionPreview(ctx, boss, mgr.id)).blocked, false);
-    assert.equal((await deletePerson(ctx, boss, mgr.id, { mode: "records_kept", confirmName: "Mgr" })).outcome, "deleted");
+    assert.equal((await unwrapped(deletePerson(ctx, boss, mgr.id, { mode: "records_kept", confirmName: "Mgr" }))).outcome, "deleted");
   });
 
   test("a webhook attempt in flight when the scrub commits loses its outcome, and the delivery goes again, redacted", async () => {
@@ -958,15 +958,15 @@ describe("admin: deleting people", { skip }, () => {
       eventTypes: ["user.created"],
     }));
     const email = `quill.ostrander-${randomUUID().slice(0, 6)}@example.com`;
-    const qo = await invitePerson(ctx, boss, {
+    const qo = await unwrapped(invitePerson(ctx, boss, {
       email,
       name: "Quill Ostrander",
       departmentId: null,
       managerId: null,
       role: "employee",
       canSelfApprove: false,
-    });
-    await deactivatePerson(ctx, boss, qo.id);
+    }));
+    await unwrapped(deactivatePerson(ctx, boss, qo.id));
     await dispatchOutboxBatch(ctx);
     await ctx.settle();
 
@@ -974,7 +974,7 @@ describe("admin: deleting people", { skip }, () => {
     const first: string[] = [];
     const inFlight: WebhookFetch = async (_url, init) => {
       first.push(init.body);
-      if (first.length === 1) await deletePerson(ctx, boss, qo.id, { mode: "scrubbed", confirmName: "Quill Ostrander" });
+      if (first.length === 1) await unwrapped(deletePerson(ctx, boss, qo.id, { mode: "scrubbed", confirmName: "Quill Ostrander" }));
       return new Response("ok", { status: 200 });
     };
     await deliverDueWebhooks(ctx, { fetch: inFlight });
@@ -1006,12 +1006,12 @@ describe("admin: deleting people", { skip }, () => {
     const miaLeave = await unwrapped(submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full", note }));
     // Eve renames herself on the Account page, again and again, then settles on her real name.
     for (const name of ["of the", "Annual Leave", "Bank Holiday", "Sales Team", "Support Team", "Eve Mallory"]) await renameSelf(ctx, eve, name);
-    await deactivatePerson(ctx, boss, eve.id);
+    await unwrapped(deactivatePerson(ctx, boss, eve.id));
     const deptAudit = async () =>
       (await companyAudit(t.db, co.companyId)).filter((a) => a.entityType === "department").map((a) => JSON.stringify([a.before, a.after]));
     const auditBefore = await deptAudit();
 
-    const outcome = await deletePerson(ctx, boss, eve.id, { mode: "scrubbed", confirmName: "Eve Mallory" });
+    const outcome = await unwrapped(deletePerson(ctx, boss, eve.id, { mode: "scrubbed", confirmName: "Eve Mallory" }));
     assert.equal(outcome.outcome, "deleted");
     if (outcome.outcome !== "deleted") return;
     assert.deepEqual([outcome.counts.settingsRedacted, outcome.counts.notesRedacted], [0, 1]);
@@ -1037,14 +1037,14 @@ describe("admin: deleting people", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, mia: {}, eve: {} });
     const ctx = createTestContext(t.db, { now: NOW });
     const { boss, mia, eve } = co.people;
-    const james = await invitePerson(ctx, boss, {
+    const james = await unwrapped(invitePerson(ctx, boss, {
       email: `james-${randomUUID().slice(0, 6)}@example.com`,
       name: "James Smith",
       departmentId: null,
       managerId: null,
       role: "employee",
       canSelfApprove: false,
-    });
+    }));
     const miaLeave = await unwrapped(submitLeaveRequest(ctx, mia, {
       leaveTypeId: co.pto,
       startDate: "2026-11-09",
@@ -1053,12 +1053,12 @@ describe("admin: deleting people", { skip }, () => {
       note: "Covering for James Smith",
     }));
     await renameSelf(ctx, eve, "James ſmith");
-    await deactivatePerson(ctx, boss, eve.id);
+    await unwrapped(deactivatePerson(ctx, boss, eve.id));
     const jamesAudit = async () =>
       (await companyAudit(t.db, co.companyId)).filter((a) => a.subjectUserId === james.id).map((a) => JSON.stringify([a.before, a.after]));
     const before = await jamesAudit();
 
-    const outcome = await deletePerson(ctx, boss, eve.id, { mode: "scrubbed", confirmName: "James ſmith" });
+    const outcome = await unwrapped(deletePerson(ctx, boss, eve.id, { mode: "scrubbed", confirmName: "James ſmith" }));
     assert.equal(outcome.outcome, "deleted");
     const after = firstRow(await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, miaLeave.id)));
     assert.equal(after.note, "Covering for James Smith");
@@ -1070,20 +1070,20 @@ describe("admin: deleting people", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db, { now: NOW });
     const { boss } = co.people;
-    const ana = await invitePerson(ctx, boss, {
+    const ana = await unwrapped(invitePerson(ctx, boss, {
       email: `ana-${randomUUID().slice(0, 6)}@example.com`,
       name: "Ana Silva",
       departmentId: null,
       managerId: null,
       role: "employee",
       canSelfApprove: false,
-    });
-    await updatePerson(ctx, boss, ana.id, { name: "Ana Lima", departmentId: null, managerId: null, role: "employee", canSelfApprove: false });
+    }));
+    await unwrapped(updatePerson(ctx, boss, ana.id, { name: "Ana Lima", departmentId: null, managerId: null, role: "employee", canSelfApprove: false }));
     await unwrapped(createDepartment(ctx, boss, "Team Ana Lima"));
     await unwrapped(createDepartment(ctx, boss, "Team Ana Silva"));
-    await deactivatePerson(ctx, boss, ana.id);
+    await unwrapped(deactivatePerson(ctx, boss, ana.id));
 
-    const outcome = await deletePerson(ctx, boss, ana.id, { mode: "scrubbed", confirmName: "Ana Lima" });
+    const outcome = await unwrapped(deletePerson(ctx, boss, ana.id, { mode: "scrubbed", confirmName: "Ana Lima" }));
     assert.equal(outcome.outcome, "deleted");
     if (outcome.outcome !== "deleted") return;
     const depts = await t.db.select({ name: schema.departments.name }).from(schema.departments).where(eq(schema.departments.companyId, co.companyId));
@@ -1095,21 +1095,21 @@ describe("admin: deleting people", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, mia: {} });
     const ctx = createTestContext(t.db, { now: NOW });
     const { boss, mia } = co.people;
-    const row = await invitePerson(ctx, boss, {
+    const row = await unwrapped(invitePerson(ctx, boss, {
       email: `eve-${randomUUID().slice(0, 6)}@example.com`,
       name: "Eve Mallory",
       departmentId: null,
       managerId: null,
       role: "employee",
       canSelfApprove: false,
-    });
+    }));
     const eve: Actor = { id: row.id, companyId: co.companyId, role: "employee", canSelfApprove: false, source: { kind: "user", userId: row.id } };
     const note = "Half of the day off; ask Eve Mallory";
     const miaLeave = await unwrapped(submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full", note }));
     await renameSelf(ctx, eve, "of the");
-    await deactivatePerson(ctx, boss, eve.id);
+    await unwrapped(deactivatePerson(ctx, boss, eve.id));
 
-    const outcome = await deletePerson(ctx, boss, eve.id, { mode: "scrubbed", confirmName: "of the" });
+    const outcome = await unwrapped(deletePerson(ctx, boss, eve.id, { mode: "scrubbed", confirmName: "of the" }));
     assert.equal(outcome.outcome, "deleted");
     if (outcome.outcome !== "deleted") return;
     const after = firstRow(await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, miaLeave.id)));
@@ -1124,8 +1124,8 @@ describe("admin: deleting people", { skip }, () => {
     const ctx = createTestContext(t.db, { now: NOW });
     const { boss, mia } = co.people;
     const add = async (name: string) => {
-      const row = await invitePerson(ctx, boss, { email: `p-${randomUUID().slice(0, 6)}@example.com`, name, departmentId: null, managerId: null, role: "employee", canSelfApprove: false });
-      await deactivatePerson(ctx, boss, row.id);
+      const row = await unwrapped(invitePerson(ctx, boss, { email: `p-${randomUUID().slice(0, 6)}@example.com`, name, departmentId: null, managerId: null, role: "employee", canSelfApprove: false }));
+      await unwrapped(deactivatePerson(ctx, boss, row.id));
       return row;
     };
     // Note-side long s, name-side long s, note-side Kelvin sign: each name's lookup word holds the letter.
@@ -1140,7 +1140,7 @@ describe("admin: deleting people", { skip }, () => {
       const person = await add(c.name);
       const day = `2026-11-1${i}`;
       const leave = await unwrapped(submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: day, endDate: day, dayPortion: "full", note: c.note }));
-      const outcome = await deletePerson(ctx, boss, person.id, { mode: "scrubbed", confirmName: c.name });
+      const outcome = await unwrapped(deletePerson(ctx, boss, person.id, { mode: "scrubbed", confirmName: c.name }));
       assert.equal(outcome.outcome, "deleted");
       if (outcome.outcome !== "deleted") return;
       const after = firstRow(await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, leave.id)));
@@ -1160,8 +1160,8 @@ describe("admin: deleting people", { skip }, () => {
       [mia, "Sales Team"],
     ] as const) {
       await renameSelf(ctx, who, name);
-      await deactivatePerson(ctx, boss, who.id);
-      const outcome = await deletePerson(ctx, boss, who.id, { mode: "scrubbed", confirmName: name });
+      await unwrapped(deactivatePerson(ctx, boss, who.id));
+      const outcome = await unwrapped(deletePerson(ctx, boss, who.id, { mode: "scrubbed", confirmName: name }));
       assert.equal(outcome.outcome, "deleted");
       if (outcome.outcome === "deleted") assert.equal(outcome.counts.settingsRedacted, 0, name);
     }
@@ -1174,7 +1174,7 @@ describe("admin: deleting people", { skip }, () => {
   test("the records export: requests, balances per year and audit entries, admin-only, audited, no formulas", async () => {
     const { co, ctx, boss, zeb, own } = await richCompany();
     await t.db.update(schema.leaveRequests).set({ note: '=HYPERLINK("x")' }).where(eq(schema.leaveRequests.id, own.id));
-    const { fileName, csv } = await exportPersonRecords(ctx, boss, zeb.id);
+    const { fileName, csv } = await unwrapped(exportPersonRecords(ctx, boss, zeb.id));
     assert.equal(fileName, `ooohm-records-${zeb.id.replaceAll("-", "").slice(0, 6)}.csv`);
     const lines = csv.split("\r\n");
     assert.ok(at(lines, 0).startsWith("record,id,date,leave_type"));

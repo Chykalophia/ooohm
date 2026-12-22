@@ -19,7 +19,7 @@ import { findPerson, lockMember, updateColorMode, updatePerson } from "@/modules
 import { recordAdminChange } from "@/modules/audit/recording";
 import { personPayload, personSnapshot } from "@/modules/people/application/admin-people";
 import { inTransaction } from "@/modules/notifications";
-import { fromDomainError, ok, type ServiceResult } from "@/shared/lib/result";
+import { attempt, fromDomainError, ok, type ServiceResult } from "@/shared/lib/result";
 import { withCompany } from "@/server/tenant";
 
 export interface Account {
@@ -109,8 +109,10 @@ export async function renameSelf(ctx: ServiceContext, actor: Actor, rawName: str
  * Saves the actor's colour mode (light, dark or automatic). A display preference of
  * their own, so no audit row or event (see `@/domain/color-mode`).
  *
- * @throws DomainError `forbidden` for a deactivated or deleted account.
+ * @returns `ok`, or `err` with `forbidden` for a deactivated or deleted account.
  */
-export async function setColorMode(ctx: ServiceContext, actor: Actor, colorMode: ColorMode): Promise<void> {
-  if (!(await updateColorMode(ctx.db, actor.companyId, actor.id, colorMode))) throw new DomainError("forbidden");
+export function setColorMode(ctx: ServiceContext, actor: Actor, colorMode: ColorMode): Promise<ServiceResult<void>> {
+  return attempt(async () => {
+    if (!(await updateColorMode(ctx.db, actor.companyId, actor.id, colorMode))) throw new DomainError("forbidden");
+  });
 }

@@ -148,11 +148,11 @@ describe("department managers", { skip }, () => {
     assert.equal(req.approverId, boss.id);
 
     const person = { name: "Out", managerId: null, role: "employee", canSelfApprove: false };
-    const moved = await updatePerson(ctx, boss, out.id, { ...person, departmentId: design.id });
+    const moved = await unwrapped(updatePerson(ctx, boss, out.id, { ...person, departmentId: design.id }));
     assert.equal(moved.requestsReassigned, 1);
     assert.equal(await approverOf(req.id), head.id);
 
-    await updatePerson(ctx, boss, out.id, { ...person, departmentId: null });
+    await unwrapped(updatePerson(ctx, boss, out.id, { ...person, departmentId: null }));
     assert.equal(await approverOf(req.id), boss.id);
   });
 
@@ -162,7 +162,7 @@ describe("department managers", { skip }, () => {
     await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
     const req = await unwrapped(submitLeaveRequest(ctx, ana, day(co.pto)));
 
-    const result = await deactivatePerson(ctx, boss, head.id);
+    const result = await unwrapped(deactivatePerson(ctx, boss, head.id));
     assert.equal(result.requestsReassigned, 1);
     assert.equal(await approverOf(req.id), boss.id);
     const kept = await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
@@ -192,9 +192,9 @@ describe("department managers", { skip }, () => {
     const { co, ctx, design } = await seed();
     const { boss, head } = co.people;
     await unwrapped(setDepartmentManager(ctx, boss, design.id, head.id));
-    await deactivatePerson(ctx, boss, head.id);
+    await unwrapped(deactivatePerson(ctx, boss, head.id));
 
-    await deletePerson(ctx, boss, head.id, { mode: "records_kept", confirmName: "Head" });
+    await unwrapped(deletePerson(ctx, boss, head.id, { mode: "records_kept", confirmName: "Head" }));
     const listed = firstRow(await listDepartmentsForAdmin(ctx, boss));
     assert.equal(listed.managerId, null, "no tombstone left managing the department");
     const audit = await companyAudit(t.db, co.companyId, "department.manager");

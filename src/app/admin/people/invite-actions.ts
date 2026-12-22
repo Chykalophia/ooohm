@@ -4,6 +4,7 @@ import { invitePerson, resendInvite, updatePerson } from "@/modules/people";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
 import { editSchema, INVITE_MESSAGES, inviteSchema, PERSON_MESSAGES, personSchema } from "@/app/admin/people/person-input";
+import { map } from "@/shared/lib/result";
 
 /** Invite page: creates the person and emails them a sign-in link. */
 export async function inviteAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -12,8 +13,7 @@ export async function inviteAction(_prev: FormState, formData: FormData): Promis
     formData,
     inviteSchema,
     async (ctx, actor, input) => {
-      const person = await invitePerson(ctx, actor, input);
-      return `Invited. ${person.email} will get an email with a sign-in link.`;
+      return map(await invitePerson(ctx, actor, input), (person) => `Invited. ${person.email} will get an email with a sign-in link.`);
     },
     INVITE_MESSAGES,
   );
@@ -26,8 +26,9 @@ export async function updatePersonAction(_prev: FormState, formData: FormData): 
     formData,
     editSchema,
     async (ctx, actor, { userId, ...input }) => {
-      const { requestsReassigned: n } = await updatePerson(ctx, actor, userId, input);
-      return n === 0 ? "Saved." : `Saved. ${n} pending ${n === 1 ? "request" : "requests"} moved to another approver.`;
+      return map(await updatePerson(ctx, actor, userId, input), ({ requestsReassigned: n }) =>
+        n === 0 ? "Saved." : `Saved. ${n} pending ${n === 1 ? "request" : "requests"} moved to another approver.`,
+      );
     },
     PERSON_MESSAGES,
   );
@@ -39,8 +40,7 @@ export async function resendInviteAction(_prev: FormState, formData: FormData): 
     formData,
     personSchema,
     async (ctx, actor, { userId }) => {
-      const person = await resendInvite(ctx, actor, userId);
-      return `Sent. ${person.email} will get a new sign-in link.`;
+      return map(await resendInvite(ctx, actor, userId), (person) => `Sent. ${person.email} will get a new sign-in link.`);
     },
     { ...PERSON_MESSAGES, forbidden: "Reactivate them before sending a link.", rate_limited: INVITE_MESSAGES.rate_limited },
   );

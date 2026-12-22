@@ -34,7 +34,7 @@ describe("coverage limits", { skip }, () => {
       dee: { managerKey: "boss" },
     });
     const ctx = createTestContext(t.db, { now: NOW });
-    const design = await createDepartment(ctx, co.people.boss, "Design");
+    const design = await unwrapped(createDepartment(ctx, co.people.boss, "Design"));
     for (const key of ["ana", "bo", "cy"] as const) {
       await t.db.update(schema.user).set({ departmentId: design.id }).where(eq(schema.user.id, co.people[key].id));
     }
@@ -47,13 +47,13 @@ describe("coverage limits", { skip }, () => {
     const { co, ctx, design } = await seed();
     const { boss, head } = co.people;
 
-    assert.equal((await setDepartmentLimit(ctx, boss, design.id, 2)).maxOff, 2);
-    await setDepartmentLimit(ctx, boss, design.id, 2);
+    assert.equal((await unwrapped(setDepartmentLimit(ctx, boss, design.id, 2))).maxOff, 2);
+    await unwrapped(setDepartmentLimit(ctx, boss, design.id, 2));
     assert.equal(firstRow(await listDepartmentsForAdmin(ctx, boss)).maxOff, 2);
-    assert.equal((await setDepartmentLimit(ctx, boss, design.id, null)).maxOff, null);
+    assert.equal((await unwrapped(setDepartmentLimit(ctx, boss, design.id, null))).maxOff, null);
 
-    for (const bad of [0, -1, 1.5, 1000]) await rejectsWith(setDepartmentLimit(ctx, boss, design.id, bad), "invalid_input");
-    await rejectsWith(setDepartmentLimit(ctx, head, design.id, 2), "forbidden");
+    for (const bad of [0, -1, 1.5, 1000]) await rejectsWith(unwrapped(setDepartmentLimit(ctx, boss, design.id, bad)), "invalid_input");
+    await rejectsWith(unwrapped(setDepartmentLimit(ctx, head, design.id, 2)), "forbidden");
 
     const audit = await companyAudit(t.db, co.companyId, "department.limit");
     assert.deepEqual(
@@ -77,7 +77,7 @@ describe("coverage limits", { skip }, () => {
   test("past the limit the requester's preview, the approver's triage and the review email warn; nothing is blocked", async () => {
     const { co, ctx, design } = await seed();
     const { boss, ana, bo, cy, dee } = co.people;
-    await setDepartmentLimit(ctx, boss, design.id, 2);
+    await unwrapped(setDepartmentLimit(ctx, boss, design.id, 2));
 
     // Ana is approved Tue to Thu; Bo is pending on Wed. Pending counts.
     const anaReq = await unwrapped(submitLeaveRequest(ctx, ana, day(co.pto, "2026-11-10", "2026-11-12")));
@@ -105,7 +105,7 @@ describe("coverage limits", { skip }, () => {
     assert.equal(byId.get(anaReq.id)?.coverage, "This would put 3 people in Design off on Wed, Nov 11. The limit is 2.");
 
     // Without a limit, nobody is warned.
-    await setDepartmentLimit(ctx, boss, design.id, null);
+    await unwrapped(setDepartmentLimit(ctx, boss, design.id, null));
     const again = await getApprovalTriage(ctx, boss);
     assert.ok(again.items.every((r) => r.alsoOff?.coverage === null));
   });

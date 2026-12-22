@@ -21,6 +21,7 @@ import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording"
 import { NOTHING_RECOUNTED, type RecountOutcome, recountLeave } from "@/modules/leave";
 import { commitThenNotify, inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 function snapshot(row: CompanyRow) {
   return {
@@ -97,9 +98,17 @@ export async function getCompanySettings(ctx: ServiceContext, actor: Actor) {
  *
  * @returns The settings after the change (unchanged, with nothing recorded, when nothing
  *   differs) and what the recount changed.
- * @throws DomainError `forbidden`, `no_company`, `invalid_input`, or as {@link recountLeave}.
+ *   Refused (as an `err`) with `forbidden`, `no_company`, `invalid_input`, or as {@link recountLeave}.
  */
-export async function updateCompanySettings(
+export function updateCompanySettings(
+  ctx: ServiceContext,
+  actor: Actor,
+  input: CompanySettingsInput,
+): Promise<ServiceResult<{ company: CompanyRow; recount: RecountOutcome }>> {
+  return attempt(() => saveCompanySettings(ctx, actor, input));
+}
+
+async function saveCompanySettings(
   ctx: ServiceContext,
   actor: Actor,
   input: CompanySettingsInput,
@@ -127,9 +136,13 @@ export async function updateCompanySettings(
  * about leave or balances.
  *
  * @returns The company after the change (unchanged, with nothing recorded, when nothing differs).
- * @throws DomainError `forbidden`, `no_company`, or `invalid_input`.
+ *   Refused (as an `err`) with `forbidden`, `no_company`, or `invalid_input`.
  */
-export async function updateCompanyAppearance(ctx: ServiceContext, actor: Actor, input: AppearanceInput): Promise<CompanyRow> {
+export function updateCompanyAppearance(ctx: ServiceContext, actor: Actor, input: AppearanceInput): Promise<ServiceResult<CompanyRow>> {
+  return attempt(() => saveCompanyAppearance(ctx, actor, input));
+}
+
+async function saveCompanyAppearance(ctx: ServiceContext, actor: Actor, input: AppearanceInput): Promise<CompanyRow> {
   assertCanAdminister(actor);
   return inTransaction(ctx, actor.companyId, async (tx) => (await changeCompany(tx, actor, () => normalizeAppearance(input))).after);
 }
@@ -140,9 +153,13 @@ export async function updateCompanyAppearance(ctx: ServiceContext, actor: Actor,
  * ({@link readLogoImage}), and only after the actor is known to be an admin.
  *
  * @returns The company after the change (unchanged, with nothing recorded, for the same file).
- * @throws DomainError `forbidden`, `no_company`, or `invalid_input` (not a PNG or JPEG within the limits).
+ *   Refused (as an `err`) with `forbidden`, `no_company`, or `invalid_input` (not a PNG or JPEG within the limits).
  */
-export async function updateCompanyLogo(ctx: ServiceContext, actor: Actor, bytes: Uint8Array): Promise<CompanyRow> {
+export function updateCompanyLogo(ctx: ServiceContext, actor: Actor, bytes: Uint8Array): Promise<ServiceResult<CompanyRow>> {
+  return attempt(() => saveCompanyLogo(ctx, actor, bytes));
+}
+
+async function saveCompanyLogo(ctx: ServiceContext, actor: Actor, bytes: Uint8Array): Promise<CompanyRow> {
   assertCanAdminister(actor);
   return inTransaction(ctx, actor.companyId, async (tx) => {
     const result = await changeCompany(tx, actor, () => {
@@ -164,9 +181,13 @@ export async function updateCompanyLogo(ctx: ServiceContext, actor: Actor, bytes
  * already sent lose their image and show the company's name instead.
  *
  * @returns The company after the change (unchanged, with nothing recorded, when it had no logo).
- * @throws DomainError `forbidden` or `no_company`.
+ *   Refused (as an `err`) with `forbidden` or `no_company`.
  */
-export async function removeCompanyLogo(ctx: ServiceContext, actor: Actor): Promise<CompanyRow> {
+export function removeCompanyLogo(ctx: ServiceContext, actor: Actor): Promise<ServiceResult<CompanyRow>> {
+  return attempt(() => clearCompanyLogo(ctx, actor));
+}
+
+async function clearCompanyLogo(ctx: ServiceContext, actor: Actor): Promise<CompanyRow> {
   assertCanAdminister(actor);
   return inTransaction(
     ctx,

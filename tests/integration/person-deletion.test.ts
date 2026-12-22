@@ -121,13 +121,13 @@ describe("admin: deleting people", { skip }, () => {
     const ctx = createTestContext(t.db, { now: NOW });
     const zebEmail = `zebulon.quixtrade-${randomUUID().slice(0, 6)}@example.com`;
     if (options.grace) {
-      await updateCompanySettings(ctx, boss, {
+      await unwrapped(updateCompanySettings(ctx, boss, {
         name: "Acme",
         timezone: "UTC",
         workingDays: [1, 2, 3, 4, 5],
         allowancePolicy: "annual_calendar_year",
         deletionGrace: true,
-      });
+      }));
     }
     const { endpoint } = await createWebhookEndpoint(ctx, boss, {
       url: `https://hooks-${randomUUID().slice(0, 8)}.example.com/ooohm`,
@@ -743,13 +743,13 @@ describe("admin: deleting people", { skip }, () => {
     });
     const ctx = createTestContext(t.db, { now: NOW });
     const { boss, zed, ana, kim, lee } = co.people;
-    await updateCompanySettings(ctx, boss, {
+    await unwrapped(updateCompanySettings(ctx, boss, {
       name: "Acme",
       timezone: "UTC",
       workingDays: [1, 2, 3, 4, 5],
       allowancePolicy: "annual_calendar_year",
       deletionGrace: true,
-    });
+    }));
     await deletePerson(ctx, boss, zed.id, { mode: "scrubbed", confirmName: "Zed" });
     // Lee's scrub falls due an hour after Zed's, so a run meets Zed's first.
     await deletePerson(createTestContext(t.db, { now: new Date(NOW.getTime() + 3_600_000) }), boss, lee.id, {
@@ -1000,8 +1000,8 @@ describe("admin: deleting people", { skip }, () => {
     const { boss, mia, eve } = co.people;
     await t.db.insert(schema.leaveTypes).values({ companyId: co.companyId, code: "AL", name: "Annual Leave", sortOrder: 2 });
     await t.db.insert(schema.holidays).values({ companyId: co.companyId, date: "2026-12-28", name: "Bank Holiday" });
-    const sales = await createDepartment(ctx, boss, "Sales Team");
-    const support = await createDepartment(ctx, boss, "Support Team");
+    const sales = await unwrapped(createDepartment(ctx, boss, "Sales Team"));
+    const support = await unwrapped(createDepartment(ctx, boss, "Support Team"));
     const note = "Half of the Annual Leave, then the Bank Holiday; the Sales Team and Support Team know. Ask Eve Mallory.";
     const miaLeave = await unwrapped(submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full", note }));
     // Eve renames herself on the Account page, again and again, then settles on her real name.
@@ -1079,8 +1079,8 @@ describe("admin: deleting people", { skip }, () => {
       canSelfApprove: false,
     });
     await updatePerson(ctx, boss, ana.id, { name: "Ana Lima", departmentId: null, managerId: null, role: "employee", canSelfApprove: false });
-    await createDepartment(ctx, boss, "Team Ana Lima");
-    await createDepartment(ctx, boss, "Team Ana Silva");
+    await unwrapped(createDepartment(ctx, boss, "Team Ana Lima"));
+    await unwrapped(createDepartment(ctx, boss, "Team Ana Silva"));
     await deactivatePerson(ctx, boss, ana.id);
 
     const outcome = await deletePerson(ctx, boss, ana.id, { mode: "scrubbed", confirmName: "Ana Lima" });
@@ -1154,7 +1154,7 @@ describe("admin: deleting people", { skip }, () => {
     const { boss, mia, eve } = co.people;
     await t.db.update(schema.companies).set({ name: "Acme Widgets Ltd" }).where(eq(schema.companies.id, co.companyId));
     await t.db.insert(schema.holidays).values({ companyId: co.companyId, date: "2027-03-29", name: "Spring Bank Holiday" });
-    const north = await createDepartment(ctx, boss, "Sales Team North");
+    const north = await unwrapped(createDepartment(ctx, boss, "Sales Team North"));
     for (const [who, name] of [
       [eve, "Bank Holiday"],
       [mia, "Sales Team"],

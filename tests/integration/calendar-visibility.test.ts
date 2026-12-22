@@ -15,6 +15,7 @@ import { getTeamMember } from "@/modules/people";
 import { companyAudit, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { unwrapped } from "../support/unwrapped";
+import { firstRow } from "../support/rows";
 
 // The test clock is 2026-11-01 15:00 UTC: Nov 1 in Chicago, so "this month" is 2026-11.
 
@@ -45,7 +46,7 @@ describe("who can see whose time off on calendars", { skip }, () => {
       zed: { role: "manager" },
       cy: { managerKey: "zed" },
     });
-    const keys = Object.keys(co.people);
+    const keys = Object.keys(co.people) as (keyof typeof co.people)[];
     // Seven weekdays: Mon Nov 2 to Fri Nov 6, then Mon 9 and Tue 10.
     const days = ["02", "03", "04", "05", "06", "09", "10"];
     await t.db.insert(schema.leaveRequests).values(
@@ -73,7 +74,7 @@ describe("who can see whose time off on calendars", { skip }, () => {
 
   test("by default everyone sees everyone, as before", async () => {
     const { co } = await seeded();
-    for (const key of ["ana", "kid", "mo", "boss"]) {
+    for (const key of ["ana", "kid", "mo", "boss"] as const) {
       assert.deepEqual(await whoIsOut(t.db, co.people[key]), ["Ana", "Bo", "Boss", "Cy", "Kid", "Mo", "Zed"], key);
     }
   });
@@ -83,7 +84,7 @@ describe("who can see whose time off on calendars", { skip }, () => {
     assert.equal((await getCompanySettings(ctx, co.people.boss)).company.colleagueVisibility, "everyone");
     await setVisibility("team");
     assert.equal((await getCompanySettings(ctx, co.people.boss)).company.colleagueVisibility, "team");
-    const [row] = await companyAudit(t.db, co.companyId, "company.");
+    const row = firstRow(await companyAudit(t.db, co.companyId, "company."));
     assert.deepEqual(
       [(row.before as { colleagueVisibility: string }).colleagueVisibility, (row.after as { colleagueVisibility: string }).colleagueVisibility],
       ["everyone", "team"],
@@ -169,8 +170,8 @@ describe("who can see whose time off on calendars", { skip }, () => {
   test("a teammate's page is only reachable for people the viewer may see", async () => {
     const { co, ctx, setVisibility } = await seeded();
     await setVisibility("team");
-    for (const key of ["ana", "bo", "mo", "kid"]) assert.ok(await getTeamMember(ctx, co.people.ana, co.people[key].id), key);
-    for (const key of ["cy", "zed", "boss"]) {
+    for (const key of ["ana", "bo", "mo", "kid"] as const) assert.ok(await getTeamMember(ctx, co.people.ana, co.people[key].id), key);
+    for (const key of ["cy", "zed", "boss"] as const) {
       await assert.rejects(getTeamMember(ctx, co.people.ana, co.people[key].id), (e) => isDomainError(e, "not_found"), key);
     }
     assert.ok(await getTeamMember(ctx, co.people.mo, co.people.cy.id), "managers still open anyone");

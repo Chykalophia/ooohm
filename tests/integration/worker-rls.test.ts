@@ -14,6 +14,7 @@ import { scriptContext } from "../../scripts/script-context.mts";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, needsServer, RLS_TABLES, skip, type TestDatabase } from "./harness";
 import { unwrapped } from "../support/unwrapped";
+import { firstRow } from "../support/rows";
 
 const T0 = new Date("2026-11-02T15:00:00Z");
 const Q = String.fromCharCode(39);
@@ -28,7 +29,7 @@ describe("the worker under DATABASE_RLS=on", { skip }, () => {
   before(async () => {
     t = await createTestDatabase();
     if (t.embedded) return;
-    const [{ db }] = (await t.client.unsafe("select current_database() as db")) as unknown as { db: string }[];
+    const { db } = firstRow((await t.client.unsafe("select current_database() as db")) as unknown as { db: string }[]);
     role = "ooohm_worker_" + randomUUID().replaceAll("-", "").slice(0, 12);
     const password = randomUUID();
     await t.db.execute(sql.raw("create role " + role + " login password " + Q + password + Q));

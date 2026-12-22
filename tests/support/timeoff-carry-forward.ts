@@ -13,6 +13,7 @@
  * (`buildImportPlan`'s expected balances), so the rows agree with what the import
  * reconciles against.
  */
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -43,6 +44,7 @@ export function buildTimeOffFixtureThrough(file: string, throughYear: number, mu
         const data = buildTimeOffFixture(step, withCarry);
         const snapshot = readTimeOffSqlite(step);
         const company = snapshot.companies[0];
+        assert.ok(company, "the fixture has a company");
         const plan = buildImportPlan(snapshot, { mergePoolTypes: true, currentYear: year, today: `${year}-01-01` });
         const has = new Set(data.adjustments.map((a) => `${a.user_id}|${a.year}`));
         for (const person of plan.people.filter((p) => p.isActive)) {

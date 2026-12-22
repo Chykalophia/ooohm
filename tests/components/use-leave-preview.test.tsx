@@ -29,7 +29,8 @@ describe("useLeavePreview", () => {
     const { result } = renderHook(() => useLeavePreview(draft, "someone"));
     await waitFor(() => assert.equal(result.current.message, "This request takes 2 days."));
     assert.equal(result.current.current, true);
-    assert.match(urls[0], /\/api\/leave-preview\?.*for=someone/);
+    assert.equal(urls.length, 1);
+    assert.match(urls[0]!, /\/api\/leave-preview\?.*for=someone/);
   });
 
   test("a failed fetch reads as unavailable, not as a crash", async () => {

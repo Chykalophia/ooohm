@@ -39,9 +39,10 @@ on Vercel, or on one machine (docs/hosting.md): never assume a host.
 
 ```bash
 pnpm dev            # local dev (needs Postgres + .env)
-pnpm typecheck      # tsc --noEmit, then src again with noUncheckedIndexedAccess and exactOptionalPropertyTypes (tsconfig.src.json)
+pnpm typecheck      # tsc --noEmit, then src (tsconfig.src.json) and tests + scripts (tsconfig.tests.json) again with noUncheckedIndexedAccess and exactOptionalPropertyTypes
 pnpm lint           # size limits are errors; `eslint-suppressions.json` records today's offenders (shrinks only: `pnpm exec eslint . --prune-suppressions`)
 pnpm db:generate    # after editing src/db/schema.ts — commit the generated SQL in drizzle/
+pnpm db:check-drift # fails when src/db/schema.ts and the committed migrations disagree (CI runs it)
 pnpm db:migrate
 pnpm db:seed        # idempotent; uses SEED_ADMIN_EMAIL
 pnpm job:rollover   # idempotent year rollover (carryover + new-year allowances)

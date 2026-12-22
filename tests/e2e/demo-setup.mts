@@ -26,8 +26,15 @@ import { createApiKey } from "@/modules/integrations";
 import { submitLeaveRequest } from "../../src/modules/leave";
 import { createWebhookEndpoint } from "@/modules/integrations";
 import { unwrapped } from "../support/unwrapped";
+import { firstRow } from "../support/rows";
 
 const [command, ...args] = process.argv.slice(2);
+/** The command's argument at `i`; exits with a usage error when it is missing. */
+const arg = (i: number): string => {
+  const value = args[i];
+  if (value === undefined) throw new Error(`"${command}" needs argument ${i + 1}`);
+  return value;
+};
 const handle = await openDatabase(resolveDatabaseConfig(process.env), { purpose: "the e2e demo setup", max: 2 });
 const { db } = handle;
 const ctx: ServiceContext = {
@@ -44,22 +51,25 @@ const ctx: ServiceContext = {
 };
 
 try {
-  const [admin] = await db.select().from(schema.user).where(eq(schema.user.email, process.env.SEED_ADMIN_EMAIL!.toLowerCase()));
+  const admin = firstRow(await db.select().from(schema.user).where(eq(schema.user.email, process.env.SEED_ADMIN_EMAIL!.toLowerCase())), "seed admin");
   const actor = toActor(admin)!;
   if (command === "key") {
     const { key } = await createApiKey(ctx, actor, { name: "End-to-end demo" });
     console.log(key);
   } else if (command === "endpoint") {
+    // Read both arguments first: the secret is shown only once, so a missing file must not leave an endpoint behind.
+    const url = arg(0);
+    const secretFile = arg(1);
     const { endpoint, secret } = await createWebhookEndpoint(ctx, actor, {
-      url: args[0],
+      url,
       description: "End-to-end demo receiver",
       eventTypes: ["leave.requested", "leave.approved", "leave.cancelled"],
     });
-    writeFileSync(args[1], secret);
+    writeFileSync(secretFile, secret);
     console.log(endpoint.id);
   } else if (command === "leave") {
-    const [type] = await db.select().from(schema.leaveTypes).where(eq(schema.leaveTypes.companyId, actor.companyId)).orderBy(schema.leaveTypes.sortOrder);
-    const request = await unwrapped(submitLeaveRequest(ctx, actor, { leaveTypeId: type.id, startDate: args[0], endDate: args[0], dayPortion: "full" }));
+    const type = firstRow(await db.select().from(schema.leaveTypes).where(eq(schema.leaveTypes.companyId, actor.companyId)).orderBy(schema.leaveTypes.sortOrder), "leave type");
+    const request = await unwrapped(submitLeaveRequest(ctx, actor, { leaveTypeId: type.id, startDate: arg(0), endDate: arg(0), dayPortion: "full" }));
     console.log(request.id);
   } else {
     throw new Error(`Unknown command "${command}"`);

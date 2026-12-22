@@ -39,6 +39,7 @@ import { hashToken } from "@/lib/token-hash";
 import { loadWorkerEnv } from "@/lib/worker-env";
 import { createAdapterRegistry, type Adapter } from "@/modules/integrations/adapter";
 import { adapterRegistry } from "@/modules/integrations/registry";
+import { take } from "../support/rows";
 
 const code = (fn: () => unknown) => {
   try {
@@ -106,9 +107,9 @@ describe("secrets at rest (AES-256-GCM)", () => {
   test("tampering, another endpoint's context or another key is detected", () => {
     const box = createSecretBox(key);
     const sealed = box.seal("whsec_abc", "endpoint-1");
-    const [v, iv, body, tag] = sealed.split(".");
+    const [v, iv, body, tag] = take(sealed.split("."), 4);
     const flipped = Buffer.from(body, "base64url");
-    flipped[0] ^= 1;
+    flipped.writeUInt8(flipped.readUInt8(0) ^ 1, 0);
     assert.throws(() => box.open([v, iv, flipped.toString("base64url"), tag].join("."), "endpoint-1"));
     assert.throws(() => box.open(sealed, "endpoint-2"), "bound to its endpoint");
     assert.throws(() => createSecretBox(Buffer.alloc(32, 2).toString("base64")).open(sealed, "endpoint-1"));

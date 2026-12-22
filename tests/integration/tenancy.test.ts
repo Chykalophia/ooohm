@@ -10,6 +10,7 @@ import { isDomainError } from "@/domain/errors";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import * as schema from "@/db/schema";
+import { firstRow } from "../support/rows";
 
 describe("tenant isolation: company B's id never reaches company A's rows", { skip }, () => {
   let t: TestDatabase;
@@ -23,12 +24,12 @@ describe("tenant isolation: company B's id never reaches company A's rows", { sk
   test("repository finders and lists scope to the company they are given", async () => {
     const a = await seedCompany(t.db, { ann: { role: "admin" }, amy: {} });
     const b = await seedCompany(t.db, { bob: { role: "admin" } });
-    const [dept] = await t.db.insert(schema.departments).values({ companyId: a.companyId, name: "Ops" }).returning();
-    const [level] = await t.db.insert(schema.levels).values({ companyId: a.companyId, name: "Senior" }).returning();
-    const [request] = await t.db
+    const dept = firstRow(await t.db.insert(schema.departments).values({ companyId: a.companyId, name: "Ops" }).returning());
+    const level = firstRow(await t.db.insert(schema.levels).values({ companyId: a.companyId, name: "Senior" }).returning());
+    const request = firstRow(await t.db
       .insert(schema.leaveRequests)
       .values({ companyId: a.companyId, userId: a.people.amy.id, leaveTypeId: a.pto, startDate: "2026-11-02", endDate: "2026-11-02", dayPortion: "full", days: 1, status: "pending" })
-      .returning();
+      .returning());
 
     assert.equal(await findDepartment(t.db, b.companyId, dept.id), undefined);
     assert.equal(await findLevel(t.db, b.companyId, level.id), undefined);

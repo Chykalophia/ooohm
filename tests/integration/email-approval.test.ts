@@ -8,6 +8,14 @@ import { getDashboard, submitLeaveRequest } from "@/modules/leave";
 import { auditFor, eventsFor, seedCompany, REVIEW_SUBJECT } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { unwrapped } from "../support/unwrapped";
+import { at, firstRow, take } from "../support/rows";
+
+/** `ctx` with no approve-link key configured. */
+function withoutLinkKey<T extends { linkKey?: string }>(ctx: T): T {
+  const rest = { ...ctx };
+  delete rest.linkKey;
+  return rest;
+}
 
 describe("approve from the email", { skip }, () => {
   let t: TestDatabase;
@@ -43,7 +51,7 @@ describe("approve from the email", { skip }, () => {
     const look = await readEmailApproval(ctx, token);
     assert.equal(look.state, "ready");
     assert.equal(look.state === "ready" && look.request.note, "Trip");
-    assert.equal((await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, req.id)))[0].status, "pending");
+    assert.equal(firstRow(await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, req.id))).status, "pending");
 
     const done = await approveFromEmail(ctx, token);
     assert.equal(done.state, "approved");
@@ -56,7 +64,7 @@ describe("approve from the email", { skip }, () => {
       ],
     );
     const events = await eventsFor(t.db, co.companyId, req.id);
-    assert.deepEqual((events[1].payload as { actor: unknown }).actor, { type: "user", id: co.people.manager.id, via: "email_link" });
+    assert.deepEqual((at(events, 1).payload as { actor: unknown }).actor, { type: "user", id: co.people.manager.id, via: "email_link" });
 
     assert.equal((await approveFromEmail(ctx, token)).state, "decided", "a second press changes nothing");
     assert.equal((await readEmailApproval(ctx, token)).state, "decided");
@@ -69,10 +77,10 @@ describe("approve from the email", { skip }, () => {
     assert.equal((await approveFromEmail(later, token)).state, "expired");
 
     const ctx = createTestContext(t.db, { now: NOW });
-    const [body, sig] = token.split(".");
+    const [body, sig] = take(token.split("."), 2);
     assert.equal((await approveFromEmail(ctx, `${body}.${sig.slice(1)}x`)).state, "invalid");
     assert.equal((await approveFromEmail(ctx, "nonsense")).state, "invalid");
-    assert.equal((await approveFromEmail({ ...ctx, linkKey: undefined }, token)).state, "invalid", "nothing to check it with");
+    assert.equal((await approveFromEmail(withoutLinkKey(ctx), token)).state, "invalid", "nothing to check it with");
 
     // Routed to someone else since: the manager may no longer decide it.
     await t.db.update(schema.leaveRequests).set({ approverId: co.people.boss.id }).where(eq(schema.leaveRequests.id, req.id));
@@ -92,7 +100,7 @@ describe("approve from the email", { skip }, () => {
 
     await t.db.update(schema.user).set({ isActive: false }).where(eq(schema.user.id, co.people.manager.id));
     assert.equal((await approveFromEmail(ctx, token)).state, "not_yours");
-    const [row] = await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, req.id));
+    const row = firstRow(await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, req.id)));
     assert.equal(row.status, "pending");
   });
 

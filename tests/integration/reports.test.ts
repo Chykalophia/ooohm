@@ -7,6 +7,7 @@ import { isDomainError } from "@/domain/errors";
 import { exportLeaveReport, getLeaveReport } from "@/modules/reports/application/queries/get-leave-report";
 import { addLeaveType, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { at, firstRow } from "../support/rows";
 
 // The test clock is 2026-11-01 15:00 UTC: Nov 1 in Chicago, so the report's year is 2026.
 
@@ -22,7 +23,7 @@ describe("reports", { skip }, () => {
   type Leave = { userId: string; leaveTypeId: string; start: string; end: string; status?: "approved" | "pending" | "rejected" | "cancelled"; split: [number, number][] };
 
   async function addLeave(db: Database, companyId: string, l: Leave) {
-    const [row] = await db
+    const row = firstRow(await db
       .insert(schema.leaveRequests)
       .values({
         companyId,
@@ -34,7 +35,7 @@ describe("reports", { skip }, () => {
         status: l.status ?? "approved",
         note: "private note",
       })
-      .returning();
+      .returning());
     await db.insert(schema.leaveRequestDays).values(l.split.map(([year, days]) => ({ requestId: row.id, year, days })));
     return row.id;
   }
@@ -49,7 +50,7 @@ describe("reports", { skip }, () => {
       gone: { isActive: false, managerKey: "mo" },
     });
     const { ana, bo, cy, gone } = co.people;
-    const [dev] = await t.db.insert(schema.departments).values({ companyId: co.companyId, name: "Dev" }).returning();
+    const dev = firstRow(await t.db.insert(schema.departments).values({ companyId: co.companyId, name: "Dev" }).returning());
     await t.db.update(schema.user).set({ departmentId: dev.id }).where(eq(schema.user.id, ana.id));
     const sick = await addLeaveType(t.db, co.companyId, { code: "SICK" });
     await t.db.update(schema.leaveTypes).set({ defaultAllowanceDays: 20 }).where(eq(schema.leaveTypes.id, co.pto));
@@ -75,10 +76,10 @@ describe("reports", { skip }, () => {
     assert.equal(report.totals.pendingDays, 2);
     assert.equal(report.totals.requests.rejected, 1);
     assert.equal(report.totals.headcount, 5);
-    assert.equal(report.months[2].total, 5, "March");
-    assert.equal(report.months[9].total, 2, "Oct 29 and 30");
-    assert.equal(report.months[10].total, 2, "Nov 2 and 3");
-    assert.equal(report.months[0].total, 2, "Jan 1 and 2");
+    assert.equal(at(report.months, 2).total, 5, "March");
+    assert.equal(at(report.months, 9).total, 2, "Oct 29 and 30");
+    assert.equal(at(report.months, 10).total, 2, "Nov 2 and 3");
+    assert.equal(at(report.months, 0).total, 2, "Jan 1 and 2");
     assert.equal(report.previousYearMonths[6], 2, "gone's July 2025 still counts in history");
     assert.deepEqual(
       report.trend.map((y) => y.days),

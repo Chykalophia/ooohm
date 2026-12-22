@@ -11,6 +11,7 @@ import { auditFor, decidable, eventsFor, seedCompany } from "./fixtures";
 import type { PageCursor } from "@/domain/paging";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { unwrapped } from "../support/unwrapped";
+import { at, firstRow } from "../support/rows";
 
 describe("approvals: decide, inbox and navigation", { skip }, () => {
   let t: TestDatabase;
@@ -71,9 +72,9 @@ describe("approvals: decide, inbox and navigation", { skip }, () => {
       rAudit.map((x) => x.action),
       ["leave_request.requested", "leave_request.rejected"],
     );
-    assert.equal(aAudit[1].actorId, approved.co.people.manager.id);
+    assert.equal(at(aAudit, 1).actorId, approved.co.people.manager.id);
     assert.deepEqual(
-      [(aAudit[1].before as { status: string }).status, (aAudit[1].after as { status: string }).status],
+      [(at(aAudit, 1).before as { status: string }).status, (at(aAudit, 1).after as { status: string }).status],
       ["pending", "approved"],
     );
 
@@ -87,7 +88,7 @@ describe("approvals: decide, inbox and navigation", { skip }, () => {
       rEvents.map((e) => e.type),
       ["leave.requested", "leave.rejected"],
     );
-    assert.deepEqual(aEvents[1].payload, {
+    assert.deepEqual(at(aEvents, 1).payload, {
       requestId: a.id,
       userId: approved.co.people.ana.id,
       leaveTypeId: approved.co.pto,
@@ -110,15 +111,15 @@ describe("approvals: decide, inbox and navigation", { skip }, () => {
       rejected.ctx.sent.map((m) => [m.to, m.subject]),
       [[rejected.co.people.ana.email, "Your time off request was declined"]],
     );
-    assert.match(rejected.ctx.sent[0].text, /Reason: “Launch week”/);
-    assert.match(approved.ctx.sent[0].text, /Note from approver: “Have fun”/);
+    assert.match(at(rejected.ctx.sent, 0).text, /Reason: “Launch week”/);
+    assert.match(at(approved.ctx.sent, 0).text, /Note from approver: “Have fun”/);
 
     // Both outcomes reach the requester's dashboard too.
     const [aDash, rDash] = await Promise.all([
       getDashboard(approved.ctx, approved.co.people.ana),
       getDashboard(rejected.ctx, rejected.co.people.ana),
     ]);
-    assert.deepEqual([aDash.requests[0].decisionNote, rDash.requests[0].decisionNote], ["Have fun", "Launch week"]);
+    assert.deepEqual([at(aDash.requests, 0).decisionNote, at(rDash.requests, 0).decisionNote], ["Have fun", "Launch week"]);
   });
 
   test("an admin may decide any request in the company; others may not; nobody decides their own", async () => {
@@ -140,7 +141,7 @@ describe("approvals: decide, inbox and navigation", { skip }, () => {
 
     const decided = await unwrapped(decideLeaveRequest(ctx, co.people.boss, { requestId: req.id, decision: "reject" }));
     assert.equal(decided.status, "rejected");
-    assert.equal((await auditFor(t.db, req.id))[1].actorId, co.people.boss.id);
+    assert.equal(at(await auditFor(t.db, req.id), 1).actorId, co.people.boss.id);
   });
 
   test("a company's only admin can approve the request routed to themself", async () => {
@@ -280,8 +281,8 @@ describe("approvals: decide, inbox and navigation", { skip }, () => {
 
     const { items: inbox, total } = await decidable(ctx, co.people.manager);
     assert.equal(total, 1);
-    assert.equal(inbox[0].requesterName, "Bo");
-    assert.equal(inbox[0].leaveTypeName, "PTO");
+    assert.equal(at(inbox, 0).requesterName, "Bo");
+    assert.equal(at(inbox, 0).leaveTypeName, "PTO");
 
     // An admin can tell which requests are routed to someone else.
     const { items: adminInbox } = await decidable(ctx, co.people.boss);
@@ -312,7 +313,7 @@ describe("approvals: decide, inbox and navigation", { skip }, () => {
     assert.deepEqual((await tab(2, second.previous!)).items, first.items);
 
     // Deciding one on page 1 brings the next one up into its place.
-    await unwrapped(decideLeaveRequest(ctx, co.people.manager, { requestId: first.items[0].id, decision: "approve" }));
+    await unwrapped(decideLeaveRequest(ctx, co.people.manager, { requestId: at(first.items, 0).id, decision: "approve" }));
     const after = await tab(2);
     assert.deepEqual([after.items.map((r) => r.startDate), after.next, after.needsYouTotal], [["2026-11-16", "2026-11-17"], null, 2]);
 
@@ -426,8 +427,8 @@ describe("approvals: decide, inbox and navigation", { skip }, () => {
       cy: { managerKey: "boss" },
     });
     const ctx = createTestContext(t.db, { now: new Date("2026-11-03T09:00:00Z") });
-    const [design] = await t.db.insert(schema.departments).values({ companyId: co.companyId, name: "Design" }).returning();
-    const [sales] = await t.db.insert(schema.departments).values({ companyId: co.companyId, name: "Sales" }).returning();
+    const design = firstRow(await t.db.insert(schema.departments).values({ companyId: co.companyId, name: "Design" }).returning());
+    const sales = firstRow(await t.db.insert(schema.departments).values({ companyId: co.companyId, name: "Sales" }).returning());
     await t.db.update(schema.user).set({ departmentId: design.id }).where(eq(schema.user.id, co.people.ana.id));
     await t.db.update(schema.user).set({ departmentId: design.id }).where(eq(schema.user.id, co.people.bo.id));
     await t.db.update(schema.user).set({ departmentId: sales.id }).where(eq(schema.user.id, co.people.cy.id));

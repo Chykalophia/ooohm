@@ -6,17 +6,37 @@ export type AppError = {
   readonly details?: DomainErrorDetails;
 };
 
-export type ServiceResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: AppError };
+/**
+ * Marks a result made by `ok` or `err`. The brand is a type only, so nothing else can make a value
+ * that type-checks as a `ServiceResult`. At run time `isServiceResult` asks a module-private set
+ * that only `ok` and `err` add to, so no other object can pass, not even one given a copied key:
+ * a DTO or a client's JSON shaped `{ ok, value }` or `{ ok: false, error }` stays plain data, and
+ * so does a copy of a result (spread, `structuredClone`). Pass results on as they are. The set
+ * holds results weakly and adds no property, so equality checks and JSON see the plain shape.
+ */
+declare const SERVICE_RESULT: unique symbol;
+type Branded = { readonly [SERVICE_RESULT]: true };
+
+export type Ok<T> = { readonly ok: true; readonly value: T } & Branded;
+export type Err = { readonly ok: false; readonly error: AppError } & Branded;
+export type ServiceResult<T> = Ok<T> | Err;
+
+const madeHere = new WeakSet<object>();
+
+function branded<R extends object>(result: R): R & Branded {
+  madeHere.add(result);
+  return result as R & Branded;
+}
 
 export function ok<T>(value: T): ServiceResult<T> {
-  return { ok: true, value };
+  return branded({ ok: true as const, value });
 }
 
 export function err(error: AppError): ServiceResult<never> {
-  return { ok: false, error };
+  return branded({ ok: false as const, error });
 }
 
-export function isOk<T>(result: ServiceResult<T>): result is { readonly ok: true; readonly value: T } {
+export function isOk<T>(result: ServiceResult<T>): result is Ok<T> {
   return result.ok;
 }
 
@@ -33,11 +53,9 @@ export function fromDomainError(error: unknown): ServiceResult<never> {
   });
 }
 
+/** Whether `value` is a result made by `ok` or `err` (never a look-alike object). */
 export function isServiceResult(value: unknown): value is ServiceResult<unknown> {
-  if (typeof value !== "object" || value === null || !("ok" in value)) return false;
-  if (value.ok === true) return "value" in value;
-  if (value.ok !== false || !("error" in value) || typeof value.error !== "object" || value.error === null) return false;
-  return "code" in value.error && typeof value.error.code === "string" && "message" in value.error && typeof value.error.message === "string";
+  return typeof value === "object" && value !== null && madeHere.has(value);
 }
 
 /**

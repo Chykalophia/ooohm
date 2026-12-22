@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { createMailTransport, type MailConfig } from "@/lib/mail/registry";
 import { createSendGridTransport, SENDGRID_ENDPOINTS } from "@/lib/mail/sendgrid";
 import { MailSendError, parseMailbox } from "@/lib/mail/transport";
+import { at, firstRow } from "../support/rows";
 
 const KEY = "SG.secret-key-never-in-errors";
 const MAIL = {
@@ -12,6 +13,8 @@ const MAIL = {
   text: "Sign in: https://ooohm.team/api/auth/magic-link/verify?token=abc",
   html: '<a href="https://ooohm.team/api/auth/magic-link/verify?token=abc">Sign in</a>',
 };
+
+const TEXT_ONLY = { from: MAIL.from, to: MAIL.to, subject: MAIL.subject, text: MAIL.text };
 
 /** A fetch that records what it was asked and answers with `status` and `body`. */
 function fakeFetch(status: number, body = "") {
@@ -28,7 +31,7 @@ test("SendGrid: one authenticated POST with both bodies, and tracking off so sig
   await createSendGridTransport({ apiKey: KEY, fetch: f.impl }).send(MAIL);
 
   assert.equal(f.calls.length, 1, "exactly one request per message");
-  const [{ url, init }] = f.calls;
+  const { url, init } = firstRow(f.calls);
   assert.equal(url, SENDGRID_ENDPOINTS.global);
   assert.equal(init.method, "POST");
   assert.equal((init.headers as Record<string, string>).Authorization, `Bearer ${KEY}`);
@@ -49,9 +52,9 @@ test("SendGrid: one authenticated POST with both bodies, and tracking off so sig
 
 test("SendGrid: an EU account sends through the EU host; a text-only message has one body", async () => {
   const f = fakeFetch(202);
-  await createSendGridTransport({ apiKey: KEY, region: "eu", fetch: f.impl }).send({ ...MAIL, html: undefined });
-  assert.equal(f.calls[0].url, SENDGRID_ENDPOINTS.eu);
-  assert.equal(JSON.parse(String(f.calls[0].init.body)).content.length, 1);
+  await createSendGridTransport({ apiKey: KEY, region: "eu", fetch: f.impl }).send(TEXT_ONLY);
+  assert.equal(at(f.calls, 0).url, SENDGRID_ENDPOINTS.eu);
+  assert.equal(JSON.parse(String(at(f.calls, 0).init.body)).content.length, 1);
 });
 
 test("SendGrid: a refusal or a network failure throws, naming the status but never the key", async () => {

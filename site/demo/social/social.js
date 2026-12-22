@@ -1,5 +1,7 @@
 // Shared timing helpers for the social cuts. Each film sets window.CAPTIONS and calls
 // drawCaption(t) from its seek(t); render-launch.mjs renders it frame by frame.
+// A classic script (not a module): the films' inline scripts call the helpers it exports
+// on `window` at the end.
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const out = (x) => 1 - Math.pow(1 - x, 3);
@@ -29,3 +31,6 @@ function drawCaption(t) {
 }
 
 const readyAll = () => Promise.all([...document.images].filter((i) => i.hasAttribute("src")).map((i) => i.decode()));
+
+// What the films' inline scripts call.
+Object.assign(window, { out, set, URL_TEXT, drawClip, drawCaption, readyAll });

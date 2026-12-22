@@ -14,6 +14,7 @@ import { rejectsWith } from "./assertions";
 import { addLeaveType, allowancesOf, companyAudit, companyEvents, seedCompany, setAllowance } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { unwrapped } from "../support/unwrapped";
+import { firstRow } from "../support/rows";
 
 const ZERO_UUID = "00000000-0000-4000-8000-000000000000";
 const NOW = new Date("2026-11-03T09:00:00Z");
@@ -138,7 +139,7 @@ describe("allowance rules by department and level", { skip }, () => {
         ["allowance_rule.removed", { leaveTypeId: vac, departmentId: dev.id, levelId: null, days: 22.5 }, null],
       ],
     );
-    const [event] = await companyEvents(t.db, co.companyId, "allowance_rule.set");
+    const event = firstRow(await companyEvents(t.db, co.companyId, "allowance_rule.set"));
     assert.deepEqual(event.payload, {
       ruleId: first.id,
       leaveTypeId: vac,
@@ -172,7 +173,7 @@ describe("allowance rules by department and level", { skip }, () => {
     const moves = await companyAudit(t.db, co.companyId, "allowance.rule_applied");
     assert.equal(moves.length, 2);
     assert.ok(moves.every((m) => m.subjectUserId === ana.id && m.actorId === boss.id));
-    const [balance] = await companyEvents(t.db, co.companyId, "balance.adjusted");
+    const balance = firstRow(await companyEvents(t.db, co.companyId, "balance.adjusted"));
     assert.equal((balance.payload as { reason: string }).reason, "allowance_rule");
 
     await removeAllowanceRule(ctx, boss, result.id);

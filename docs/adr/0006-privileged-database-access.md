@@ -26,16 +26,26 @@ Neon for migrations).
 
 - Three logins, not two: `ooohm_erasure` may change `audit_log` and is used only to erase a person's data (the
   deletion flow rewrites and deletes audit rows by design). `ooohm_app` cannot, once the erasure login exists.
-- `DATABASE_ADMIN_URL` is set for the migrate step only, not on the app, so the app process never holds a login that can
-  change the schema. It is **recommended, not required**, for one release: a missing one logs a warning in
+- The owner login goes to the migrate step only, not to the app, where the host runs migrations as a separate step,
+  so the app process never holds a login that can change the schema. In docker-compose the `migrate` service gets
+  it as its own `DATABASE_URL` while the app gets `APP_DATABASE_URL`; elsewhere it is `DATABASE_ADMIN_URL`. On Vercel it does
+  hold one; see the last amendment. It is **recommended, not required**, for one release: a missing one logs a warning in
   `pnpm db:migrate`. Making it required is a later, announced change.
-- `src/server/admin/db.ts` is not needed: the owner login is only used by `scripts/migrate.mts` through `migrationUrl`.
+- `src/server/admin/db.ts` is not needed: the owner login is only used by `scripts/migrate.mts` and
+  `scripts/rls.mts` (`pnpm db:rls`), through `migrationUrl`.
   Seed and import write data and run as `ooohm_app`.
 - Grants live in migration `0030` and `deploy/db/roles.sql`; tests: `tests/integration/database-roles.test.ts`.
+- On Vercel the migrate step is the build (`vercel-build`), and Vercel has no build-only variables, so
+  `DATABASE_ADMIN_URL` is a Production variable marked Sensitive and the app's runtime environment holds it too. The
+  app parses it into its config (`migrationUrl`) but never opens a connection with it; only `scripts/migrate.mts` and
+  `scripts/rls.mts` (`pnpm db:rls`) do. Accepted by the owner on 2026-12-21 over running migrations from a separate CI job;
+  revisit if the app ever needs a second deploy target or the owner login gains more rights.
 
 ## Consequences
 
-- A leaked app connection string can't drop tables or rewrite the audit log.
+- A leaked app connection string (`DATABASE_URL`) can't drop tables or rewrite the audit log. On Vercel the app's
+  environment also holds the owner URL (last amendment), so an attacker who can read the whole runtime environment
+  gets it; that exposure is accepted.
 - Neon: one extra role and env var on Vercel; docker-compose: a migration creates the role.
 - Hosting docs (`docs/hosting.md`, `docs/deploy*.md`) gain one variable, required for Postgres deployments.
 - PGlite installs keep one DDL-capable handle; their threat model is one machine, one process.

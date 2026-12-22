@@ -40,7 +40,7 @@ export interface LoginAttributes {
 }
 
 /**
- * Why row-level security would not bind `login` (the app's DATABASE_URL login), or null when it
+ * Why row-level security would not bind `login` (the app's login: APP_DATABASE_URL, else DATABASE_URL), or null when it
  * would. A superuser or a BYPASSRLS role skips every policy, even forced ones, so turning RLS
  * on for such a login protects nothing while `pnpm db:rls status` says it is on.
  */
@@ -48,8 +48,8 @@ export function rlsBypassProblem(login: LoginAttributes): string | null {
   const why = login.rolsuper ? "is a superuser" : login.rolbypassrls ? "has BYPASSRLS" : null;
   if (why === null) return null;
   return (
-    `The app's login (${login.name}, from DATABASE_URL) ${why}, so row-level security would not bind it: ` +
-    "every policy is skipped and the app still sees every company. Point DATABASE_URL at a role without either " +
+    `The app's login (${login.name}, from APP_DATABASE_URL or DATABASE_URL) ${why}, so row-level security would not bind it: ` +
+    "every policy is skipped and the app still sees every company. Point the app's URL at a role without either " +
     "(deploy/db/roles.sql creates ooohm_app; docs/hosting.md#database-roles)."
   );
 }

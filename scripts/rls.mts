@@ -52,7 +52,7 @@ if (mode === "on" && verify && appUrl === undefined) {
   process.exit(1);
 }
 
-/** The app's own login (DATABASE_URL), which is what row-level security has to bind. */
+/** The app's own login (APP_DATABASE_URL, else DATABASE_URL), which is what row-level security has to bind. */
 async function appLogin(): Promise<LoginAttributes> {
   const app = connectPostgres(config, { max: 1 });
   try {

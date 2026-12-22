@@ -98,25 +98,26 @@ working as it does today.
    ```
 
    Both rows should say `false`, `false`, `{}`. `pnpm db:rls status` (run locally with `DATABASE_ADMIN_URL` set to the
-   owner's direct URL and `DATABASE_URL` to the app's production login, which it checks) also reports whether that
+   owner's direct URL and `APP_DATABASE_URL` to the app's production login, which it checks) also reports whether that
    login is bound.
-2. **Set `DATABASE_ADMIN_URL`** in Vercel (Production) to the owner's **direct** (non-pooler) connection string,
-   marked **Sensitive**, then redeploy. The build migrates first (`vercel-build`), and every migration run grants the
-   roles that exist their rights (`src/db/role-grants.ts`). The build log should not warn about a missing role.
+2. **Let a deploy grant the roles.** On Vercel the Neon integration owns `DATABASE_URL` and `DATABASE_URL_UNPOOLED`
+   (both the owner, `neondb_owner`) and does not let them be edited. Leave them: migrations already run as the owner
+   over `DATABASE_URL_UNPOOLED`, so `DATABASE_ADMIN_URL` is not needed here. Redeploy once: the build migrates first
+   (`vercel-build`), and every migration run grants the roles that exist their rights (`src/db/role-grants.ts`).
 
-   Decided 2026-12-21: the owner login lives in Vercel. Vercel has no build-only variables, so the running app's
-   environment holds it too. The app parses it into its database config (`migrationUrl`) at start, but only
-   the operator scripts `scripts/migrate.mts` and `scripts/rls.mts` (`pnpm db:rls`) open a connection with it. ADR-0006 records this as an amendment. Moving migrations to a GitHub Actions job, with Vercel
-   deploying only after it, is the stricter option if that changes.
-3. **Switch the app's login.** Set `DATABASE_URL` to `ooohm_app` on the **pooled** host (`-pooler` in the host name)
-   and `DATABASE_ERASURE_URL` to `ooohm_erasure` (pooled). Redeploy. (`DATABASE_URL_UNPOOLED` is only a fallback for
-   migrations; with `DATABASE_ADMIN_URL` set it is not used.) Check: sign in, open Approvals and Reports, and see `/api/health` answer ok. From here the app login cannot
-   change tables or rewrite `audit_log`.
+   The owner login stays in the running app's environment, because the integration puts it there (ADR-0006,
+   amendments). The app does not connect with it once `APP_DATABASE_URL` is set; only the migrate step and
+   `pnpm db:rls` do.
+3. **Switch the app's login.** Set `APP_DATABASE_URL` (Production, Sensitive) to `ooohm_app` on the **pooled** host
+   (`-pooler` in the host name) and `DATABASE_ERASURE_URL` to `ooohm_erasure` (pooled). Redeploy. The app connects
+   with `APP_DATABASE_URL`; `DATABASE_URL` stays the owner's, for migrations. Check: sign in, open Approvals and
+   Reports, and see `/api/health` answer ok. From here the app login cannot change tables or rewrite `audit_log`.
+   To undo, delete `APP_DATABASE_URL` and `DATABASE_ERASURE_URL` and redeploy.
 4. **Measure read latency before RLS.** With RLS on, each read runs in its own short transaction that names its
    company: three extra round trips (begin, set the company, commit). Note a few page timings now (Home, Calendar,
    Approvals, Reports, from Vercel's logs or the browser) to compare with step 5.
 5. **Turn RLS on.** Set `DATABASE_RLS=on` in Vercel and redeploy. Then, locally, with `DATABASE_ADMIN_URL` set to the
-   owner's direct URL, `DATABASE_URL` to the production `ooohm_app` URL, `DATABASE_RLS=on` and
+   owner's direct URL, `APP_DATABASE_URL` to the production `ooohm_app` URL, `DATABASE_RLS=on` and
    `BETTER_AUTH_URL=https://hr.cklph.dev`, run `pnpm db:rls on`. Set them in the shell, not a copied `.env`, whose
    localhost `DATABASE_URL` and `DATABASE_RLS=off` would make it check the wrong login or refuse. It refuses when the app's login
    is a superuser or has `BYPASSRLS`, and it switches RLS straight back off if the app does not answer ok on

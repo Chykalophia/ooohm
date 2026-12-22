@@ -37,7 +37,7 @@ the audit log ([ADR-0006](adr/0006-privileged-database-access.md)):
 | Login | Env var | Does |
 | --- | --- | --- |
 | Owner | `DATABASE_ADMIN_URL` (migrate step only) | Migrations: creates and alters tables |
-| `ooohm_app` | `DATABASE_URL` | Requests, the cron route, the worker: reads and writes data, no DDL |
+| `ooohm_app` | `DATABASE_URL`, or `APP_DATABASE_URL` where an integration owns `DATABASE_URL` | Requests, the cron route, the worker: reads and writes data, no DDL |
 | `ooohm_erasure` | `DATABASE_ERASURE_URL` (app and worker) | Only erasing a person's data: the one login besides the owner that may change `audit_log` rows |
 
 In this order, on a new install or one that already runs:
@@ -51,7 +51,12 @@ In this order, on a new install or one that already runs:
    for the app and the worker. With `ooohm_erasure` present the app login may no longer change `audit_log`, so
    erasing a person needs `DATABASE_ERASURE_URL`; `pnpm db:migrate` warns while it is missing.
 
-Without `DATABASE_ADMIN_URL`, one login does everything, as before, and `pnpm db:migrate` says so. Without
+**When a host's database integration owns `DATABASE_URL`** (Neon on Vercel sets it, and `DATABASE_URL_UNPOOLED`, to
+the owner and does not let you change them), leave both as they are and set `APP_DATABASE_URL` to `ooohm_app` instead
+(the pooled host). The app connects with `APP_DATABASE_URL`; migrations keep using the owner's `DATABASE_URL_UNPOOLED`,
+so `DATABASE_ADMIN_URL` is not needed there. Step 2 is then a redeploy, which migrates and grants the roles.
+
+Without `DATABASE_ADMIN_URL` or `APP_DATABASE_URL`, one login does everything, as before, and `pnpm db:migrate` says so. Without
 `ooohm_erasure`, the app login keeps its right to change `audit_log`. Embedded PGlite is one process and one
 superuser, so it keeps a single handle.
 

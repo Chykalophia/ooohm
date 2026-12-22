@@ -18,7 +18,7 @@ empty at A8.
 | F8 | Size limits: action/route file ≤ 100 lines; function ≤ 50 (server, domain, actions, routes); use-case file ≤ 500; `.tsx` function ≤ 150 | ESLint `max-lines`, `max-lines-per-function` | A0 (warn) | A7 (error) |
 | F9 | Cross-module imports only through `@/modules/<m>` (`index.ts`) | dependency-cruiser `no-deep-import-from-outside`, `no-deep-import-across-modules` | A2 | A6 |
 | F10 | Layers inside a module (`ui → application → domain`, `infrastructure → application/domain`) | dependency-cruiser `module-layers` | A2 | A6 |
-| F11 | No `Row` / `$inferSelect` type exported from a module's `index.ts` | `tests/architecture/no-rows-exported.test.ts` (TypeScript compiler API) | A2 | A7 |
+| F11 | No module public entry (`index.ts`, `read-model.ts` and the other top-level files, `domain/index.ts`) exports a row type (`$inferSelect` / `$inferInsert`, or a `*Row` type from `infrastructure/`), a function whose signature uses one, a table, or anything from `infrastructure/`, through any re-export chain | `tests/architecture/no-rows-exported.test.ts` (TypeScript compiler API), baseline `.no-rows-exported-known.json` | A8 | after A8 (baseline shrinks module by module, ADR-0009 amendment) |
 | F12 | `actions.ts` imports only `@/modules/*`, `@/app/_lib/*`, `zod` | dependency-cruiser | A7 | A7 |
 | F13 | Event payloads match their recorded contracts | `tests/contracts/*` | A3 / A6 | A6 |
 | F14 | Tenant isolation for every repository function | `tests/integration/tenancy.test.ts` | A8 | A8 |
@@ -158,6 +158,14 @@ and **2,127 dependencies**. It reports **6 edges across 5 cycles**; the import b
 
 `pnpm arch` reports no dependency violations (404 modules, 2,271 dependencies); the cycle baseline is empty.
 `pnpm madge` reports no circular dependencies. The server-only fitness test passes with an empty allow-list.
+
+### F11 baseline measured on 2026-12-22
+
+`tests/architecture/no-rows-exported.test.ts` records 325 offending exports in `.no-rows-exported-known.json`
+(ADR-0009, as amended). Most are the `read-model.ts` entries, which re-export whole repository files until A4 and A5
+replace them with ports; the rest are `index.ts` use cases whose signatures carry row types. The file only shrinks: a
+new offender fails the test, and so does a listed export that no longer offends, with a message naming the line to
+remove. A second test runs the check on a fixture tree to prove it finds each kind of offender through re-export chains.
 
 ### How the initial baseline was measured
 

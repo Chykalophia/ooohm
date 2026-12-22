@@ -5,6 +5,9 @@ The A8 exit criteria (`03-phased-plan.md`, "Exit criteria = full compliance") th
 
 ## 1. Require the CI check on `main`
 
+> **Done (2026-12-21).** "Protect main" now requires `checks` from GitHub Actions. The steps below are kept for
+> reference.
+
 `main`'s ruleset ("Protect main", id 26378374) asks for a pull request but requires no status check, so a red CI run
 does not block a merge. The workflow's one job is named `checks` (`.github/workflows/ci.yml`), reported by the GitHub
 Actions app (integration id 15368). It runs typecheck, lint, boundaries, cycles, knip, the schema drift check, unit,
@@ -56,7 +59,10 @@ Check it afterwards with `gh api repos/Chykalophia/ooohm/rulesets/26378374 --jq 
 
 ## 2. ADR statuses
 
-0004 and 0006 are accepted. For the other 12, how the code compares with the decision as written (checked 2026-12-21):
+> **Done (2026-12-21).** The owner accepted all 12, each as built: the ones built differently or partly carry an
+> amendment recording what was built and what is still open.
+
+0004 and 0006 were accepted earlier. For the other 12, how the code compares with the decision as written (checked 2026-12-21):
 
 | ADR | Decision | As built |
 | --- | --- | --- |

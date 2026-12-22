@@ -1,6 +1,6 @@
 # ADR-0011: Migrations-only schema changes with a drift check
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21, by the owner), amended below
 - **Date:** 2026-11-15
 
 ## Context
@@ -25,3 +25,10 @@ triggers), only constraints.
 
 - An edited schema without a migration can't merge.
 - A hand edit to a live database is caught by the scheduled schema comparison, not by the PR check.
+
+## Amendments (2026-12-21, as built)
+
+- The CI check is `pnpm db:check-drift`, a step of the `checks` job: it runs `drizzle-kit generate` and fails on any
+  change under `drizzle/`.
+- The scheduled live comparison against Neon is not built yet. It needs a read-only Neon role and its URL as a GitHub
+  secret, which the owner creates with the database roles (`docs/architecture-plan/a8-owner-steps.md`, section 3).

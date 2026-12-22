@@ -17,17 +17,20 @@ export type DatabaseConfig = PostgresConfig | EmbeddedConfig;
 
 export interface PostgresConfig {
   kind: "postgres";
-  /** What the app, the worker and the jobs connect with (pooled, when the host offers a pooler). */
+  /**
+   * What the app, the worker and the jobs connect with (pooled, when the host offers a pooler):
+   * `APP_DATABASE_URL` when set, else `DATABASE_URL`.
+   */
   url: string;
   /**
    * The connection migrations run over, which may create and alter tables: the owner's
-   * `DATABASE_ADMIN_URL` when set, else `DATABASE_URL_UNPOOLED`, else `url`. DDL and the
+   * `DATABASE_ADMIN_URL` when set, else `DATABASE_URL_UNPOOLED`, else `DATABASE_URL`. DDL and the
    * migrator's session state need a real session, not a transaction pooler.
    */
   migrationUrl: string;
   /**
-   * Whether `DATABASE_ADMIN_URL` is set, so the owner role (DDL) and the app role (data
-   * only) are different logins. False means one role does both (ADR-0006).
+   * Whether `DATABASE_ADMIN_URL` or `APP_DATABASE_URL` is set, so the owner role (DDL) and the
+   * app role (data only) are different logins. False means one role does both (ADR-0006).
    */
   separateOwner: boolean;
   /**
@@ -102,9 +105,14 @@ export function usesTransactionPooler(url: string, pooler?: string): boolean {
 }
 
 /**
- * Reads the database settings: `OOOHM_DB`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`,
+ * Reads the database settings: `OOOHM_DB`, `DATABASE_URL`, `APP_DATABASE_URL`, `DATABASE_URL_UNPOOLED`,
  * `DATABASE_ADMIN_URL`, `DATABASE_ERASURE_URL`, `DATABASE_POOLER`, `DATABASE_POOL_MAX`, `DATABASE_SERVERLESS`, `VERCEL`,
  * `DATABASE_RLS` and `OOOHM_DATA_DIR`.
+ *
+ * `APP_DATABASE_URL`, when set, is the app's own login and `DATABASE_URL` is then the owner's: for
+ * a host whose database integration owns `DATABASE_URL` (Neon on Vercel), so the app can log in as
+ * `ooohm_app` while migrations keep the owner (docs/hosting.md#database-roles). It counts as a
+ * separate owner, like `DATABASE_ADMIN_URL`.
  *
  * @throws Error with a readable message when nothing usable is configured.
  */
@@ -124,6 +132,11 @@ export function resolveDatabaseConfig(env: Env): DatabaseConfig {
   if (!url) throw new Error("DATABASE_URL is not set. Set it to a Postgres URL, or set OOOHM_DB=embedded to run without a database server.");
   if (!/^postgres(ql)?:\/\//.test(url)) throw new Error("DATABASE_URL must start with postgres:// or postgresql:// (or pglite: for embedded mode).");
 
+  const appUrl = value(env, "APP_DATABASE_URL");
+  if (appUrl !== undefined && !/^postgres(ql)?:\/\//.test(appUrl)) throw new Error("APP_DATABASE_URL must start with postgres:// or postgresql://.");
+  const ownerUrl = url;
+  const requestUrl = appUrl ?? url;
+
   const serverless = isServerless(env);
   const maxRaw = value(env, "DATABASE_POOL_MAX");
   const max = maxRaw === undefined ? (serverless ? SERVERLESS_POOL_MAX : POOL_MAX) : Number(maxRaw);
@@ -136,18 +149,18 @@ export function resolveDatabaseConfig(env: Env): DatabaseConfig {
   if (rls !== undefined && rls !== "on" && rls !== "off") throw new Error(`DATABASE_RLS must be "on" or "off" (got "${rls}").`);
   return {
     kind: "postgres",
-    url,
-    migrationUrl: value(env, "DATABASE_ADMIN_URL") ?? value(env, "DATABASE_URL_UNPOOLED") ?? url,
-    separateOwner: value(env, "DATABASE_ADMIN_URL") !== undefined,
+    url: requestUrl,
+    migrationUrl: value(env, "DATABASE_ADMIN_URL") ?? value(env, "DATABASE_URL_UNPOOLED") ?? ownerUrl,
+    separateOwner: value(env, "DATABASE_ADMIN_URL") !== undefined || appUrl !== undefined,
     erasureUrl: value(env, "DATABASE_ERASURE_URL"),
-    // DATABASE_POOLER describes DATABASE_URL. A separate erasure URL is judged by its own host and
+    // DATABASE_POOLER describes the app's URL. A separate erasure URL is judged by its own host and
     // port, except that an explicit "transaction" (prepared statements off) is the safe default for both.
     erasurePrepare:
       value(env, "DATABASE_ERASURE_URL") === undefined
-        ? !usesTransactionPooler(url, pooler)
+        ? !usesTransactionPooler(requestUrl, pooler)
         : !usesTransactionPooler(value(env, "DATABASE_ERASURE_URL")!, pooler === "transaction" ? pooler : undefined),
     rowLevelSecurity: rls === "on",
-    prepare: !usesTransactionPooler(url, pooler),
+    prepare: !usesTransactionPooler(requestUrl, pooler),
     max,
     idleTimeout: serverless ? SERVERLESS_IDLE_SECONDS : undefined,
   };

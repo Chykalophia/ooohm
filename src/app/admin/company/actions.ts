@@ -6,6 +6,7 @@ import { formatRecountOutcome } from "@/lib/format";
 import { updateCompanySettings } from "@/modules/organisation";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
+import { map } from "@/shared/lib/result";
 import { formFields } from "@/app/_lib/form-fields";
 
 const companySchema = z.object({
@@ -27,9 +28,10 @@ export async function updateCompanyAction(_prev: FormState, formData: FormData):
     { ...Object.fromEntries(formData), workingDays: formData.getAll("workingDays") },
     companySchema,
     async (ctx, actor, input) => {
-      const { recount } = await updateCompanySettings(ctx, actor, input);
-      const changes = formatRecountOutcome(recount);
-      return changes ? `Saved. ${changes}` : "Saved.";
+      return map(await updateCompanySettings(ctx, actor, input), ({ recount }) => {
+        const changes = formatRecountOutcome(recount);
+        return changes ? `Saved. ${changes}` : "Saved.";
+      });
     },
     { invalid_input: "Give the company a name, pick a time zone from the list, tick at least one working day, and choose how time off is approved." },
   );

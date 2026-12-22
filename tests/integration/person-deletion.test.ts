@@ -121,21 +121,21 @@ describe("admin: deleting people", { skip }, () => {
     const ctx = createTestContext(t.db, { now: NOW });
     const zebEmail = `zebulon.quixtrade-${randomUUID().slice(0, 6)}@example.com`;
     if (options.grace) {
-      await updateCompanySettings(ctx, boss, {
+      await unwrapped(updateCompanySettings(ctx, boss, {
         name: "Acme",
         timezone: "UTC",
         workingDays: [1, 2, 3, 4, 5],
         allowancePolicy: "annual_calendar_year",
         deletionGrace: true,
-      });
+      }));
     }
-    const { endpoint } = await createWebhookEndpoint(ctx, boss, {
+    const { endpoint } = await unwrapped(createWebhookEndpoint(ctx, boss, {
       url: `https://hooks-${randomUUID().slice(0, 8)}.example.com/ooohm`,
       description: `Payroll sync, ask ${ZEB_NAME} (${zebEmail})`,
       eventTypes: ["user.created", "user.updated", "user.deactivated", "user.deleted", "leave.requested", "leave.approved"],
-    });
+    }));
     // Labels admins type on company settings name people too.
-    await createApiKey(ctx, boss, { name: `${ZEB_NAME} - Zapier` });
+    await unwrapped(createApiKey(ctx, boss, { name: `${ZEB_NAME} - Zapier` }));
 
     const zebRow = await unwrapped(invitePerson(ctx, boss, {
       email: zebEmail,
@@ -170,22 +170,22 @@ describe("admin: deleting people", { skip }, () => {
     }));
     await unwrapped(decideLeaveRequest(ctx, boss, { requestId: own.id, decision: "approve", reason: "Enjoy" }));
     await unwrapped(submitLeaveRequest(ctx, zeb, { leaveTypeId: co.pto, startDate: "2026-12-14", endDate: "2026-12-14", dayPortion: "full" }));
-    await setAllowanceOverride(ctx, boss, {
+    await unwrapped(setAllowanceOverride(ctx, boss, {
       userId: zeb.id,
       leaveTypeId: co.pto,
       year: 2026,
       days: 20,
       adjustmentDays: 0,
       reason: "Senior",
-    });
-    await setAllowanceOverride(ctx, boss, {
+    }));
+    await unwrapped(setAllowanceOverride(ctx, boss, {
       userId: zeb.id,
       leaveTypeId: co.pto,
       year: 2027,
       days: 22,
       adjustmentDays: 0,
       reason: "Senior",
-    });
+    }));
 
     // Mia reports to Zebulon for a while; Zebulon approves her leave, then she moves back.
     await unwrapped(updatePerson(ctx, boss, mia.id, {
@@ -220,7 +220,7 @@ describe("admin: deleting people", { skip }, () => {
     }));
     await unwrapped(decideLeaveRequest(ctx, boss, { requestId: miaCover.id, decision: "approve", reason: "OK, Zebulon\nQuixtrade agreed" }));
 
-    await issueCalendarFeed(ctx, zeb, "personal");
+    await unwrapped(issueCalendarFeed(ctx, zeb, "personal"));
     await t.db
       .insert(schema.account)
       .values({ id: randomUUID(), accountId: `google-${randomUUID()}`, providerId: "google", userId: zeb.id });
@@ -251,14 +251,14 @@ describe("admin: deleting people", { skip }, () => {
     });
     // An audit row about someone else that quotes Zebulon, as the app writes it: Mia's
     // allowance snapshot (with her userId) and the reason an admin typed.
-    await setAllowanceOverride(ctx, boss, {
+    await unwrapped(setAllowanceOverride(ctx, boss, {
       userId: mia.id,
       leaveTypeId: co.pto,
       year: 2026,
       days: 21,
       adjustmentDays: 0,
       reason: `Covering for ${ZEB_NAME} (once ${FORMER_NAME}), ${zebEmail}`,
-    });
+    }));
 
     // Everything so far goes to the webhook; then Zebulon is deactivated, whose event waits.
     await dispatchOutboxBatch(ctx);
@@ -479,14 +479,14 @@ describe("admin: deleting people", { skip }, () => {
 
     // Nothing new can be written for the tombstone, and the API reports nothing for it.
     await rejectsWith(
-      setAllowanceOverride(ctx, boss, { userId: zeb.id, leaveTypeId: co.pto, year: 2026, days: 5, adjustmentDays: 0, reason: "late edit" }),
+      unwrapped(setAllowanceOverride(ctx, boss, { userId: zeb.id, leaveTypeId: co.pto, year: 2026, days: 5, adjustmentDays: 0, reason: "late edit" })),
       "not_found",
     );
     assert.equal((await t.db.select().from(schema.allowances).where(eq(schema.allowances.userId, zeb.id))).length, 0);
     const client = { keyId: randomUUID(), companyId: co.companyId, scopes: ["read" as const] };
-    assert.deepEqual((await listBalancesForApi(ctx, client, { year: 2026, userId: zeb.id })).data, []);
+    assert.deepEqual((await unwrapped(listBalancesForApi(ctx, client, { year: 2026, userId: zeb.id }))).data, []);
     assert.ok(
-      (await listBalancesForApi(ctx, client, { year: 2026, userId: mia.id })).data.length > 0,
+      (await unwrapped(listBalancesForApi(ctx, client, { year: 2026, userId: mia.id }))).data.length > 0,
       "a living person still has balances",
     );
   });
@@ -512,7 +512,7 @@ describe("admin: deleting people", { skip }, () => {
 
     // Their kept balances are still served.
     const client = { keyId: randomUUID(), companyId: co.companyId, scopes: ["read" as const] };
-    const kept = (await listBalancesForApi(ctx, client, { year: 2026, userId: zeb.id })).data;
+    const kept = (await unwrapped(listBalancesForApi(ctx, client, { year: 2026, userId: zeb.id }))).data;
     assert.deepEqual(
       kept.map((b) => [b.userId, b.leaveTypeId, b.allowance, b.used, b.pending]),
       [[zeb.id, co.pto, 20, 2, 0]],
@@ -743,13 +743,13 @@ describe("admin: deleting people", { skip }, () => {
     });
     const ctx = createTestContext(t.db, { now: NOW });
     const { boss, zed, ana, kim, lee } = co.people;
-    await updateCompanySettings(ctx, boss, {
+    await unwrapped(updateCompanySettings(ctx, boss, {
       name: "Acme",
       timezone: "UTC",
       workingDays: [1, 2, 3, 4, 5],
       allowancePolicy: "annual_calendar_year",
       deletionGrace: true,
-    });
+    }));
     await unwrapped(deletePerson(ctx, boss, zed.id, { mode: "scrubbed", confirmName: "Zed" }));
     // Lee's scrub falls due an hour after Zed's, so a run meets Zed's first.
     await unwrapped(deletePerson(createTestContext(t.db, { now: new Date(NOW.getTime() + 3_600_000) }), boss, lee.id, {
@@ -787,11 +787,11 @@ describe("admin: deleting people", { skip }, () => {
       const { boss } = co.people;
       const ctx = createTestContext(t.db, { now: NOW });
       const domain = `acme-${randomUUID().slice(0, 8)}.example.com`;
-      await createWebhookEndpoint(ctx, boss, {
+      await unwrapped(createWebhookEndpoint(ctx, boss, {
         url: `https://hooks-${randomUUID().slice(0, 8)}.example.com/x`,
         description: "",
         eventTypes: ["user.created", "user.updated"],
-      });
+      }));
       const ed = await unwrapped(invitePerson(ctx, boss, {
         email: `ed@${domain}`,
         name: "Ed Stone",
@@ -872,14 +872,14 @@ describe("admin: deleting people", { skip }, () => {
       dayPortion: "full",
       note: "Sam Lee: dentist",
     }));
-    await setAllowanceOverride(ctx, co.people.boss, {
+    await unwrapped(setAllowanceOverride(ctx, co.people.boss, {
       userId: stays.id,
       leaveTypeId: co.pto,
       year: 2026,
       days: 22,
       adjustmentDays: 0,
       reason: "Raise for Sam Lee after review",
-    });
+    }));
     const theirAudit = async () =>
       (await companyAudit(t.db, co.companyId))
         .filter((a) => a.subjectUserId === stays.id)
@@ -952,11 +952,11 @@ describe("admin: deleting people", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const { boss } = co.people;
     const ctx = createTestContext(t.db, { now: NOW });
-    await createWebhookEndpoint(ctx, boss, {
+    await unwrapped(createWebhookEndpoint(ctx, boss, {
       url: `https://hooks-${randomUUID().slice(0, 8)}.example.com/x`,
       description: "",
       eventTypes: ["user.created"],
-    });
+    }));
     const email = `quill.ostrander-${randomUUID().slice(0, 6)}@example.com`;
     const qo = await unwrapped(invitePerson(ctx, boss, {
       email,
@@ -1000,8 +1000,8 @@ describe("admin: deleting people", { skip }, () => {
     const { boss, mia, eve } = co.people;
     await t.db.insert(schema.leaveTypes).values({ companyId: co.companyId, code: "AL", name: "Annual Leave", sortOrder: 2 });
     await t.db.insert(schema.holidays).values({ companyId: co.companyId, date: "2026-12-28", name: "Bank Holiday" });
-    const sales = await createDepartment(ctx, boss, "Sales Team");
-    const support = await createDepartment(ctx, boss, "Support Team");
+    const sales = await unwrapped(createDepartment(ctx, boss, "Sales Team"));
+    const support = await unwrapped(createDepartment(ctx, boss, "Support Team"));
     const note = "Half of the Annual Leave, then the Bank Holiday; the Sales Team and Support Team know. Ask Eve Mallory.";
     const miaLeave = await unwrapped(submitLeaveRequest(ctx, mia, { leaveTypeId: co.pto, startDate: "2026-11-09", endDate: "2026-11-09", dayPortion: "full", note }));
     // Eve renames herself on the Account page, again and again, then settles on her real name.
@@ -1079,8 +1079,8 @@ describe("admin: deleting people", { skip }, () => {
       canSelfApprove: false,
     }));
     await unwrapped(updatePerson(ctx, boss, ana.id, { name: "Ana Lima", departmentId: null, managerId: null, role: "employee", canSelfApprove: false }));
-    await createDepartment(ctx, boss, "Team Ana Lima");
-    await createDepartment(ctx, boss, "Team Ana Silva");
+    await unwrapped(createDepartment(ctx, boss, "Team Ana Lima"));
+    await unwrapped(createDepartment(ctx, boss, "Team Ana Silva"));
     await unwrapped(deactivatePerson(ctx, boss, ana.id));
 
     const outcome = await unwrapped(deletePerson(ctx, boss, ana.id, { mode: "scrubbed", confirmName: "Ana Lima" }));
@@ -1154,7 +1154,7 @@ describe("admin: deleting people", { skip }, () => {
     const { boss, mia, eve } = co.people;
     await t.db.update(schema.companies).set({ name: "Acme Widgets Ltd" }).where(eq(schema.companies.id, co.companyId));
     await t.db.insert(schema.holidays).values({ companyId: co.companyId, date: "2027-03-29", name: "Spring Bank Holiday" });
-    const north = await createDepartment(ctx, boss, "Sales Team North");
+    const north = await unwrapped(createDepartment(ctx, boss, "Sales Team North"));
     for (const [who, name] of [
       [eve, "Bank Holiday"],
       [mia, "Sales Team"],

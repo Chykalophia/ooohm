@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { personLabel } from "@/modules/people/domain";
 import { log } from "@/lib/log";
+import { unwrap } from "@/shared/lib/result";
 import { serviceContext } from "@/server/runtime";
 import { approveFromEmail } from "@/modules/approvals";
 
@@ -36,7 +37,8 @@ export async function approveFromEmailAction(_prev: ApproveOutcome, formData: Fo
   const parsed = tokenSchema.safeParse(formData.get("token"));
   if (!parsed.success) return { status: "done", state: "invalid", message: MESSAGES.invalid! };
   try {
-    const result = await approveFromEmail(serviceContext(), parsed.data);
+    // A failure the link cannot explain is thrown again here, so it is logged and answered as before.
+    const result = unwrap(await approveFromEmail(serviceContext(), parsed.data));
     if (result.state === "approved") return { status: "done", state: "approved", message: approvedMessage(result.request) };
     return { status: "done", state: result.state, message: MESSAGES[result.state] ?? MESSAGES.invalid! };
   } catch (err) {

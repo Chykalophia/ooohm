@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { InlineAction } from "@/components/forms/inline-action";
 import { resetEmailCopyAction } from "@/app/admin/emails/actions";
 import { EmailEditor } from "@/app/admin/emails/[type]/email-editor";
+import { unwrap } from "@/shared/lib/result";
 
 export const metadata: Metadata = { title: "Email · Admin · OOOhm" };
 
@@ -19,7 +20,7 @@ export default async function EditEmailPage({ params }: { params: Promise<{ type
     subject: email.saved?.subject ?? email.defaults.subject,
     message: email.saved?.message ?? email.defaults.message,
   };
-  const firstPreview = await previewEmail(ctx, actor, email.type, initial);
+  const firstPreview = unwrap(await previewEmail(ctx, actor, email.type, initial));
 
   return (
     <AdminShell nav={nav} section="emails" title={email.label} description={email.description}>

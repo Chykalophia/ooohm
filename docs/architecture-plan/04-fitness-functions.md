@@ -22,7 +22,7 @@ empty at A8.
 | F12 | `actions.ts` imports only `@/modules/*`, `@/app/_lib/*`, `zod` | dependency-cruiser | A7 | A7 |
 | F13 | Event payloads match their recorded contracts | `tests/contracts/*` | A3 / A6 | A6 |
 | F14 | Tenant isolation for every repository function | `tests/integration/tenancy.test.ts` | A8 | A8 |
-| F15 | No drift between `schema.ts` and committed migrations (`drizzle-kit generate` produces nothing); live Neon drift by a scheduled `pg_dump --schema-only` comparison | `pnpm db:check-drift` (CI step); the scheduled live comparison is not built yet | A8 | A8 |
+| F15 | No drift between `schema.ts` and committed migrations (`drizzle-kit generate` produces nothing); no live Neon drift: production's schema equals what `drizzle/` builds, compared weekly from the system catalogs (not `pg_dump`, which needs `SELECT` on every table; ADR-0011, amendments) | `pnpm db:check-drift` (CI step); `.github/workflows/live-drift.yml` (weekly, `scripts/describe-schema.mts`; skipped until the `NEON_SCHEMA_READ_URL` secret exists); its queries are tested on every PR by `tests/integration/schema-description.test.ts` | A8 | A8 |
 | F16 | No secret reaches the client bundle (`grep` `.next/static` for `BETTER_AUTH_SECRET`, `WEBHOOK_ENCRYPTION_KEY`, `CRON_SECRET` values set to sentinels in the CI build) | CI step | A0 | A0 |
 | F17 | `strict` + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes` in `src`, `tests` and `scripts` | `tsc -p tsconfig.src.json`, `tsc -p tsconfig.tests.json` (both in `pnpm typecheck`) | A8 | A8 |
 | F18 | Better Auth `cookieCache` stays off unless an ADR says otherwise | `tests/unit/auth-config.test.ts` | A0 | A0 |

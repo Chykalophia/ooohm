@@ -272,7 +272,7 @@ describe("admin: audit log viewer", { skip }, () => {
     assert.deepEqual(await actions({ action: "not.an.action", from: "2026-13-01" }), ["leave_request.approved", "leave_request.requested", "user.updated"], "malformed filters are ignored");
 
     // The day boundaries follow the company's zone: in UTC both leave rows are on Nov 2.
-    await updateCompanySettings(ctx, boss, { name: "Co", timezone: "UTC", workingDays: [1, 2, 3, 4, 5], allowancePolicy: "annual_calendar_year" });
+    await unwrapped(updateCompanySettings(ctx, boss, { name: "Co", timezone: "UTC", workingDays: [1, 2, 3, 4, 5], allowancePolicy: "annual_calendar_year" }));
     assert.deepEqual(await actions({ from: "2026-11-02", to: "2026-11-02", subjectUserId: ana.id }), ["leave_request.approved", "leave_request.requested"]);
   });
 

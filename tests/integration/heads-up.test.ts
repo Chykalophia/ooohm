@@ -129,7 +129,7 @@ describe("heads-up time off (approval turned off)", { skip }, () => {
     assert.equal(waiting.status, "pending");
 
     const { company } = await getCompanySettings(ctx, boss);
-    const saved = await updateCompanySettings(ctx, boss, { ...settingsOf(company), approvalMode: "heads_up" });
+    const saved = await unwrapped(updateCompanySettings(ctx, boss, { ...settingsOf(company), approvalMode: "heads_up" }));
     assert.equal(saved.company.approvalMode, "heads_up");
 
     const stillWaiting = firstRow((await requestsOf(t.db, ana.id)).filter((r) => r.id === waiting.id));
@@ -140,10 +140,10 @@ describe("heads-up time off (approval turned off)", { skip }, () => {
     assert.equal(booked.status, "approved");
 
     // Saving the form without the field (an older client) leaves the setting as it is.
-    const kept = await updateCompanySettings(ctx, boss, settingsOf(saved.company));
+    const kept = await unwrapped(updateCompanySettings(ctx, boss, settingsOf(saved.company)));
     assert.equal(kept.company.approvalMode, "heads_up");
 
-    await updateCompanySettings(ctx, boss, { ...settingsOf(saved.company), approvalMode: "required" });
+    await unwrapped(updateCompanySettings(ctx, boss, { ...settingsOf(saved.company), approvalMode: "required" }));
     const asked = await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: co.pto, startDate: "2026-11-11", dayPortion: "full" }));
     assert.equal(asked.status, "pending");
 
@@ -163,8 +163,8 @@ describe("heads-up time off (approval turned off)", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, mgr: { role: "manager" } });
     const ctx = createTestContext(t.db);
     const { company } = await getCompanySettings(ctx, co.people.boss);
-    await rejectsWith(updateCompanySettings(ctx, co.people.mgr, { ...settingsOf(company), approvalMode: "heads_up" }), "forbidden");
-    await rejectsWith(updateCompanySettings(ctx, co.people.boss, { ...settingsOf(company), approvalMode: "notify" }), "invalid_input");
+    await rejectsWith(unwrapped(updateCompanySettings(ctx, co.people.mgr, { ...settingsOf(company), approvalMode: "heads_up" })), "forbidden");
+    await rejectsWith(unwrapped(updateCompanySettings(ctx, co.people.boss, { ...settingsOf(company), approvalMode: "notify" })), "invalid_input");
     assert.deepEqual(await companyAudit(t.db, co.companyId), []);
   });
 });

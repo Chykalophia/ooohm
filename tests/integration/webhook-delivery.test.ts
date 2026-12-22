@@ -78,7 +78,7 @@ describe("outbox dispatch and webhook delivery", { skip }, () => {
   }
 
   async function endpoint(admin: Parameters<typeof createWebhookEndpoint>[1], eventTypes: string[], url = host()) {
-    const { endpoint, secret } = await createWebhookEndpoint(ctx, admin, { url, description: "", eventTypes });
+    const { endpoint, secret } = await unwrapped(createWebhookEndpoint(ctx, admin, { url, description: "", eventTypes }));
     return { ...endpoint, secret };
   }
 
@@ -96,7 +96,7 @@ describe("outbox dispatch and webhook delivery", { skip }, () => {
     const wanted = await endpoint(co.people.boss, ["leave.requested", "leave.approved"]);
     const balancesOnly = await endpoint(co.people.boss, ["balance.adjusted"]);
     const disabled = await endpoint(co.people.boss, ["leave.requested"]);
-    await setWebhookEndpointEnabled(ctx, co.people.boss, disabled.id, false);
+    await unwrapped(setWebhookEndpointEnabled(ctx, co.people.boss, disabled.id, false));
     const otherCompany = await endpoint(other.people.boss, ["leave.requested"]);
 
     const request = await submit(co);
@@ -296,14 +296,14 @@ describe("outbox dispatch and webhook delivery", { skip }, () => {
     const failed = firstRow(await deliveriesOf(e.id));
     assert.equal(failed.status, "failed");
 
-    await assert.rejects(redeliverWebhook(ctx, co.people.ana, e.id, failed.id), /forbidden/);
+    await assert.rejects(unwrapped(redeliverWebhook(ctx, co.people.ana, e.id, failed.id)), /forbidden/);
     up = true;
-    await redeliverWebhook(ctx, co.people.boss, e.id, failed.id);
+    await unwrapped(redeliverWebhook(ctx, co.people.boss, e.id, failed.id));
     const queued = firstRow(await deliveriesOf(e.id));
     assert.equal(queued.status, "pending");
     assert.equal(queued.attempts, 0);
     assert.equal(queued.lastError, null);
-    await assert.rejects(redeliverWebhook(ctx, co.people.boss, e.id, failed.id), /conflict/, "already queued");
+    await assert.rejects(unwrapped(redeliverWebhook(ctx, co.people.boss, e.id, failed.id)), /conflict/, "already queued");
 
     await deliverDueWebhooks(ctx, { fetch, now: () => clock.now });
     const done = firstRow(await deliveriesOf(e.id));
@@ -320,7 +320,7 @@ describe("outbox dispatch and webhook delivery", { skip }, () => {
     const co = await company();
     const e = await endpoint(co.people.boss, ["balance.adjusted"]);
     const other = await endpoint(co.people.boss, ["balance.adjusted"]);
-    const deliveryId = await sendWebhookPing(ctx, co.people.boss, e.id);
+    const deliveryId = await unwrapped(sendWebhookPing(ctx, co.people.boss, e.id));
     const { fetch, calls } = recorder();
     await deliverDueWebhooks(ctx, { fetch });
     assert.equal(calls.length, 1);
@@ -345,7 +345,7 @@ describe("outbox dispatch and webhook delivery", { skip }, () => {
     await dispatchOutboxBatch(ctx);
     const failing = recorder(() => new Response(null, { status: 500 }));
     await deliverDueWebhooks(ctx, { fetch: failing.fetch });
-    const { secret } = await rotateWebhookSecret(ctx, co.people.boss, e.id);
+    const { secret } = await unwrapped(rotateWebhookSecret(ctx, co.people.boss, e.id));
     assert.notEqual(secret, e.secret);
     clock.now = new Date(T0.getTime() + 3_600_000);
     const { fetch, calls } = recorder();
@@ -362,13 +362,13 @@ describe("outbox dispatch and webhook delivery", { skip }, () => {
     const removed = await endpoint(co.people.boss, ["leave.requested"]);
     await submit(co);
     await dispatchOutboxBatch(ctx);
-    await setWebhookEndpointEnabled(ctx, co.people.boss, paused.id, false);
-    assert.equal(await deleteWebhookEndpoint(ctx, co.people.boss, removed.id), 1);
+    await unwrapped(setWebhookEndpointEnabled(ctx, co.people.boss, paused.id, false));
+    assert.equal(await unwrapped(deleteWebhookEndpoint(ctx, co.people.boss, removed.id)), 1);
     const { fetch, calls } = recorder();
     assert.equal((await deliverDueWebhooks(ctx, { fetch })).attempted, 0);
     assert.equal(firstRow(await deliveriesOf(paused.id)).status, "pending");
     assert.equal(firstRow(await deliveriesOf(removed.id)).status, "cancelled");
-    await setWebhookEndpointEnabled(ctx, co.people.boss, paused.id, true);
+    await unwrapped(setWebhookEndpointEnabled(ctx, co.people.boss, paused.id, true));
     await deliverDueWebhooks(ctx, { fetch });
     assert.deepEqual(
       calls.map((c) => c.url),

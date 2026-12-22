@@ -9,6 +9,7 @@ import { createWebhookEndpoint } from "@/modules/integrations";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { at, take } from "../support/rows";
+import { unwrapped } from "../support/unwrapped";
 
 const T0 = new Date("2026-11-02T03:00:00Z");
 const DAY = 86_400_000;
@@ -97,7 +98,7 @@ describe("worker jobs and retention", { skip }, () => {
   test("retention prunes finished deliveries and dispatched events older than 90 days, and nothing pending", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
-    const { endpoint } = await createWebhookEndpoint(ctx, co.people.boss, { url: "https://hooks.example.com/x", description: "", eventTypes: ["leave.requested"] });
+    const { endpoint } = await unwrapped(createWebhookEndpoint(ctx, co.people.boss, { url: "https://hooks.example.com/x", description: "", eventTypes: ["leave.requested"] }));
     const now = new Date("2027-03-01T00:00:00Z");
     const old = new Date(now.getTime() - 91 * DAY);
     const recent = new Date(now.getTime() - 89 * DAY);

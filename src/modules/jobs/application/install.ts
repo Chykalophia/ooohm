@@ -16,6 +16,7 @@ import { recordLeaveTypeChange } from "@/modules/organisation";
 import { personPayload, personSnapshot } from "@/modules/people";
 import { CROSS_COMPANY, crossCompany } from "@/db/tenant-scope";
 import { inTransaction } from "@/modules/notifications";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 /**
  * Where this install stands: `installed`, or empty with the web setup `open` (a
@@ -43,15 +44,18 @@ export async function isSetupOpen(ctx: ServiceContext, setupToken: string | unde
  * themself and each leave type.
  *
  * @param setupToken The configured `SETUP_TOKEN`; without one, setup is refused.
- * @returns The admin's email, to sign in with.
- * @throws DomainError `forbidden` (no token configured, or the wrong one), `not_found`
- *   (already installed), `invalid_input`.
+ * @returns The admin's email, to sign in with; `err` `forbidden` (no token configured,
+ *   or the wrong one), `not_found` (already installed), `invalid_input`.
  */
-export async function runFirstInstall(
+export function runFirstInstall(
   ctx: ServiceContext,
   input: InstallInput & { token: string },
   setupToken: string | undefined,
-): Promise<{ email: string }> {
+): Promise<ServiceResult<{ email: string }>> {
+  return attempt(() => install(ctx, input, setupToken));
+}
+
+async function install(ctx: ServiceContext, input: InstallInput & { token: string }, setupToken: string | undefined): Promise<{ email: string }> {
   if (!setupTokenMatches(input.token, setupToken)) {
     log.warn({}, "setup_token_refused");
     throw new DomainError("forbidden");

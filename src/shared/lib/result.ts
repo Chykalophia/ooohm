@@ -13,6 +13,8 @@ export type AppError = {
  * a DTO or a client's JSON shaped `{ ok, value }` or `{ ok: false, error }` stays plain data, and
  * so does a copy of a result (spread, `structuredClone`). Pass results on as they are. The set
  * holds results weakly and adds no property, so equality checks and JSON see the plain shape.
+ * The action pipeline and the API handler check it at run time too: a value that is not a real
+ * result (reachable only through a type escape) is an unexpected failure, never read as a refusal.
  */
 declare const SERVICE_RESULT: unique symbol;
 type Branded = { readonly [SERVICE_RESULT]: true };

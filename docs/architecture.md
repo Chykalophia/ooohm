@@ -155,7 +155,8 @@ Expected failures use a stable `DomainError` code (`src/domain/errors.ts`). A us
 `err` once the transaction has rolled back. Server actions run service calls through `runActionWith`
 (`src/app/_lib/run-action.ts`), which accepts only a `ServiceResult` and maps an `err`'s code to a calm message.
 Anything thrown, a `DomainError` included, is unexpected: it is logged as `<event>_failed` and answered with a generic
-retry message. The `/api/v1` handler works the same way.
+retry message. The `/api/v1` handler works the same way, except that a query that fails its schema
+(`InvalidQueryError` from `parseQuery`) is a 400 naming the parameter.
 Stack traces never reach the browser.
 
 Some codes carry structured `details` so the message can be specific without parsing text:

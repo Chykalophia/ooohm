@@ -34,10 +34,14 @@ and mappings are good and are a public contract for messages.
 ## Amendments (2026-12-21, as built)
 
 - Built for the pipeline (2026-12-22): every use case a server action or a `/api/v1` route calls returns
-  `ServiceResult` (66 in `src/modules/*/application`). The action pipeline (`runActionWith`, `ActionWork`, the admin
-  actions) and the API handler take only a `ServiceResult`: a work that returns a bare value does not compile, so an
-  action cannot drop a use case's `err`. The throw path is removed: a `DomainError` thrown there is now unexpected,
-  logged and answered with the generic failure (500 in the API).
+  `ServiceResult` (66 functions in `src/modules/*/application` do, a few of them called from elsewhere too). The
+  action pipeline (`runActionWith`, `ActionWork`, the admin actions) and the API handler take only a `ServiceResult`:
+  a work that returns a bare value does not compile. (An action that awaits a use case, ignores it and returns
+  `ok("Saved.")` still compiles; none does today.) The throw path is removed: a `DomainError` thrown there is now
+  unexpected, logged and answered with the generic failure (500 in the API), and so is a value that is not a real
+  result. `tests/architecture/use-cases-return-refusals.test.ts` checks that every use case returning a
+  `ServiceResult` turns its refusals into `err` (its body is `return attempt(...)`, or a `try` returning
+  `fromDomainError`), so none can throw one past the pipeline.
 - Still throwing, outside the pipeline: reads that pages call directly, the leave preview route (it maps its own
   `DomainError`), background jobs, helpers that run inside a unit of work, and Tier 3 domain functions. Moving those
   is follow-up work, not a pipeline concern.

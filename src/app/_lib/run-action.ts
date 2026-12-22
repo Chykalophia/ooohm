@@ -2,7 +2,7 @@ import "server-only";
 import type { DomainError, DomainErrorCode } from "@/domain/errors";
 import { formatNoWorkingDays, formatShortfall } from "@/lib/format";
 import { log } from "@/lib/log";
-import type { ServiceResult } from "@/shared/lib/result";
+import { type AppError, isServiceResult, type ServiceResult } from "@/shared/lib/result";
 
 /** What people see for each expected failure. Calm, specific, and never technical. */
 const MESSAGES: Record<DomainErrorCode, string> = {
@@ -56,7 +56,8 @@ export function messageFor(code: DomainErrorCode): string {
  * @param event Log event prefix, e.g. `leave_request_submit`.
  */
 export function messageForError(err: Pick<DomainError, "code" | "details">, event: string): string {
-  if (MISCONFIGURATION.has(err.code)) log.error({ err }, `${event}_misconfigured`);
+  // The code only: details can name people (a balance shortfall, deletion blockers).
+  if (MISCONFIGURATION.has(err.code)) log.error({ code: err.code }, `${event}_misconfigured`);
   if (err.code === "insufficient_balance" && err.details && "year" in err.details) return formatShortfall(err.details);
   if (err.code === "zero_days" && err.details && "holidays" in err.details) return formatNoWorkingDays(err.details.holidays);
   return messageFor(err.code);
@@ -74,9 +75,10 @@ const GENERIC_FAILURE = "Something went wrong. Try again in a moment.";
 /**
  * Runs a service call for a server action. The call returns a `ServiceResult`
  * (ADR-0003): an `err` becomes its calm message. Anything thrown is unexpected, a thrown
- * `DomainError` included (a use case refuses by returning `err`, never by throwing): it
- * is logged as `<event>_failed` and shown as a generic retry message, so internals never
- * reach the browser.
+ * `DomainError` included (a use case refuses by returning `err`, never by throwing), and so
+ * is a value that is not a real result (only `ok()` / `err()` make one; a look-alike object
+ * reaches here only through a type escape): it is logged as `<event>_failed` and shown as a
+ * generic retry message, so internals never reach the browser.
  *
  * @param messages Wording for codes whose default message would not fit this action
  *   (e.g. `forbidden` talks about requests).
@@ -86,15 +88,16 @@ export async function runActionWith<S>(
   work: () => Promise<ServiceResult<S>>,
   messages: Partial<Record<DomainErrorCode, string>> = {},
 ): Promise<S | ActionError> {
-  let result: ServiceResult<S>;
+  let failure: AppError;
   try {
-    result = await work();
+    const result = await work();
+    if (!isServiceResult(result)) throw new TypeError("The action's work returned something other than a ServiceResult.");
+    if (result.ok) return result.value;
+    failure = result.error;
   } catch (err) {
     log.error({ err }, `${event}_failed`);
     return { status: "error", message: GENERIC_FAILURE };
   }
-  if (result.ok) return result.value;
-  const failure = result.error;
   const message = messages[failure.code] ?? messageForError(failure, event);
   const field = failure.code === "invalid_input" && failure.details && "field" in failure.details ? failure.details.field : undefined;
   return { status: "error", message, ...(field ? { fields: [field] } : {}) };

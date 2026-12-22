@@ -5,7 +5,7 @@ import { log } from "@/lib/log";
 import type { RateLimiter } from "@/lib/rate-limit";
 import type { ServiceContext } from "@/server/context";
 import { authenticateApiKey } from "@/modules/integrations";
-import type { ServiceResult } from "@/shared/lib/result";
+import { isServiceResult, type ServiceResult } from "@/shared/lib/result";
 
 /**
  * The shared body of every `/api/v1` route handler, with its dependencies injected so
@@ -96,20 +96,20 @@ export async function handleApiRequest(
   if (!client) return limits.unauthorized.take(input.client) ? UNAUTHORIZED() : TOO_MANY();
   if (!limits.perKey.take(client.keyId)) return TOO_MANY();
 
-  let result: ServiceResult<unknown>;
   try {
-    result = await work(client);
+    const result = await work(client);
+    if (!isServiceResult(result)) throw new TypeError("The route's work returned something other than a ServiceResult.");
+    if (result.ok) return apiJson(result.value);
+    const failure = result.error;
+    if (failure.code === "invalid_input") {
+      return apiError(400, "invalid_request", failure.message !== failure.code ? failure.message : "The request is not valid.");
+    }
+    if (failure.code === "forbidden") return apiError(403, "forbidden", "This API key may not do that.");
+    // The code and message only: details can name people.
+    log.error({ route: input.route, keyId: client.keyId, code: failure.code, message: failure.message }, "api_request_failed");
   } catch (err) {
     if (err instanceof InvalidQueryError) return apiError(400, "invalid_request", err.message);
     log.error({ route: input.route, keyId: client.keyId, err }, "api_request_failed");
-    return apiError(500, "internal_error", "Something went wrong. Try again in a moment.");
   }
-  if (result.ok) return apiJson(result.value);
-  const failure = result.error;
-  if (failure.code === "invalid_input") {
-    return apiError(400, "invalid_request", failure.message !== failure.code ? failure.message : "The request is not valid.");
-  }
-  if (failure.code === "forbidden") return apiError(403, "forbidden", "This API key may not do that.");
-  log.error({ route: input.route, keyId: client.keyId, err: failure }, "api_request_failed");
   return apiError(500, "internal_error", "Something went wrong. Try again in a moment.");
 }

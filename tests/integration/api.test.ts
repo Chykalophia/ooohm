@@ -384,9 +384,20 @@ describe("REST API v1", { skip }, () => {
     assert.equal(returnedError.status, 403);
     assert.deepEqual(await returnedError.json(), { error: { code: "forbidden", message: "This API key may not do that." } });
 
+    const generic = { error: { code: "internal_error", message: "Something went wrong. Try again in a moment." } };
     const thrownError = await call(async () => { throw new DomainError("forbidden", "private detail"); });
     assert.equal(thrownError.status, 500);
-    assert.deepEqual(await thrownError.json(), { error: { code: "internal_error", message: "Something went wrong. Try again in a moment." } });
+    assert.deepEqual(await thrownError.json(), generic);
+
+    // A look-alike (only a type escape returns one) is never read as a result, and a value JSON cannot
+    // carry still gets the handler's own 500, not the framework's.
+    const lookAlike = await call(async () => ({ ok: true, value: [] }) as unknown as ServiceResult<unknown>);
+    assert.equal(lookAlike.status, 500);
+    assert.deepEqual(await lookAlike.json(), generic);
+    const unserializable = await call(async () => ok({ big: BigInt(1) }));
+    assert.equal(unserializable.status, 500);
+    assert.equal(unserializable.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(await unserializable.json(), generic);
   });
 
   test("the OpenAPI document declares every status and error code the handler actually answers with", async () => {

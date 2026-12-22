@@ -309,7 +309,7 @@ describe("balances: counting, enforcement and the live preview", { skip }, () =>
     await t.db.insert(schema.calendarFeedTokens).values({ companyId: other.companyId, userId: ana.id, kind: "team", tokenHash: "e".repeat(64) });
     assert.equal(await shouldSuggestCalendarFeed(ctx, ana), true, "a link from another company does not count");
 
-    await issueCalendarFeed(ctx, ana, "personal");
+    await unwrapped(issueCalendarFeed(ctx, ana, "personal"));
     assert.equal(await shouldSuggestCalendarFeed(ctx, ana), false);
   });
 

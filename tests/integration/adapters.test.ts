@@ -261,7 +261,7 @@ describe("adapter seam", { skip }, () => {
     const co = await company();
     const other = await company();
     const ctx = createTestContext(t.db, { now: T0 });
-    const { endpoint } = await createWebhookEndpoint(ctx, co.people.boss, { url: "https://hooks.example.com/ooohm", description: "", eventTypes: ["leave.requested"] });
+    const { endpoint } = await unwrapped(createWebhookEndpoint(ctx, co.people.boss, { url: "https://hooks.example.com/ooohm", description: "", eventTypes: ["leave.requested"] }));
     const seen: string[] = [];
     const onlyFirst: Adapter = {
       id: "onlyfirst",
@@ -471,11 +471,11 @@ describe("adapter seam", { skip }, () => {
       { id: "broken", displayName: "Broken", syncs: false, ok: false, detail: "The health check failed." },
     ]);
     await rejectsWith(listAdapters(ctx, co.people.ana), "forbidden");
-    await rejectsWith(syncAdapterNow(ctx, co.people.ana, "fakehr"), "forbidden");
-    await rejectsWith(syncAdapterNow(ctx, co.people.boss, "broken"), "not_found");
-    await rejectsWith(syncAdapterNow(ctx, co.people.boss, "missing"), "not_found");
+    await rejectsWith(unwrapped(syncAdapterNow(ctx, co.people.ana, "fakehr")), "forbidden");
+    await rejectsWith(unwrapped(syncAdapterNow(ctx, co.people.boss, "broken")), "not_found");
+    await rejectsWith(unwrapped(syncAdapterNow(ctx, co.people.boss, "missing")), "not_found");
 
-    const result = await syncAdapterNow(ctx, co.people.boss, "fakehr");
+    const result = await unwrapped(syncAdapterNow(ctx, co.people.boss, "fakehr"));
     assert.equal(result.users.created, 1);
     assert.equal(result.balances.changed, 1);
     const person = firstRow(await companyAudit(t.db, co.companyId, "user.created"));
@@ -516,9 +516,9 @@ describe("adapter seam", { skip }, () => {
     };
     const ctx = createTestContext(t.db, { now: T0, adapters: createAdapterRegistry([people, allowances]) });
 
-    await rejectsWith(syncAdapterNow(ctx, co.people.boss, "peoplehr"), "forbidden");
+    await rejectsWith(unwrapped(syncAdapterNow(ctx, co.people.boss, "peoplehr")), "forbidden");
     await setBoss({ isActive: true });
-    await rejectsWith(syncAdapterNow(ctx, co.people.boss, "payhr"), "forbidden");
+    await rejectsWith(unwrapped(syncAdapterNow(ctx, co.people.boss, "payhr")), "forbidden");
 
     assert.equal((await t.db.select().from(schema.user).where(eq(schema.user.email, "late@example.com"))).length, 0, "nobody created");
     const ana = firstRow(await t.db.select().from(schema.user).where(eq(schema.user.id, co.people.ana.id)));
@@ -533,7 +533,7 @@ describe("adapter seam", { skip }, () => {
       now: T0,
       adapters: createAdapterRegistry([{ ...allowances, syncBalances: async () => [{ email: co.people.ana.email, leaveTypeCode: "PTO", year: 2026, days: 25 }] }]),
     });
-    assert.equal((await syncAdapterNow(steady, co.people.boss, "payhr")).balances.changed, 1);
+    assert.equal((await unwrapped(syncAdapterNow(steady, co.people.boss, "payhr"))).balances.changed, 1);
     assert.deepEqual((await allowancesOf(t.db, co.people.ana.id)).map((a) => a.days), [25]);
   });
 

@@ -179,7 +179,7 @@ describe("who can see whose time off on calendars", { skip }, () => {
 
   test("a team calendar link follows its owner's scope, and a change to the setting reaches it at once", async () => {
     const { co, ctx, setVisibility } = await seeded();
-    const { token } = await issueCalendarFeed(ctx, co.people.ana, "team");
+    const { token } = await unwrapped(issueCalendarFeed(ctx, co.people.ana, "team"));
     const people = async () => {
       const feed = await renderCalendarFeed(ctx, token);
       assert.ok(feed);

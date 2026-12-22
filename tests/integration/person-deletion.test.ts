@@ -129,13 +129,13 @@ describe("admin: deleting people", { skip }, () => {
         deletionGrace: true,
       });
     }
-    const { endpoint } = await createWebhookEndpoint(ctx, boss, {
+    const { endpoint } = await unwrapped(createWebhookEndpoint(ctx, boss, {
       url: `https://hooks-${randomUUID().slice(0, 8)}.example.com/ooohm`,
       description: `Payroll sync, ask ${ZEB_NAME} (${zebEmail})`,
       eventTypes: ["user.created", "user.updated", "user.deactivated", "user.deleted", "leave.requested", "leave.approved"],
-    });
+    }));
     // Labels admins type on company settings name people too.
-    await createApiKey(ctx, boss, { name: `${ZEB_NAME} - Zapier` });
+    await unwrapped(createApiKey(ctx, boss, { name: `${ZEB_NAME} - Zapier` }));
 
     const zebRow = await invitePerson(ctx, boss, {
       email: zebEmail,
@@ -220,7 +220,7 @@ describe("admin: deleting people", { skip }, () => {
     }));
     await unwrapped(decideLeaveRequest(ctx, boss, { requestId: miaCover.id, decision: "approve", reason: "OK, Zebulon\nQuixtrade agreed" }));
 
-    await issueCalendarFeed(ctx, zeb, "personal");
+    await unwrapped(issueCalendarFeed(ctx, zeb, "personal"));
     await t.db
       .insert(schema.account)
       .values({ id: randomUUID(), accountId: `google-${randomUUID()}`, providerId: "google", userId: zeb.id });
@@ -484,9 +484,9 @@ describe("admin: deleting people", { skip }, () => {
     );
     assert.equal((await t.db.select().from(schema.allowances).where(eq(schema.allowances.userId, zeb.id))).length, 0);
     const client = { keyId: randomUUID(), companyId: co.companyId, scopes: ["read" as const] };
-    assert.deepEqual((await listBalancesForApi(ctx, client, { year: 2026, userId: zeb.id })).data, []);
+    assert.deepEqual((await unwrapped(listBalancesForApi(ctx, client, { year: 2026, userId: zeb.id }))).data, []);
     assert.ok(
-      (await listBalancesForApi(ctx, client, { year: 2026, userId: mia.id })).data.length > 0,
+      (await unwrapped(listBalancesForApi(ctx, client, { year: 2026, userId: mia.id }))).data.length > 0,
       "a living person still has balances",
     );
   });
@@ -512,7 +512,7 @@ describe("admin: deleting people", { skip }, () => {
 
     // Their kept balances are still served.
     const client = { keyId: randomUUID(), companyId: co.companyId, scopes: ["read" as const] };
-    const kept = (await listBalancesForApi(ctx, client, { year: 2026, userId: zeb.id })).data;
+    const kept = (await unwrapped(listBalancesForApi(ctx, client, { year: 2026, userId: zeb.id }))).data;
     assert.deepEqual(
       kept.map((b) => [b.userId, b.leaveTypeId, b.allowance, b.used, b.pending]),
       [[zeb.id, co.pto, 20, 2, 0]],
@@ -787,11 +787,11 @@ describe("admin: deleting people", { skip }, () => {
       const { boss } = co.people;
       const ctx = createTestContext(t.db, { now: NOW });
       const domain = `acme-${randomUUID().slice(0, 8)}.example.com`;
-      await createWebhookEndpoint(ctx, boss, {
+      await unwrapped(createWebhookEndpoint(ctx, boss, {
         url: `https://hooks-${randomUUID().slice(0, 8)}.example.com/x`,
         description: "",
         eventTypes: ["user.created", "user.updated"],
-      });
+      }));
       const ed = await invitePerson(ctx, boss, {
         email: `ed@${domain}`,
         name: "Ed Stone",
@@ -952,11 +952,11 @@ describe("admin: deleting people", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const { boss } = co.people;
     const ctx = createTestContext(t.db, { now: NOW });
-    await createWebhookEndpoint(ctx, boss, {
+    await unwrapped(createWebhookEndpoint(ctx, boss, {
       url: `https://hooks-${randomUUID().slice(0, 8)}.example.com/x`,
       description: "",
       eventTypes: ["user.created"],
-    });
+    }));
     const email = `quill.ostrander-${randomUUID().slice(0, 6)}@example.com`;
     const qo = await invitePerson(ctx, boss, {
       email,

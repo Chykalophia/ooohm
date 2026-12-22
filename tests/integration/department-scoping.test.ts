@@ -14,6 +14,7 @@ import { getTeamMember } from "@/modules/people";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { firstRow, take } from "../support/rows";
+import { unwrapped } from "../support/unwrapped";
 
 // The test clock is 2026-11-01 15:00 UTC, so "this month" is 2026-11.
 
@@ -161,7 +162,7 @@ describe("department scoping: people see only their departments", { skip }, () =
 
   test("on: a team calendar link follows its owner's departments, and a move reaches it at once", async () => {
     const { p, ctx, creative, setScoping } = await seeded();
-    const { token } = await issueCalendarFeed(ctx, p.dan, "team");
+    const { token } = await unwrapped(issueCalendarFeed(ctx, p.dan, "team"));
     const people = async () => {
       const feed = await renderCalendarFeed(ctx, token);
       assert.ok(feed);

@@ -30,6 +30,7 @@ import { getAuditLog } from "@/modules/audit";
 import { getMonthCalendar, getTeamCalendar } from "@/modules/calendar";
 import { getDashboard } from "../../src/modules/leave";
 import { at, firstRow } from "../support/rows";
+import { unwrapped } from "../support/unwrapped";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
@@ -208,11 +209,11 @@ try {
   // A search is not read in index order (several ids on three columns): see listAuditPage.
   await explain("audit log, search", () => getAuditLog(ctx, co.admin, { query: "approved" }));
   const api = { keyId: randomUUID(), companyId: co.companyId, scopes: ["read" as const] };
-  await explain("API /users", () => listUsersForApi(ctx, api, { limit: 100 }));
-  await explain("API /leave-requests from 2026-01-01", () => listLeaveRequestsForApi(ctx, api, { from: "2026-01-01", limit: 100 }));
-  await explain("API /leave-requests one person", () => listLeaveRequestsForApi(ctx, api, { userId: co.employee.id, limit: 100 }));
-  await explain("API /balances", () => listBalancesForApi(ctx, api, { year: 2026 }));
-  await explain("API /events", () => listEventsForApi(ctx, api, { limit: 100 }));
+  await explain("API /users", () => unwrapped(listUsersForApi(ctx, api, { limit: 100 })));
+  await explain("API /leave-requests from 2026-01-01", () => unwrapped(listLeaveRequestsForApi(ctx, api, { from: "2026-01-01", limit: 100 })));
+  await explain("API /leave-requests one person", () => unwrapped(listLeaveRequestsForApi(ctx, api, { userId: co.employee.id, limit: 100 })));
+  await explain("API /balances", () => unwrapped(listBalancesForApi(ctx, api, { year: 2026 })));
+  await explain("API /events", () => unwrapped(listEventsForApi(ctx, api, { limit: 100 })));
 } finally {
   await client.end();
 }

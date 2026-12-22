@@ -6,6 +6,7 @@ import { installStatus, isSetupOpen, runFirstInstall } from "@/modules/jobs";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { at } from "../support/rows";
+import { unwrapped } from "../support/unwrapped";
 
 const TOKEN = "a".repeat(40);
 const input = (over: Partial<Parameters<typeof runFirstInstall>[1]> = {}) => ({
@@ -44,9 +45,9 @@ describe("first install", { skip }, () => {
   test("a wrong token, or none configured, is refused and writes nothing", async () => {
     await withEmptyDatabase(async (t) => {
       const ctx = createTestContext(t.db);
-      await assert.rejects(runFirstInstall(ctx, input({ token: "b".repeat(40) }), TOKEN), refusedWith("forbidden"));
-      await assert.rejects(runFirstInstall(ctx, input(), undefined), refusedWith("forbidden"), "no SETUP_TOKEN: setup is off");
-      await assert.rejects(runFirstInstall(ctx, input({ token: "" }), TOKEN), refusedWith("forbidden"));
+      await assert.rejects(unwrapped(runFirstInstall(ctx, input({ token: "b".repeat(40) }), TOKEN)), refusedWith("forbidden"));
+      await assert.rejects(unwrapped(runFirstInstall(ctx, input(), undefined)), refusedWith("forbidden"), "no SETUP_TOKEN: setup is off");
+      await assert.rejects(unwrapped(runFirstInstall(ctx, input({ token: "" }), TOKEN)), refusedWith("forbidden"));
       const after = await counts(t);
       assert.deepEqual([after.companies.length, after.people.length, after.marker.length], [0, 0, 0]);
       assert.equal(await installStatus(ctx, undefined), "off");
@@ -57,7 +58,7 @@ describe("first install", { skip }, () => {
   test("the right token creates the company, PTO-first leave types and the first admin, audited, then closes for good", async () => {
     await withEmptyDatabase(async (t) => {
       const ctx = createTestContext(t.db);
-      assert.deepEqual(await runFirstInstall(ctx, input(), TOKEN), { email: "peter@example.org" });
+      assert.deepEqual(await unwrapped(runFirstInstall(ctx, input(), TOKEN)), { email: "peter@example.org" });
 
       const { companies, people, types, marker, audit } = await counts(t);
       assert.deepEqual(
@@ -89,7 +90,7 @@ describe("first install", { skip }, () => {
       // Closed: the page reads it so, and a second run changes nothing, whatever the token.
       assert.equal(await isSetupOpen(ctx, TOKEN), false);
       assert.equal(await installStatus(ctx, TOKEN), "installed");
-      await assert.rejects(runFirstInstall(ctx, input({ adminEmail: "eve@evil.test" }), TOKEN), refusedWith("not_found"));
+      await assert.rejects(unwrapped(runFirstInstall(ctx, input({ adminEmail: "eve@evil.test" }), TOKEN)), refusedWith("not_found"));
       const after = await counts(t);
       assert.deepEqual([after.companies.length, after.people.length], [1, 1]);
     });
@@ -99,8 +100,8 @@ describe("first install", { skip }, () => {
     await withEmptyDatabase(async (t) => {
       const ctx = createTestContext(t.db);
       const results = await Promise.allSettled([
-        runFirstInstall(ctx, input({ adminEmail: "one@chykalophia.com" }), TOKEN),
-        runFirstInstall(ctx, input({ adminEmail: "two@chykalophia.com" }), TOKEN),
+        unwrapped(runFirstInstall(ctx, input({ adminEmail: "one@chykalophia.com" }), TOKEN)),
+        unwrapped(runFirstInstall(ctx, input({ adminEmail: "two@chykalophia.com" }), TOKEN)),
       ]);
       assert.deepEqual(results.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
       const lost = results.find((r) => r.status === "rejected");
@@ -115,7 +116,7 @@ describe("first install", { skip }, () => {
       await seedCompany(t.db, { boss: { role: "admin" } });
       const ctx = createTestContext(t.db);
       assert.equal(await isSetupOpen(ctx, TOKEN), false);
-      await assert.rejects(runFirstInstall(ctx, input(), TOKEN), refusedWith("not_found"));
+      await assert.rejects(unwrapped(runFirstInstall(ctx, input(), TOKEN)), refusedWith("not_found"));
       assert.equal((await counts(t)).companies.length, 1);
     });
   });
@@ -129,7 +130,7 @@ describe("first install", { skip }, () => {
         input({ timezone: "Mars/Olympus" }),
         input({ adminName: "" }),
       ]) {
-        await assert.rejects(runFirstInstall(ctx, bad, TOKEN), refusedWith("invalid_input"));
+        await assert.rejects(unwrapped(runFirstInstall(ctx, bad, TOKEN)), refusedWith("invalid_input"));
       }
       assert.equal((await counts(t)).companies.length, 0);
       assert.equal(await isSetupOpen(ctx, TOKEN), true, "still open after a refused attempt");

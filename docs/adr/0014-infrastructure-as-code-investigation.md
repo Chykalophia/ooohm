@@ -1,6 +1,6 @@
 # ADR-0014: Infrastructure as code: investigate only
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21, by the owner)
 - **Date:** 2026-12-12
 - **Deciders:** Peter (owner)
 

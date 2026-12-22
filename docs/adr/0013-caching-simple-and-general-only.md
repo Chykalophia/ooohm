@@ -1,6 +1,6 @@
 # ADR-0013: Caching only when it is simple and general
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21, by the owner)
 - **Date:** 2026-12-12
 - **Deciders:** Peter (owner)
 

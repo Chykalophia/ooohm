@@ -1,6 +1,6 @@
 # ADR-0012: CI gates every merge; boundary rules start from a recorded baseline
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21, by the owner), amended below
 - **Date:** 2026-11-15
 
 ## Context
@@ -21,3 +21,9 @@ functions that fail CI on new violations, starting from a baseline and burning i
 
 - Rules stop depending on someone remembering to run them.
 - CI minutes on GitHub; the Postgres service container adds about a minute.
+
+## Amendments (2026-12-21, as built)
+
+- `main` requires the `checks` job to pass before a pull request merges (ruleset "Protect main", 2026-12-21).
+- All three baselines are empty: dependency-cruiser known violations, ESLint suppressions and the `server-only`
+  allow-list.

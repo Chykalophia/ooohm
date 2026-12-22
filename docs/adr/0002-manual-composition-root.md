@@ -1,6 +1,6 @@
 # ADR-0002: Manual composition root through ServiceContext
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21, by the owner), amended below
 - **Date:** 2026-11-15
 
 ## Context
@@ -23,3 +23,11 @@ concrete repository for a Tier 3 module, and nothing calls a container or servic
 - Fully typed; works with Next's bundling, scripts and tests alike.
 - Adding a port means one field on `ServiceContext` and one line in each composition root.
 - `scripts/script-context.mts` stays a second composition root (processes outside Next), documented as such.
+
+## Amendments (2026-12-21, as built)
+
+- Per-module factories (`leaveModule(ctx)`) are not built and are no longer required. Each use case builds its
+  Drizzle adapters from `ctx.db`; tests that need fakes pass them to the port directly (the allowance store and the
+  approval context reader have contract suites that run on both). What holds: `ServiceContext`, with `ids`, is the
+  one bag of ports, and nothing calls a container or service locator. Add a factory only when a module's wiring
+  repeats in three or more places.

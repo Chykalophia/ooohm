@@ -1,6 +1,6 @@
 # ADR-0005: Server-side identity verification with Better Auth
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-21, by the owner), amended below
 - **Date:** 2026-11-15
 
 ## Context
@@ -27,3 +27,10 @@ Better Auth adapter and the session hook.
 
 - One database read per request for the session (already the case).
 - Deactivated people lose access immediately (the session hook refuses them; no stale cookie window).
+
+## Amendments (2026-12-21, as built)
+
+- Identity stays in `src/lib/auth.ts` (`requireActor`, `currentUser`). The move to `src/server/identity/` is
+  dropped: nothing else would live there.
+- The `cookieCache` setting is pinned by `tests/unit/auth-config.test.ts`, which fails if any code under `src`
+  configures it.

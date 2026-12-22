@@ -27,6 +27,7 @@ import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording"
 import { removeRulesOf } from "@/modules/balances";
 import { inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 function payload(row: LevelRow): Unattributed<LevelEventPayload> {
   return { levelId: row.id, name: row.name };
@@ -54,8 +55,12 @@ export async function listLevelsForAdmin(ctx: ServiceContext, actor: Actor) {
   });
 }
 
-/** @throws DomainError `forbidden`, `invalid_input`, or `already_exists` (same name, ignoring case). */
-export async function createLevel(ctx: ServiceContext, actor: Actor, rawName: string): Promise<LevelRow> {
+/** Creates a level; refused (as an `err`) with `forbidden`, `invalid_input`, or `already_exists` (same name, ignoring case). */
+export function createLevel(ctx: ServiceContext, actor: Actor, rawName: string): Promise<ServiceResult<LevelRow>> {
+  return attempt(() => addLevel(ctx, actor, rawName));
+}
+
+async function addLevel(ctx: ServiceContext, actor: Actor, rawName: string): Promise<LevelRow> {
   assertCanAdminister(actor);
   const name = normalizeLevelName(rawName);
   return uniqueName(() =>
@@ -76,8 +81,12 @@ export async function createLevel(ctx: ServiceContext, actor: Actor, rawName: st
   );
 }
 
-/** @throws DomainError `forbidden`, `not_found`, `invalid_input`, or `already_exists`. */
-export async function renameLevel(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<LevelRow> {
+/** Renames a level; refused (as an `err`) with `forbidden`, `not_found`, `invalid_input`, or `already_exists`. */
+export function renameLevel(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<ServiceResult<LevelRow>> {
+  return attempt(() => changeLevelName(ctx, actor, id, rawName));
+}
+
+async function changeLevelName(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<LevelRow> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   const name = normalizeLevelName(rawName);
@@ -107,9 +116,13 @@ export async function renameLevel(ctx: ServiceContext, actor: Actor, id: string,
  * removed; that changes nobody's allowance. One with people at it is refused, as for departments: move them first,
  * which is audited per person.
  *
- * @throws DomainError `forbidden`, `not_found`, or `level_not_empty`.
+ * Refused (as an `err`) with `forbidden`, `not_found`, or `level_not_empty`.
  */
-export async function deleteLevel(ctx: ServiceContext, actor: Actor, id: string): Promise<void> {
+export function deleteLevel(ctx: ServiceContext, actor: Actor, id: string): Promise<ServiceResult<void>> {
+  return attempt(() => removeLevel(ctx, actor, id));
+}
+
+async function removeLevel(ctx: ServiceContext, actor: Actor, id: string): Promise<void> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   await inTransaction(ctx, actor.companyId, async (tx) => {

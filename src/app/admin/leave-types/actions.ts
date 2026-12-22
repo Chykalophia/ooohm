@@ -5,6 +5,7 @@ import { LEAVE_TYPE_CODE_MAX_LENGTH, LEAVE_TYPE_NAME_MAX_LENGTH } from "@/module
 import { createLeaveType, REORDER_MAX, reorderLeaveTypes, setLeaveTypeArchived, updateLeaveType } from "@/modules/organisation";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
+import { map } from "@/shared/lib/result";
 import { formFields } from "@/app/_lib/form-fields";
 
 const MESSAGES = {
@@ -30,8 +31,7 @@ export async function createLeaveTypeAction(_prev: FormState, formData: FormData
     formData,
     settingsSchema,
     async (ctx, actor, input) => {
-      const row = await createLeaveType(ctx, actor, input);
-      return `Added ${row.name}. It's last in the request form; move it from the list.`;
+      return map(await createLeaveType(ctx, actor, input), (row) => `Added ${row.name}. It's last in the request form; move it from the list.`);
     },
     MESSAGES,
   );
@@ -43,8 +43,7 @@ export async function updateLeaveTypeAction(_prev: FormState, formData: FormData
     formData,
     settingsSchema.extend({ id: formFields.id }),
     async (ctx, actor, { id, ...input }) => {
-      await updateLeaveType(ctx, actor, id, input);
-      return "Saved.";
+      return map(await updateLeaveType(ctx, actor, id, input), () => "Saved.");
     },
     MESSAGES,
   );
@@ -56,8 +55,7 @@ export async function archiveLeaveTypeAction(_prev: FormState, formData: FormDat
     formData,
     z.object({ id: formFields.id, archived: z.enum(["true", "false"]) }),
     async (ctx, actor, { id, archived }) => {
-      await setLeaveTypeArchived(ctx, actor, id, archived === "true");
-      return archived === "true" ? "Archived." : "Restored.";
+      return map(await setLeaveTypeArchived(ctx, actor, id, archived === "true"), () => (archived === "true" ? "Archived." : "Restored."));
     },
     MESSAGES,
   );
@@ -72,7 +70,7 @@ export async function reorderLeaveTypesAction(order: string[]): Promise<FormStat
     "leave_type_reorder",
     { order },
     z.object({ order: z.array(formFields.id).min(1).max(REORDER_MAX) }),
-    async (ctx, actor, { order }) => ((await reorderLeaveTypes(ctx, actor, order)) ? "Order saved." : "Already in that order."),
+    async (ctx, actor, { order }) => map(await reorderLeaveTypes(ctx, actor, order), (moved) => (moved ? "Order saved." : "Already in that order.")),
     {
       ...MESSAGES,
       invalid_input: "That order couldn't be read. Reload the page and try again.",

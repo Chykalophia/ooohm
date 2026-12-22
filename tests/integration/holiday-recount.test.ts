@@ -55,7 +55,7 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     await ctx.settle();
     ctx.sent.length = 0;
 
-    const { recount } = await addHoliday(ctx, boss, { date: "2026-12-25", name: "Christmas Day" });
+    const { recount } = await unwrapped(addHoliday(ctx, boss, { date: "2026-12-25", name: "Christmas Day" }));
     assert.deepEqual(recount, { recounted: 2, nowFree: 0, overdrawn: [] });
     assert.deepEqual(await requestDaysOf(t.db, week.id), [{ year: 2026, days: 4 }]);
     assert.deepEqual(
@@ -104,7 +104,7 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     await ctx.settle();
     ctx.sent.length = 0;
 
-    const { holiday, recount } = await addHoliday(ctx, boss, { date: "2026-12-24", name: "Christmas Eve" });
+    const { holiday, recount } = await unwrapped(addHoliday(ctx, boss, { date: "2026-12-24", name: "Christmas Eve" }));
     assert.deepEqual(recount, { recounted: 1, nowFree: 1, overdrawn: [] });
     let row = (await requestsOf(t.db, ana.id)).find((r) => r.id === eve.id);
     assert.deepEqual([row?.status, row?.days], ["pending", 0], "kept, still pending, at 0 days");
@@ -123,14 +123,14 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     assert.match(at(ctx.sent, 0).text, /no longer takes any days, and nothing comes off your balance\./);
 
     // A mistaken holiday is undone by deleting it: the half day counts again.
-    assert.deepEqual(await deleteHoliday(ctx, boss, holiday.id), { recounted: 1, nowFree: 0, overdrawn: [] });
+    assert.deepEqual(await unwrapped(deleteHoliday(ctx, boss, holiday.id)), { recounted: 1, nowFree: 0, overdrawn: [] });
     row = (await requestsOf(t.db, ana.id)).find((r) => r.id === eve.id);
     assert.deepEqual([row?.status, row?.days], ["pending", 0.5]);
     balance = (await getBalanceSummary(ctx, ana)).items.find((i) => i.leaveTypeId === vac)?.balance;
     assert.ok(balance?.tracked && balance.pending === 0.5);
 
     // The approver can still decide a 0-day request, and the person can still cancel it.
-    await addHoliday(ctx, boss, { date: "2026-12-24", name: "Christmas Eve" });
+    await unwrapped(addHoliday(ctx, boss, { date: "2026-12-24", name: "Christmas Eve" }));
     const decided = await unwrapped(decideLeaveRequest(ctx, boss, { requestId: eve.id, decision: "approve" }));
     assert.deepEqual([decided.status, decided.days], ["approved", 0]);
     await unwrapped(cancelLeaveRequest(ctx, ana, eve.id));
@@ -150,7 +150,7 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     }));
     const settings = { name: "Acme", timezone: "UTC", allowancePolicy: "annual_calendar_year" };
 
-    const off = await updateCompanySettings(ctx, boss, { ...settings, workingDays: [2, 3, 4, 5] });
+    const off = await unwrapped(updateCompanySettings(ctx, boss, { ...settings, workingDays: [2, 3, 4, 5] }));
     assert.deepEqual(off.recount, { recounted: 2, nowFree: 1, overdrawn: [] });
     assert.deepEqual([await requestDaysOf(t.db, monday.id), await requestDaysOf(t.db, week.id)], [[], [{ year: 2026, days: 4 }]]);
     const rows = await requestsOf(t.db, ana.id);
@@ -159,7 +159,7 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
       "nothing is cancelled",
     );
 
-    const back = await updateCompanySettings(ctx, boss, { ...settings, workingDays: [1, 2, 3, 4, 5] });
+    const back = await unwrapped(updateCompanySettings(ctx, boss, { ...settings, workingDays: [1, 2, 3, 4, 5] }));
     assert.deepEqual(back.recount, { recounted: 2, nowFree: 0, overdrawn: [] });
     assert.deepEqual(
       [await requestDaysOf(t.db, monday.id), await requestDaysOf(t.db, week.id)],
@@ -193,7 +193,7 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     await ctx.settle();
     ctx.sent.length = 0;
 
-    const { recount } = await addHoliday(ctx, boss, { date: "2026-12-25", name: "Christmas Day" });
+    const { recount } = await unwrapped(addHoliday(ctx, boss, { date: "2026-12-25", name: "Christmas Day" }));
     assert.deepEqual(recount, { recounted: 1, nowFree: 0, overdrawn: [] }, "adding a holiday never raises a cost or overdraws");
     assert.deepEqual(await requestDaysOf(t.db, week.id), [{ year: 2026, days: 2 }], "exactly one day off");
     await ctx.settle();
@@ -221,12 +221,12 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     ctx.sent.length = 0;
 
     // Wednesday to Saturday: both Mondays drop out, and the span trades Tue Dec 29 for Sat Jan 2.
-    const { recount } = await updateCompanySettings(ctx, boss, {
+    const { recount } = await unwrapped(updateCompanySettings(ctx, boss, {
       name: "Acme",
       timezone: "UTC",
       allowancePolicy: "annual_calendar_year",
       workingDays: [3, 4, 5, 6],
-    });
+    }));
     assert.deepEqual(recount, { recounted: 3, nowFree: 2, overdrawn: [] });
     assert.deepEqual(await requestDaysOf(t.db, span.id), [
       { year: 2026, days: 2 },
@@ -253,12 +253,12 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     ctx.sent.length = 0;
 
     // Wednesday to Saturday: Tue Dec 29 out, Sat Jan 2 in. Still 4 days, but 2027 now holds 2 of its 1.
-    const { recount } = await updateCompanySettings(ctx, boss, {
+    const { recount } = await unwrapped(updateCompanySettings(ctx, boss, {
       name: "Acme",
       timezone: "UTC",
       allowancePolicy: "annual_calendar_year",
       workingDays: [3, 4, 5, 6],
-    });
+    }));
     assert.deepEqual(await requestDaysOf(t.db, span.id), [
       { year: 2026, days: 2 },
       { year: 2027, days: 2 },
@@ -278,7 +278,7 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     const vac = await addLeaveType(t.db, co.companyId, { code: "VAC", defaultAllowanceDays: 3 });
     const ctx = createTestContext(t.db);
     const { boss, ana } = co.people;
-    const { holiday } = await addHoliday(ctx, boss, { date: "2026-12-24", name: "Christmas Eve" });
+    const { holiday } = await unwrapped(addHoliday(ctx, boss, { date: "2026-12-24", name: "Christmas Eve" }));
     // Mon 21 to Thu 24 with Christmas Eve off: 3 days, the whole allowance.
     const week = await unwrapped(submitLeaveRequest(ctx, ana, {
       leaveTypeId: vac,
@@ -290,7 +290,7 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     await ctx.settle();
     ctx.sent.length = 0;
 
-    const recount = await deleteHoliday(ctx, boss, holiday.id);
+    const recount = await unwrapped(deleteHoliday(ctx, boss, holiday.id));
     assert.deepEqual(recount, {
       recounted: 1,
       nowFree: 0,
@@ -326,14 +326,14 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
       { year: 2026, days: 2 },
     ]);
 
-    const closed = await addHoliday(ctx, boss, { date: "2025-12-31", name: "New Year's Eve" });
+    const closed = await unwrapped(addHoliday(ctx, boss, { date: "2025-12-31", name: "New Year's Eve" }));
     assert.deepEqual(closed.recount, { recounted: 0, nowFree: 0, overdrawn: [] }, "a holiday in a closed year recounts nothing");
     assert.deepEqual(await requestDaysOf(t.db, span.id), [
       { year: 2025, days: 3 },
       { year: 2026, days: 2 },
     ]);
 
-    const open = await addHoliday(ctx, boss, { date: "2026-01-01", name: "New Year's Day" });
+    const open = await unwrapped(addHoliday(ctx, boss, { date: "2026-01-01", name: "New Year's Day" }));
     assert.deepEqual(open.recount, { recounted: 1, nowFree: 0, overdrawn: [] });
     assert.deepEqual(
       await requestDaysOf(t.db, span.id),
@@ -366,7 +366,7 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     await ctx.settle();
     ctx.sent.length = 0;
 
-    const { recount } = await addUsFederalHolidays(ctx, boss, 2026);
+    const { recount } = await unwrapped(addUsFederalHolidays(ctx, boss, 2026));
     assert.deepEqual(recount, { recounted: 1, nowFree: 0, overdrawn: [] });
     assert.deepEqual(await requestDaysOf(t.db, trip.id), [{ year: 2026, days: 8 }], "9 weekdays minus Christmas");
     assert.deepEqual(await requestDaysOf(t.db, theirs.id), [{ year: 2026, days: 9 }], "another company's leave is untouched");
@@ -460,11 +460,11 @@ describe("recounting submitted leave when holidays change", { skip }, () => {
     const ctx = createTestContext(t.db);
     const { boss, ana, bo } = co.people;
     await setAllowance(t.db, { userId: ana.id, leaveTypeId: vac, year: 2026, days: 1 });
-    const { holiday } = await addHoliday(ctx, boss, { date: "2026-12-24", name: "Christmas Eve" });
+    const { holiday } = await unwrapped(addHoliday(ctx, boss, { date: "2026-12-24", name: "Christmas Eve" }));
     await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: vac, startDate: "2026-12-24", endDate: "2026-12-25", dayPortion: "full" }));
     await unwrapped(submitLeaveRequest(ctx, bo, { leaveTypeId: co.pto, startDate: "2026-12-23", endDate: "2026-12-24", dayPortion: "full" }));
 
-    const recount = await deleteHoliday(ctx, boss, holiday.id);
+    const recount = await unwrapped(deleteHoliday(ctx, boss, holiday.id));
     assert.equal(recount.recounted, 2);
     assert.deepEqual(
       recount.overdrawn.map((o) => [o.leaveTypeName, o.over]),

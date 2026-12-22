@@ -78,7 +78,7 @@ describe("department scoping: people see only their departments", { skip }, () =
     const ctx = createTestContext(t.db);
     async function setScoping(departmentScoping: boolean) {
       const { company } = await getCompanySettings(ctx, p.boss);
-      await updateCompanySettings(ctx, p.boss, { ...company, departmentScoping });
+      await unwrapped(updateCompanySettings(ctx, p.boss, { ...company, departmentScoping }));
     }
     return { co, p, ctx, dev, creative, setScoping };
   }
@@ -105,7 +105,7 @@ describe("department scoping: people see only their departments", { skip }, () =
     const event = firstRow(await companyEvents(t.db, co.companyId, "company.updated"));
     assert.equal((event.payload as { departmentScoping: boolean }).departmentScoping, true);
     const { company } = await getCompanySettings(ctx, p.boss);
-    await assert.rejects(updateCompanySettings(ctx, p.mo, { ...company, departmentScoping: false }), (e) => isDomainError(e, "forbidden"));
+    await assert.rejects(unwrapped(updateCompanySettings(ctx, p.mo, { ...company, departmentScoping: false })), (e) => isDomainError(e, "forbidden"));
   });
 
   test("on: Who's out shows managers and employees only their departments and reports; admins still see everyone", async () => {

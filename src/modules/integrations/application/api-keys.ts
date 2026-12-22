@@ -33,6 +33,7 @@ import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording"
 import { inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
 import { CROSS_COMPANY, crossCompany } from "@/db/tenant-scope";
+import type { ApiKeyDto } from "@/modules/integrations/application/dto";
 import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 /** `last_used_at` is written at most once per this window per key. */
@@ -44,6 +45,10 @@ function snapshot(row: ApiKeyRow) {
 
 function payload(row: ApiKeyRow): Unattributed<ApiKeyEventPayload> {
   return { apiKeyId: row.id, name: row.name, prefix: row.prefix, scopes: row.scopes };
+}
+
+function toApiKeyDto(row: ApiKeyRow): ApiKeyDto {
+  return { id: row.id, name: row.name, prefix: row.prefix, scopes: row.scopes, createdAt: row.createdAt, lastUsedAt: row.lastUsedAt, revokedAt: row.revokedAt };
 }
 
 /**
@@ -66,11 +71,11 @@ export async function listApiKeys(ctx: ServiceContext, actor: Actor) {
  *
  * @returns `err` `forbidden`, `invalid_input` (name), or `limit_reached`.
  */
-export function createApiKey(ctx: ServiceContext, actor: Actor, input: { name: string }): Promise<ServiceResult<{ key: string; apiKey: ApiKeyRow }>> {
+export function createApiKey(ctx: ServiceContext, actor: Actor, input: { name: string }): Promise<ServiceResult<{ key: string; apiKey: ApiKeyDto }>> {
   return attempt(() => createKey(ctx, actor, input));
 }
 
-async function createKey(ctx: ServiceContext, actor: Actor, input: { name: string }): Promise<{ key: string; apiKey: ApiKeyRow }> {
+async function createKey(ctx: ServiceContext, actor: Actor, input: { name: string }): Promise<{ key: string; apiKey: ApiKeyDto }> {
   assertCanAdminister(actor);
   const name = normalizeApiKeyName(input.name);
   const generated = generateApiKey();
@@ -96,7 +101,7 @@ async function createKey(ctx: ServiceContext, actor: Actor, input: { name: strin
     });
     return row;
   });
-  return { key: generated.key, apiKey };
+  return { key: generated.key, apiKey: toApiKeyDto(apiKey) };
 }
 
 /**

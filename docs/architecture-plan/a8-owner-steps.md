@@ -72,7 +72,7 @@ Check it afterwards with `gh api repos/Chykalophia/ooohm/rulesets/26378374 --jq 
 | 0005 | Identity in `src/server/identity/`; `cookieCache` off and pinned by a test; every action guarded | **Built differently.** `requireActor`/`currentUser` stay in `src/lib/auth.ts`. `cookieCache` is off; this PR adds the test that pins it (`tests/unit/auth-config.test.ts`). Actions are guarded (F6, tightened here). |
 | 0007 | Keep `node:test`; RTL component tests; Playwright; fakes plus shared contract suites | **Built as described.** Contract suites run on the fake and on Drizzle for the allowance store and the approval context reader. |
 | 0008 | No client data library; `useLeavePreview` in `modules/leave/ui` | **Built as described.** |
-| 0009 | Module template; `index.ts` exports use cases, queries, DTOs, policies, never rows | **Built differently.** The folders exist, but each `index.ts` re-exports whole application files (`export *`), use cases return row types such as `LeaveRequestRow`, and F11's check (`no-rows-exported.test.ts`) was never written. No `src/shared/ui`: the UI kit stays in `src/components`. |
+| 0009 | Module template; `index.ts` exports use cases, queries, DTOs, policies, never rows | **Built differently.** The folders exist, but each `index.ts` re-exports whole application files (`export *`), use cases return row types such as `LeaveRequestRow`, and F11's check (`no-rows-exported.test.ts`) came only in A8, with a baseline (section 4). No `src/shared/ui`: the UI kit stays in `src/components`. |
 | 0010 | Tier 3 aggregates return the events they raise; every outbox write through `recordChange` | **Built differently.** Every outbox write does go through `recordChange`; aggregates do not return events (use cases build them). Leave event payloads are pinned by `tests/unit/modules/leave/events.contract.test.ts`. |
 | 0011 | CI fails on schema drift; a scheduled live comparison against Neon | **Partly built.** This PR adds `pnpm db:check-drift` to CI (it was missing, and `pnpm db:generate` itself failed since `schema.ts` became server-only). The scheduled `pg_dump` comparison against Neon is not built. |
 | 0012 | CI on every PR, required on `main`; baselines that shrink to empty | **Built, except "required".** CI runs everything listed and all three baselines are empty. Requiring it is item 1. |
@@ -138,8 +138,10 @@ Found while closing the handoff's list; none blocks production.
 
 - **Use cases returning `ServiceResult`** (exit criterion, ADR-0003): 6 do. Moving the rest, then removing the
   pipeline's throw path, is its own series of PRs, module by module.
-- **No rows from `index.ts`** (F11, ADR-0009): the check does not exist, and modules export row types. Needs DTOs per
-  module first.
+- **No rows from `index.ts`** (F11, ADR-0009): `tests/architecture/no-rows-exported.test.ts` checks every module
+  entry against `.no-rows-exported-known.json` (135 entries). Holidays, integrations' `index.ts` and balances'
+  `index.ts` are clean; the leave, approvals and audit use cases still carry `LeaveRequestRow`, organisation and people
+  their rows, and the `read-model.ts` entries their repository functions. Shrink it module by module with DTOs.
 - **Live schema drift** (F15, ADR-0011): built (`.github/workflows/live-drift.yml`, weekly). It skips with a notice
   until its read-only login and secret exist: section 5.
 - **RLS policies compare `company_id::text`** (review low, left as is): comparing as uuid would not make the policies

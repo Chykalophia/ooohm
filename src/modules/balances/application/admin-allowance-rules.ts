@@ -42,6 +42,7 @@ import { type AllowanceDefaults, loadAllowanceDefaults } from "@/modules/balance
 import { inTransaction } from "@/modules/notifications";
 import { payload, snapshot } from "@/modules/balances/application/allowance-rule-removal";
 import { withCompany } from "@/server/tenant";
+import type { AllowanceRuleDto } from "@/modules/balances/application/dto";
 import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 export interface AllowanceRuleInput extends Placement {
@@ -49,10 +50,18 @@ export interface AllowanceRuleInput extends Placement {
   days: number;
 }
 
-export interface AllowanceRuleResult extends AllowanceRuleRow {
+export interface AllowanceRuleResult extends AllowanceRuleDto {
   /** People's allowance rows that were following the default and moved with the change. */
   allowancesUpdated: number;
 }
+
+const toAllowanceRuleDto = (row: AllowanceRuleRow): AllowanceRuleDto => ({
+  id: row.id,
+  leaveTypeId: row.leaveTypeId,
+  departmentId: row.departmentId,
+  levelId: row.levelId,
+  days: row.days,
+});
 
 /**
  * One leave type's rules, with the names of their department and level, in the order
@@ -121,7 +130,7 @@ async function setRule(ctx: ServiceContext, actor: Actor, input: AllowanceRuleIn
       if (!type || department === undefined || level === undefined) throw new DomainError("not_found");
 
       const before = await findAllowanceRuleFor(tx, actor.companyId, input.leaveTypeId, rule);
-      if (before && before.days === rule.days) return { ...before, allowancesUpdated: 0 };
+      if (before && before.days === rule.days) return { ...toAllowanceRuleDto(before), allowancesUpdated: 0 };
       const userIds = await membersAt(tx, actor, rule);
       const defaultsBefore = await loadAllowanceDefaults(tx, actor.companyId, userIds);
       const after = before
@@ -142,7 +151,7 @@ async function setRule(ctx: ServiceContext, actor: Actor, input: AllowanceRuleIn
         before: defaultsBefore,
         after: await loadAllowanceDefaults(tx, actor.companyId, userIds),
       });
-      return { ...after, allowancesUpdated };
+      return { ...toAllowanceRuleDto(after), allowancesUpdated };
     });
   } catch (err) {
     // Two admins adding the same rule at once: the loser reads it as already there.

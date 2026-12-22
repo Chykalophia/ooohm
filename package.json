@@ -30,7 +30,7 @@
     "test:components": "NODE_ENV=test tsx --no-warnings=ExperimentalWarning --test \"tests/components/**/*.test.tsx\""
   },
   "dependencies": {
-    "@better-auth/passkey": "1.7.15",
+    "@better-auth/passkey": "1.7.31",
     "@electric-sql/pglite": "^0.5.14",
     "@fontsource-variable/archivo": "^5.3.0",
     "@fontsource-variable/geist": "^5.3.0",
@@ -41,7 +41,7 @@
     "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
     "@fontsource-variable/sora": "^5.3.0",
     "@fontsource-variable/source-sans-3": "^5.3.1",
-    "better-auth": "^1.7.15",
+    "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",
     "next": "16.4.6",
     "nodemailer": "^10.3.1",

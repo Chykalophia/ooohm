@@ -68,7 +68,7 @@ Check it afterwards with `gh api repos/Chykalophia/ooohm/rulesets/26378374 --jq 
 | --- | --- | --- |
 | 0001 | Modular monolith, Tier 3 for leave, approvals, balances | **Built as described.** 13 modules in `src/modules`, each with a README and `index.ts`. |
 | 0002 | Manual composition root; `ids` on `ServiceContext`; a factory per Tier 3 module in `runtime.ts` | **Built differently.** `ServiceContext` and `ids` exist; there are no per-module factories (`leaveModule(ctx)`): use cases build their Drizzle adapters themselves. |
-| 0003 | Use cases return `ServiceResult`; the throw path is removed in A8 | **Partly built.** 6 use cases return it (submit, cancel, add for, remove for, decide, rename self); the rest still throw `DomainError`, and the action pipeline and API handler still accept both. This PR brands results so only `ok()`/`err()` values unwrap. |
+| 0003 | Use cases return `ServiceResult`; the throw path is removed in A8 | **Built for the pipeline.** Every use case a server action or `/api/v1` route calls returns it (66), and the action pipeline and API handler accept only a `ServiceResult`, so the throw path is gone. Reads pages call directly, the leave preview, jobs and Tier 3 domain functions still throw (ADR-0003 amendment). |
 | 0005 | Identity in `src/server/identity/`; `cookieCache` off and pinned by a test; every action guarded | **Built differently.** `requireActor`/`currentUser` stay in `src/lib/auth.ts`. `cookieCache` is off; this PR adds the test that pins it (`tests/unit/auth-config.test.ts`). Actions are guarded (F6, tightened here). |
 | 0007 | Keep `node:test`; RTL component tests; Playwright; fakes plus shared contract suites | **Built as described.** Contract suites run on the fake and on Drizzle for the allowance store and the approval context reader. |
 | 0008 | No client data library; `useLeavePreview` in `modules/leave/ui` | **Built as described.** |
@@ -136,8 +136,9 @@ After step 5, migrations need the direct connection (they refuse the pooler), wh
 
 Found while closing the handoff's list; none blocks production.
 
-- **Use cases returning `ServiceResult`** (exit criterion, ADR-0003): 6 do. Moving the rest, then removing the
-  pipeline's throw path, is its own series of PRs, module by module.
+- **Use cases returning `ServiceResult`** (exit criterion, ADR-0003): every one the pipeline and the API call (66),
+  and the pipeline's throw path is removed. Left throwing: reads pages call directly, the leave preview, jobs and
+  Tier 3 domain functions.
 - **No rows from `index.ts`** (F11, ADR-0009): `tests/architecture/no-rows-exported.test.ts` checks every module
   entry against `.no-rows-exported-known.json` (135 entries). Holidays, integrations' `index.ts` and balances'
   `index.ts` are clean; the leave, approvals and audit use cases still carry `LeaveRequestRow`, organisation and people

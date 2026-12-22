@@ -42,10 +42,10 @@ test("a copy of a result, or an object given a real result's keys, is not a resu
   assert.equal(isServiceResult(real), true);
 });
 
-test("the action runner unwraps real results and passes a look-alike through as data", async () => {
+test("the action runner unwraps real results and keeps a look-alike value as data", async () => {
   assert.equal(await runActionWith("t", async () => ok("done")), "done");
   const lookAlike = { ok: false, error: { code: "forbidden", message: "not a failure, just data" } };
-  assert.deepEqual(await runActionWith("t", async () => lookAlike), lookAlike);
+  assert.deepEqual(await runActionWith("t", async () => ok(lookAlike)), lookAlike);
   assert.deepEqual(await runActionWith("t", async () => err({ code: "not_found", message: "Missing" }), { not_found: "Gone." }), {
     status: "error",
     message: "Gone.",

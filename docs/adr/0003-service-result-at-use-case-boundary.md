@@ -33,8 +33,13 @@ and mappings are good and are a public contract for messages.
 
 ## Amendments (2026-12-21, as built)
 
-- Partly built: 6 use cases return `ServiceResult` (submit, cancel, add for, remove for, decide, rename self). The
-  rest move module by module. Until the last one moves, the pipeline and the API handler keep accepting a thrown
-  `DomainError`, so "the throw path is removed in A8" moves to the end of that migration.
+- Built for the pipeline (2026-12-22): every use case a server action or a `/api/v1` route calls returns
+  `ServiceResult` (66 in `src/modules/*/application`). The action pipeline (`runActionWith`, `ActionWork`, the admin
+  actions) and the API handler take only a `ServiceResult`: a work that returns a bare value does not compile, so an
+  action cannot drop a use case's `err`. The throw path is removed: a `DomainError` thrown there is now unexpected,
+  logged and answered with the generic failure (500 in the API).
+- Still throwing, outside the pipeline: reads that pages call directly, the leave preview route (it maps its own
+  `DomainError`), background jobs, helpers that run inside a unit of work, and Tier 3 domain functions. Moving those
+  is follow-up work, not a pipeline concern.
 - Results are branded: `isServiceResult` accepts only values made by `ok()` or `err()`, so a DTO or a client's JSON
   shaped like a result is never unwrapped. Pass results on as they are; a spread copy is plain data.

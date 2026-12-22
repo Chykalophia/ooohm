@@ -5,7 +5,7 @@ import { canAdminister } from "@/domain/admin-permissions";
 import type { DomainErrorCode } from "@/domain/errors";
 import type { ServiceContext } from "@/server/context";
 import type { FormState } from "@/components/forms/form-state";
-import { isServiceResult, type ServiceResult } from "@/shared/lib/result";
+import { map, type ServiceResult } from "@/shared/lib/result";
 import { type ActionError, messageFor, runActionWith } from "./run-action";
 
 /**
@@ -27,8 +27,13 @@ import { type ActionError, messageFor, runActionWith } from "./run-action";
 /** The submitted form, or fields already read from it (e.g. a multi-value checkbox group). */
 export type ActionInput = FormData | Record<string, unknown>;
 
-/** One service call made by an action, with the parsed input. */
-export type ActionWork<S extends z.ZodType, R> = (ctx: ServiceContext, actor: Actor, input: z.infer<S>) => Promise<R | ServiceResult<R>>;
+/**
+ * One service call made by an action, with the parsed input. It returns a `ServiceResult`,
+ * never a bare value: an action maps its use case's result (`map(await x(...), () => "Saved.")`),
+ * which carries an `err` through. One that awaits a use case and returns a bare message, dropping
+ * the `err`, does not compile.
+ */
+export type ActionWork<S extends z.ZodType, R> = (ctx: ServiceContext, actor: Actor, input: z.infer<S>) => Promise<ServiceResult<R>>;
 
 export type ActionOptions = {
   /** Who may run it: any member of the company (the default), or admins only. */
@@ -103,15 +108,7 @@ export function createActionPipeline(deps: PipelineDeps) {
       event,
       input,
       schema,
-      async (ctx, actor, data) => {
-        const result = await work(ctx, actor, data);
-        if (isServiceResult(result)) {
-          return result.ok
-            ? ({ status: "success", message: result.value, id: randomUUID() } as const)
-            : result;
-        }
-        return { status: "success", message: result, id: randomUUID() } as const;
-      },
+      async (ctx, actor, data) => map(await work(ctx, actor, data), (message) => ({ status: "success", message, id: randomUUID() }) as const),
       options,
     );
   }
@@ -132,11 +129,7 @@ export function createActionPipeline(deps: PipelineDeps) {
       event,
       input,
       schema,
-      async (ctx, actor, data) => {
-        const result = await work(ctx, actor, data);
-        if (isServiceResult(result)) return result.ok ? ({ status: "go", path: result.value } as const) : result;
-        return { status: "go", path: result } as const;
-      },
+      async (ctx, actor, data) => map(await work(ctx, actor, data), (path) => ({ status: "go", path }) as const),
       { ...options, refresh: false },
     );
     // Outside the try in runActionWith: redirect() throws to do its work.

@@ -15,7 +15,8 @@ import { countRecentActions } from "@/modules/audit/read-model";
 import { recordAuditOnly } from "@/modules/audit/read-model";
 import { findCompany, shareLockCompany } from "@/modules/organisation/read-model";
 import { findDepartment } from "@/modules/organisation/read-model";
-import { countRecentRequests, findLeaveRequest, insertLeaveRequest, lockLeaveRequest, type LeaveRequestRow, updateStatusIfCurrent } from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
+import { countRecentRequests, findLeaveRequest, insertLeaveRequest, lockLeaveRequest, updateStatusIfCurrent } from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
+import type { StoredLeaveRequest } from "@/modules/leave/ports";
 import { findLeaveTypeForAdmin } from "@/modules/organisation/read-model";
 import { findPerson, lockPerson, type PersonRow } from "@/modules/people/read-model";
 import { assessLeaveRequest, draftRange, type LeaveDraft } from "@/modules/balances";
@@ -98,8 +99,8 @@ async function recarryIfLastYear(
   facts: {
     company: { timezone: string; allowancePolicy: string };
     person: PersonRow;
-    before: LeaveRequestRow;
-    after: LeaveRequestRow;
+    before: StoredLeaveRequest;
+    after: StoredLeaveRequest;
     today: string;
   },
 ) {
@@ -153,7 +154,7 @@ export function addLeaveFor(
   actor: Actor,
   userId: string,
   input: SubmitLeaveInput,
-): Promise<ServiceResult<LeaveRequestRow & { personName: string }>> {
+): Promise<ServiceResult<StoredLeaveRequest & { personName: string }>> {
   return attempt(() => addLeave(ctx, actor, userId, input));
 }
 
@@ -162,7 +163,7 @@ async function addLeave(
   actor: Actor,
   userId: string,
   input: SubmitLeaveInput,
-): Promise<LeaveRequestRow & { personName: string }> {
+): Promise<StoredLeaveRequest & { personName: string }> {
   assertValidRange(draftRange(input));
   const note = normalizeNote(input.note);
   if (!isUuid(userId)) throw new DomainError("not_found");
@@ -177,7 +178,7 @@ async function addLeave(
 }
 
 /** {@link OnBehalfPorts} over one open transaction. */
-function onBehalfPortsFor(tx: Transaction, actor: Actor): OnBehalfPorts<LeaveRequestRow, PersonRow> {
+function onBehalfPortsFor(tx: Transaction, actor: Actor): OnBehalfPorts<StoredLeaveRequest, PersonRow> {
   const { companyId } = actor;
   const refusals = { companyId, actorId: actor.id, actions: [LEAVE_ADD_REFUSED_AUDIT_ACTION] };
   return {
@@ -228,11 +229,11 @@ function onBehalfPortsFor(tx: Transaction, actor: Actor): OnBehalfPorts<LeaveReq
  *   own leave), `invalid_transition` (not approved), `past_year_closed`, or `conflict` when
  *   it changed concurrently.
  */
-export function removeLeaveFor(ctx: ServiceContext, actor: Actor, requestId: string, reason: string): Promise<ServiceResult<LeaveRequestRow>> {
+export function removeLeaveFor(ctx: ServiceContext, actor: Actor, requestId: string, reason: string): Promise<ServiceResult<StoredLeaveRequest>> {
   return attempt(() => removeLeave(ctx, actor, requestId, reason));
 }
 
-async function removeLeave(ctx: ServiceContext, actor: Actor, requestId: string, reason: string): Promise<LeaveRequestRow> {
+async function removeLeave(ctx: ServiceContext, actor: Actor, requestId: string, reason: string): Promise<StoredLeaveRequest> {
   const why = normalizeNote(reason, "reason");
   if (!why) throw new DomainError("invalid_input", "Say why it's being removed.", { field: "reason" });
   if (!isUuid(requestId)) throw new DomainError("not_found");
@@ -243,7 +244,7 @@ async function removeLeave(ctx: ServiceContext, actor: Actor, requestId: string,
 }
 
 /** {@link RemoveLeavePorts} over one open transaction. */
-function removePortsFor(tx: Transaction, actor: Actor): RemoveLeavePorts<LeaveRequestRow, PersonRow> {
+function removePortsFor(tx: Transaction, actor: Actor): RemoveLeavePorts<StoredLeaveRequest, PersonRow> {
   const { companyId } = actor;
   return {
     findOwner: (id) => findLeaveRequest(tx, companyId, id),

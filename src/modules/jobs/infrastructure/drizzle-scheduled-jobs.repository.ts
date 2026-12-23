@@ -27,8 +27,3 @@ export async function finishJob(ex: Executor, name: string, input: { at: Date; n
     .set({ lastFinishedAt: input.at, nextRunAt: input.nextRunAt, lastError: input.error })
     .where(eq(scheduledJobs.name, name));
 }
-
-export async function findJob(ex: Executor, name: string) {
-  const [row] = await ex.select().from(scheduledJobs).where(eq(scheduledJobs.name, name));
-  return row;
-}

@@ -8,7 +8,8 @@ import type { Actor } from "@/domain/actor";
 import { type ApprovalContext, type ApprovalRequester, ManagerApprovalRule, reassignApprover } from "@/modules/approvals/domain";
 import type { ServiceContext } from "@/server/context";
 import { findDepartmentManagerIds } from "@/modules/organisation/read-model";
-import { type LeaveRequestRow, reassignIfCurrent } from "@/modules/leave/read-model";
+import { reassignIfCurrent } from "@/modules/leave/read-model";
+import type { StoredLeaveRequest } from "@/modules/leave/ports";
 import { listAllLeaveTypes } from "@/modules/organisation/read-model";
 import { findMembers, listActiveAdmins } from "@/modules/people/read-model";
 import { approveLinkFor } from "@/modules/approvals/application/approve-link";
@@ -78,7 +79,7 @@ export async function loadApprovalContext(ex: Executor, companyId: string, reque
  * and leave types: seven queries at most, whatever the number of requests), so the caller's
  * company lock is held for one update and its audit rows per moved request.
  */
-export async function rerouteApprovals(ctx: ServiceContext, tx: Transaction, actor: Actor, requests: readonly LeaveRequestRow[]) {
+export async function rerouteApprovals(ctx: ServiceContext, tx: Transaction, actor: Actor, requests: readonly StoredLeaveRequest[]) {
   const pending = [...new Map(requests.map((r) => [r.id, r])).values()];
   if (pending.length === 0) return { reassigned: 0, notify: [] as Notification[] };
   const requesters = await findMembers(tx, actor.companyId, [...new Set(pending.map((r) => r.userId))]);

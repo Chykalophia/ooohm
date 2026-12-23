@@ -1,16 +1,10 @@
 import { formatDays } from "@/lib/format";
+import { axisTicks, niceCeil } from "./axis";
 import { ChartTooltip } from "./chart-tooltip";
 
 /** The SVG is drawn on this grid and stretched to the box; strokes keep their width. */
 const W = 1200;
 const H = 300;
-
-/** A round top for the axis, a little above `n`: a multiple of half its power of ten (4 for an empty chart). */
-function niceCeil(n: number): number {
-  if (n <= 0) return 4;
-  const unit = Math.max(1, 10 ** Math.floor(Math.log10(n)) / 2);
-  return Math.ceil(n / unit) * unit;
-}
 
 const point = (values: readonly number[], max: number) => (i: number) => {
   // Point 0 is Jan 1 at zero; point i is the end of month i.
@@ -53,7 +47,7 @@ export function RunningTotalLines({
   const solid = all.slice(0, taken + 1).map(at);
   const dashed = all.slice(taken).map(at);
   const area = solid.length > 1 ? `${path(solid)}L${(taken / 12) * W},${H}L0,${H}Z` : "";
-  const ticks = [max, max / 2, 0];
+  const ticks = axisTicks(max);
 
   return (
     <div aria-hidden className="space-y-2">

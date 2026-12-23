@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Actor } from "@/domain/actor";
-import { formatWait } from "@/lib/format";
+import { formatWait, waitParts } from "@/lib/format";
 import { byUser } from "@/domain/change-source";
 import {
   allocateYearToMonths,
@@ -374,5 +374,17 @@ describe("formatWait", () => {
     assert.equal(formatWait(23.5), "24 hours");
     assert.equal(formatWait(24), "1 day");
     assert.equal(formatWait(49), "3 days");
+  });
+
+  test("splits into a number and its unit for a stat tile, rounded the same way", () => {
+    assert.deepEqual(waitParts(0.4), { value: "<1", unit: "hour" });
+    assert.deepEqual(waitParts(1), { value: "1", unit: "hour" });
+    assert.deepEqual(waitParts(23.5), { value: "24", unit: "hours" });
+    assert.deepEqual(waitParts(24), { value: "1", unit: "day" });
+    assert.deepEqual(waitParts(49), { value: "3", unit: "days" });
+    for (const h of [1, 1.2, 23.5, 24, 49, 400]) {
+      const { value, unit } = waitParts(h);
+      assert.equal(`${value} ${unit}`, formatWait(h));
+    }
   });
 });

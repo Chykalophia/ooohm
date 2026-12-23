@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { MAX_CALENDAR_YEAR, MIN_CALENDAR_YEAR } from "@/modules/calendar/domain";
-import { formatCount, formatDays, formatMonth, formatWait } from "@/lib/format";
+import { formatCount, formatDays, formatMonth, waitParts } from "@/lib/format";
 import { BarList } from "@/components/charts/bar-list";
 import { MonthColumns } from "@/components/charts/month-columns";
 import { RunningTotalLines } from "@/components/charts/running-total-lines";
@@ -39,6 +39,7 @@ export function LeaveReportView({ nav: pageNav, year: nav, departments, departme
   const typesInMonths = report.leaveTypes.filter((t) => report.months.some((m) => m.byType.some((s) => s.leaveTypeId === t.id)));
   const anyAhead = report.months.some((m) => m.ahead && m.total > 0);
   const change = changeOnLastYear(report);
+  const wait = totals.medianDecisionHours === null ? null : waitParts(totals.medianDecisionHours);
 
   return (
     <AppPage
@@ -68,13 +69,14 @@ export function LeaveReportView({ nav: pageNav, year: nav, departments, departme
       </div>
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile label="Days off" value={totals.approvedDays} detail={change ?? `${formatCount(totals.peopleOff, "person", "people")} took time off`} />
-        <StatTile label="Per person" value={totals.daysPerPerson} detail={`Across ${formatCount(totals.headcount, "person", "people")}`} />
-        <StatTile label="Days waiting" value={totals.pendingDays} detail={formatCount(totals.requests.pending, "request", "requests")} />
+        <StatTile label="Days off" value={totals.approvedDays} unit={dayUnit(totals.approvedDays)} detail={change ?? `${formatCount(totals.peopleOff, "person", "people")} took time off`} />
+        <StatTile label="Per person" value={totals.daysPerPerson} unit={dayUnit(totals.daysPerPerson)} detail={`Across ${formatCount(totals.headcount, "person", "people")}`} />
+        <StatTile label="Waiting" value={totals.pendingDays} unit={dayUnit(totals.pendingDays)} detail={formatCount(totals.requests.pending, "request", "requests")} />
         <StatTile
           label="Decision time"
-          value={totals.medianDecisionHours === null ? "–" : formatWait(totals.medianDecisionHours)}
-          detail={totals.medianDecisionHours === null ? "No decisions yet" : `Median of ${formatCount(totals.decisions, "decision", "decisions")}`}
+          value={wait?.value ?? "–"}
+          {...(wait ? { unit: wait.unit } : {})}
+          detail={wait ? `Median of ${formatCount(totals.decisions, "decision", "decisions")}` : "No decisions yet"}
         />
       </dl>
 
@@ -91,10 +93,6 @@ export function LeaveReportView({ nav: pageNav, year: nav, departments, departme
                   {t.name}
                 </li>
               ))}
-              <li className="flex items-center gap-1.5">
-                <span aria-hidden className="h-0.5 w-3 rounded-full bg-foreground/45" />
-                {nav.year - 1}
-              </li>
               {anyAhead && <li>Lighter months are booked ahead</li>}
             </ul>
             <details className="text-sm">
@@ -183,6 +181,8 @@ export function LeaveReportView({ nav: pageNav, year: nav, departments, departme
   );
 }
 
+const dayUnit = (n: number) => (n === 1 ? "day" : "days");
+
 function RequestCounts({ report }: { report: LeaveReport }) {
   const { requests } = report.totals;
   const rows: [string, number][] = [
@@ -192,9 +192,9 @@ function RequestCounts({ report }: { report: LeaveReport }) {
     ["Cancelled", requests.cancelled],
   ];
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+    <dl className="divide-y divide-border text-sm">
       {rows.map(([label, n]) => (
-        <div key={label} className="flex items-baseline justify-between gap-2">
+        <div key={label} className="flex items-baseline justify-between gap-2 py-2 first:pt-0 last:pb-0">
           <dt className="text-muted">{label}</dt>
           <dd className="tabular-nums">{n}</dd>
         </div>

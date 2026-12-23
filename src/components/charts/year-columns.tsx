@@ -16,7 +16,7 @@ export function YearColumns({ years }: { years: { year: number; days: number }[]
           <div key={y.year} className="group relative flex h-full flex-1 flex-col items-center justify-end gap-1">
             <span className="text-xs text-muted tabular-nums">{y.days}</span>
             <div
-              className={`w-full max-w-14 rounded-t-[4px] bg-accent ${i === years.length - 1 ? "" : "opacity-45"}`}
+              className={`w-full max-w-6 rounded-t-[4px] bg-accent ${i === years.length - 1 ? "" : "opacity-45"}`}
               style={{ height: `${(y.days / max) * 80}%`, minHeight: y.days > 0 ? 2 : 0 }}
             />
             <ChartTooltip align={i === 0 ? "start" : i === years.length - 1 ? "end" : "center"}>

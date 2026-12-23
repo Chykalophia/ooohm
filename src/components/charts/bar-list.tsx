@@ -14,7 +14,8 @@ export interface BarListItem {
 }
 
 /**
- * A ranked list with a thin bar under each label, scaled to the largest value. Each
+ * A ranked list with a thin bar under each label, scaled to the largest value, and the
+ * row's second figure (its detail) under the bar, so a long label keeps the line. Each
  * row's text states its value, so the bar only adds the shape: it is hidden from screen
  * readers and the list reads as plain text.
  */
@@ -24,19 +25,19 @@ export function BarList({ items, label }: { items: BarListItem[]; label: string 
     <ul aria-label={label} className="space-y-3">
       {items.map((item) => (
         <li key={item.key} className="space-y-1.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-            <span className="min-w-0 break-words">{item.label}</span>
-            <span className="shrink-0 tabular-nums">
-              {item.valueLabel}
-              {item.detail && <span className="text-muted"> · {item.detail}</span>}
+          <div className="flex items-baseline justify-between gap-x-3 text-sm">
+            <span className="min-w-0 truncate" title={typeof item.label === "string" ? item.label : undefined}>
+              {item.label}
             </span>
+            <span className="shrink-0 whitespace-nowrap tabular-nums">{item.valueLabel}</span>
           </div>
-          <div aria-hidden className="h-2 rounded-full bg-border/50">
+          <div aria-hidden className="h-1.5 rounded-full bg-border/50">
             <div
               className={`h-full rounded-full ${item.color ? "" : "bg-accent"}`}
               style={{ width: `${(item.value / max) * 100}%`, backgroundColor: item.color ? normalizeHexColor(item.color) : undefined }}
             />
           </div>
+          {item.detail && <p className="text-xs text-muted">{item.detail}</p>}
         </li>
       ))}
     </ul>

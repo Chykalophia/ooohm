@@ -189,7 +189,7 @@ tables), described the whole schema and could not read a single row.
    pooling **off**, so the host has no `-pooler` (the check runs in one transaction on a direct connection). In
    GitHub: Settings, Secrets and variables, Actions, New repository secret, name `NEON_SCHEMA_READ_URL`, value that
    URL. Or `gh secret set NEON_SCHEMA_READ_URL`, which asks for the value, so it stays out of your shell history.
-3. **Match the Postgres version.** In the SQL editor run `SHOW server_version;`. If its major version is not 17,
+3. **Match the Postgres version.** In the SQL editor run `SHOW server_version;`. If its major version is not 18,
    change `PG_MAJOR` at the top of `.github/workflows/live-drift.yml` to it (a run against another major fails and
    says so).
 4. **Run it once.** Actions, "Live schema drift", Run workflow (or `gh workflow run live-drift.yml`). A pass prints

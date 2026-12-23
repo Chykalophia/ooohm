@@ -19,7 +19,7 @@ jobs:
       WEBHOOK_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_USER: ooohm
           POSTGRES_PASSWORD: ooohm

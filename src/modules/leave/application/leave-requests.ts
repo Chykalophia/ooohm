@@ -21,12 +21,12 @@ import {
   countRecentRequests,
   lockLeaveRequest,
   insertLeaveRequest,
-  type LeaveRequestRow,
   findRequestOfUser,
   listRequestsForUser,
   medianDecisionHours,
   updateStatusIfCurrent,
 } from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
+import type { StoredLeaveRequest } from "@/modules/leave/ports";
 import { findLeaveType, listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import { findDepartment } from "@/modules/organisation/read-model";
 import { findPerson, lockMember } from "@/modules/people/read-model";
@@ -88,7 +88,7 @@ export function submitLeaveRequest(
   actor: Actor,
   input: SubmitLeaveInput,
   rule?: ApprovalRule,
-): Promise<ServiceResult<LeaveRequestRow & { headsUp: boolean }>> {
+): Promise<ServiceResult<StoredLeaveRequest & { headsUp: boolean }>> {
   return attempt(() => submitLeave(ctx, actor, input, rule));
 }
 
@@ -97,7 +97,7 @@ async function submitLeave(
   actor: Actor,
   input: SubmitLeaveInput,
   rule?: ApprovalRule,
-): Promise<LeaveRequestRow & { headsUp: boolean }> {
+): Promise<StoredLeaveRequest & { headsUp: boolean }> {
   // Cheap checks first, so malformed input never opens a transaction.
   assertValidRange(draftRange(input));
   const note = normalizeNote(input.note);
@@ -112,7 +112,7 @@ async function submitLeave(
 type Requester = NonNullable<Awaited<ReturnType<typeof lockMember>>>;
 
 /** {@link SubmitLeavePorts} over one open transaction; `rule` replaces the company's approval mode when given. */
-function submitPortsFor(ctx: ServiceContext, tx: Transaction, actor: Actor, rule?: ApprovalRule): SubmitLeavePorts<LeaveRequestRow, Requester> {
+function submitPortsFor(ctx: ServiceContext, tx: Transaction, actor: Actor, rule?: ApprovalRule): SubmitLeavePorts<StoredLeaveRequest, Requester> {
   const { companyId } = actor;
   return {
     // Shared with other submits, exclusive with a holiday or working-days change, which
@@ -139,7 +139,7 @@ function submitPortsFor(ctx: ServiceContext, tx: Transaction, actor: Actor, rule
 }
 
 /** Who else is off on the request's dates, scoped to the requester's department as on the Approvals page. */
-async function alsoOffLineFor(tx: Transaction, actor: Actor, final: LeaveRequestRow, readerId: string) {
+async function alsoOffLineFor(tx: Transaction, actor: Actor, final: StoredLeaveRequest, readerId: string) {
   const person = await findPerson(tx, actor.companyId, actor.id);
   const department = person?.departmentId ? await findDepartment(tx, actor.companyId, person.departmentId) : undefined;
   const request = { ...final, userId: actor.id, departmentId: department?.id ?? null, departmentName: department?.name ?? null };
@@ -160,11 +160,11 @@ async function alsoOffLineFor(tx: Transaction, actor: Actor, final: LeaveRequest
  *   requester), `invalid_transition` (already rejected or cancelled), `past_year_closed`, or
  *   `conflict` when the request changed concurrently.
  */
-export function cancelLeaveRequest(ctx: ServiceContext, actor: Actor, requestId: string): Promise<ServiceResult<LeaveRequestRow>> {
+export function cancelLeaveRequest(ctx: ServiceContext, actor: Actor, requestId: string): Promise<ServiceResult<StoredLeaveRequest>> {
   return attempt(() => cancelLeave(ctx, actor, requestId));
 }
 
-async function cancelLeave(ctx: ServiceContext, actor: Actor, requestId: string): Promise<LeaveRequestRow> {
+async function cancelLeave(ctx: ServiceContext, actor: Actor, requestId: string): Promise<StoredLeaveRequest> {
   if (!isUuid(requestId)) throw new DomainError("not_found");
 
   return commitThenNotify(ctx, actor.companyId, (tx) =>
@@ -173,7 +173,7 @@ async function cancelLeave(ctx: ServiceContext, actor: Actor, requestId: string)
 }
 
 /** {@link CancelLeavePorts} over one open transaction. */
-function cancelPortsFor(tx: Transaction, actor: Actor): CancelLeavePorts<LeaveRequestRow> {
+function cancelPortsFor(tx: Transaction, actor: Actor): CancelLeavePorts<StoredLeaveRequest> {
   const { companyId } = actor;
   return {
     lockRequest: (id) => lockLeaveRequest(tx, companyId, id),

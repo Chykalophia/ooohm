@@ -10,7 +10,6 @@ export {
   findRequestOfUser,
   hasApprovedRequest,
   type InboxScope,
-  type LeaveRequestRow,
   listActiveRequestsInRange,
   listInbox,
   listPendingAssignedTo,

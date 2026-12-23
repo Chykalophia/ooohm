@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { findJob } from "@/modules/jobs/read-model";
 import { pruneIntegrationData } from "@/modules/jobs";
 import { DAILY_JOBS, JOB_INTERVAL_MS, JOB_RETRY_MS, runDueJobs } from "@/modules/jobs";
 import { createWebhookEndpoint } from "@/modules/integrations";
@@ -10,6 +9,11 @@ import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { at, take } from "../support/rows";
 import { unwrapped } from "../support/unwrapped";
+
+async function findJob(db: TestDatabase["db"], name: string) {
+  const [row] = await db.select().from(schema.scheduledJobs).where(eq(schema.scheduledJobs.name, name));
+  return row;
+}
 
 const T0 = new Date("2026-11-02T03:00:00Z");
 const DAY = 86_400_000;

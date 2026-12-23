@@ -13,11 +13,11 @@ import {
 import { personLabel } from "@/modules/people/domain";
 import type { LeaveSummary } from "@/modules/notifications/templates";
 import { recordChange } from "@/modules/audit/infrastructure/drizzle-change-log.repository";
-import type { LeaveRequestRow } from "@/modules/leave/read-model";
+import type { StoredLeaveRequest } from "@/modules/leave/ports";
 import { findContacts } from "@/modules/people/read-model";
 
 /** The audited view of a request: every field a transition can change or depends on. */
-export function snapshot(row: LeaveRequestRow) {
+export function snapshot(row: StoredLeaveRequest) {
   return {
     status: row.status,
     leaveTypeId: row.leaveTypeId,
@@ -42,8 +42,8 @@ export async function recordLeaveChange(
   tx: Transaction,
   change: {
     event: keyof typeof LEAVE_EVENT_TYPES;
-    before: LeaveRequestRow | null;
-    after: LeaveRequestRow;
+    before: StoredLeaveRequest | null;
+    after: StoredLeaveRequest;
     source: PersonChangeSource;
   },
 ): Promise<void> {
@@ -73,7 +73,7 @@ export async function recordLeaveChange(
  */
 export async function recordReassignment(
   tx: Transaction,
-  change: { before: LeaveRequestRow; after: LeaveRequestRow; source: PersonChangeSource },
+  change: { before: StoredLeaveRequest; after: StoredLeaveRequest; source: PersonChangeSource },
 ): Promise<void> {
   const { before, after, source } = change;
   const payload: LeaveReassignedPayload = {
@@ -102,7 +102,7 @@ export async function recordReassignment(
  */
 export async function recordRecount(
   tx: Transaction,
-  change: { before: LeaveRequestRow; after: LeaveRequestRow; source: PersonChangeSource },
+  change: { before: StoredLeaveRequest; after: StoredLeaveRequest; source: PersonChangeSource },
 ): Promise<void> {
   const { before, after, source } = change;
   const payload: LeaveRecountedPayload = { ...leaveEventPayload(after, source), previousDays: before.days };
@@ -134,7 +134,7 @@ export async function activeContacts(tx: Transaction, companyId: string, ids: re
  * @param requester The requester's contact, if active; names them in other people's mail.
  */
 export function summarize(
-  row: Pick<LeaveRequestRow, "startDate" | "endDate" | "dayPortion" | "days" | "note">,
+  row: Pick<StoredLeaveRequest, "startDate" | "endDate" | "dayPortion" | "days" | "note">,
   requester: { name: string; email: string } | undefined,
   leaveTypeName: string,
 ): LeaveSummary {

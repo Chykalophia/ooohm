@@ -24,7 +24,7 @@ import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import type { AuditEntry } from "@/modules/audit/read-model";
 import { type CompanyRow, insertDepartment, insertLeaveType, type LeaveTypeRow, listAllLeaveTypes, lockCompany, updateCompany, updateLeaveType } from "@/modules/organisation/read-model";
-import { insertHolidays, listHolidayRows } from "@/modules/holidays/read-model";
+import { insertMissingHolidays, listHolidaysInRange } from "@/modules/holidays";
 import {
   countCompanyLeaveRequests,
   countRequestsByLeaveType,
@@ -131,7 +131,7 @@ export async function planImport(
   const timezone = timeOffTimeZone(timeoffCompany) ?? company.timezone;
   const today: CalendarDate = todayInTimeZone(timezone, ctx.now());
   const currentYear = yearInTimeZone(timezone, ctx.now());
-  const existingHolidays = created ? [] : await listHolidayRows(tx, company.id, "0001-01-01", "9999-12-31");
+  const existingHolidays = created ? [] : await listHolidaysInRange(tx, company.id, "0001-01-01", "9999-12-31");
   const plan = buildImportPlan(input.snapshot, {
     timeoffCompanyId: timeoffCompany.id,
     poolTypeName: input.poolType,
@@ -326,7 +326,7 @@ async function retireOtherTypes(
 
 /** Inserts the plan's holidays the company lacks; returns the rows created. */
 export async function importHolidays(tx: Transaction, companyId: string, plan: ImportPlan, audit: AuditEntry[]) {
-  const holidayRows = await insertHolidays(
+  const holidayRows = await insertMissingHolidays(
     tx,
     companyId,
     plan.holidays.map((h) => ({ date: h.date, name: h.name })),

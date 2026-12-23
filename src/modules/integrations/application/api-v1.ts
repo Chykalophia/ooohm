@@ -20,7 +20,7 @@ import type { ServiceContext } from "@/server/context";
 import { listBalanceSubjects, listLeaveRequestsPage, listUsersPage } from "@/modules/integrations/infrastructure/drizzle-api-reads.repository";
 import { listAllowances, sumBookedDays } from "@/modules/balances/read-model";
 import { findCompanySettings } from "@/modules/calendar/read-model";
-import { listHolidayRows } from "@/modules/holidays/read-model";
+import { listHolidaysInRange } from "@/modules/holidays";
 import { listAllLeaveTypes, listLeaveTypesWithAllowance } from "@/modules/organisation/read-model";
 import { companyEventExists, listCompanyEvents } from "@/modules/integrations/infrastructure/drizzle-outbox.repository";
 import { allowanceYearsFor, balanceInputs, loadAllowanceDefaults } from "@/modules/balances";
@@ -241,7 +241,7 @@ export function listHolidaysForApi(ctx: ServiceContext, client: ApiClient, q: { 
   return attempt(() => withCompany(ctx, client.companyId, async (ctx) => {
     assertScope(client, "read");
     const { year } = await companyYear(ctx, client, q.year);
-    const rows = await listHolidayRows(ctx.db, client.companyId, `${year}-01-01`, `${year}-12-31`);
+    const rows = await listHolidaysInRange(ctx.db, client.companyId, `${year}-01-01`, `${year}-12-31`);
     return { year, data: rows.map((h) => ({ id: h.id, date: h.date, name: h.name })) };
   }));
 }

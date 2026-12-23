@@ -13,11 +13,11 @@ import {
   countInbox,
   lockLeaveRequest,
   type InboxScope,
-  type LeaveRequestRow,
   listInbox,
   listRecentDecisions,
   updateStatusIfCurrent,
 } from "@/modules/leave/read-model";
+import type { StoredLeaveRequest } from "@/modules/leave/ports";
 import { findCompanySettings } from "@/modules/calendar/read-model";
 import { findLeaveType } from "@/modules/organisation/read-model";
 import { findMember } from "@/modules/people/read-model";
@@ -84,11 +84,11 @@ export async function currentApprover(tx: Transaction, companyId: string, reques
  *   `not_found`, `forbidden` (neither an admin nor an assigned approver the rule still
  *   picks, or deciding one's own request), `invalid_transition` (no longer pending), or `conflict`.
  */
-export function decideLeaveRequest(ctx: ServiceContext, actor: Actor, input: DecideInput): Promise<ServiceResult<LeaveRequestRow>> {
+export function decideLeaveRequest(ctx: ServiceContext, actor: Actor, input: DecideInput): Promise<ServiceResult<StoredLeaveRequest>> {
   return attempt(() => decideLeave(ctx, actor, input));
 }
 
-async function decideLeave(ctx: ServiceContext, actor: Actor, input: DecideInput): Promise<LeaveRequestRow> {
+async function decideLeave(ctx: ServiceContext, actor: Actor, input: DecideInput): Promise<StoredLeaveRequest> {
   const reason = normalizeNote(input.reason, "reason");
   if (!isUuid(input.requestId)) throw new DomainError("not_found");
   if (input.decision !== "approve" && input.decision !== "reject") throw new DomainError("invalid_input");
@@ -104,7 +104,7 @@ async function decideLeave(ctx: ServiceContext, actor: Actor, input: DecideInput
 }
 
 /** {@link DecideLeavePorts} over one open transaction. */
-function decidePortsFor(tx: Transaction, actor: Actor): DecideLeavePorts<LeaveRequestRow> {
+function decidePortsFor(tx: Transaction, actor: Actor): DecideLeavePorts<StoredLeaveRequest> {
   const { companyId } = actor;
   return {
     lockRequest: (id) => lockLeaveRequest(tx, companyId, id),

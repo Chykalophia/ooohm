@@ -330,9 +330,20 @@ export function formatTypicalWait(hours: number): string {
   return days === 1 ? "usually decides within a day" : `usually decides within ${days} days`;
 }
 
+/** A wait, rounded up, as a number and its unit for a stat tile: "<1" hour, "5" hours, "3" days. */
+export function waitParts(hours: number): { value: string; unit: string } {
+  if (hours < 1) return { value: "<1", unit: "hour" };
+  if (hours < 24) {
+    const n = Math.ceil(hours);
+    return { value: String(n), unit: n === 1 ? "hour" : "hours" };
+  }
+  const n = Math.ceil(hours / 24);
+  return { value: String(n), unit: n === 1 ? "day" : "days" };
+}
+
 /** A wait, rounded up: "under an hour", "5 hours", "1 day", "3 days". */
 export function formatWait(hours: number): string {
   if (hours < 1) return "under an hour";
-  if (hours < 24) return formatCount(Math.ceil(hours), "hour", "hours");
-  return formatCount(Math.ceil(hours / 24), "day", "days");
+  const { value, unit } = waitParts(hours);
+  return `${value} ${unit}`;
 }

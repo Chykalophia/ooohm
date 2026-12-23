@@ -236,7 +236,7 @@ Two layers:
    **Settings → Instant restore / History retention** shows the current window) and can restore or branch from any
    moment in it. It covers a bad migration or import noticed quickly; it is not a backup.
 2. **Nightly dumps with `deploy/backup.sh`**, from any machine that is on every night (a home server, a small VM),
-   against the direct URL. It needs `pg_dump` 17 or later (Neon runs Postgres 17), `gzip` and a checkout of the
+   against the direct URL. It needs `pg_dump` 18 or later (Neon runs Postgres 18), `gzip` and a checkout of the
    repository:
 
    ```bash

@@ -37,7 +37,7 @@ empty at A8.
 4. `pnpm arch` (dependency-cruiser with `--ignore-known`) (cycles are enforced here through the baseline); also `pnpm madge`, which has no baseline and must report 0
 5. `pnpm test` (unit + `tests/architecture`)
 6. `pnpm test:integration:embedded` (PGlite)
-7. `pnpm test:integration` against a `postgres:16` service container
+7. `pnpm test:integration` against a `postgres:18` service container
 8. `pnpm build` with sentinel secrets, then the bundle-secret grep (F16)
 9. From A7: component tests; from A8: Playwright on `pnpm start:embedded`, drift check
 

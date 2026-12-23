@@ -1,7 +1,8 @@
 # A8: what is left for the owner
 
 The A8 exit criteria (`03-phased-plan.md`, "Exit criteria = full compliance") that code alone cannot close. Written on
-2026-12-21. Nothing here has been changed in GitHub, Vercel or Neon: each item is a setting or a decision for the owner.
+2026-12-21. Each item is a setting or a decision for the owner. Sections 1, 2, 3 and 5 are done (2026-12-21 and
+2026-12-22); the notes at the top of each say what was set.
 
 ## 1. Require the CI check on `main`
 
@@ -83,6 +84,11 @@ ADR-0000 is the template.
 
 ## 3. Neon: two logins, then row-level security
 
+> **Done (2026-12-22).** Production connects as `ooohm_app` (`APP_DATABASE_URL`) and `ooohm_erasure`
+> (`DATABASE_ERASURE_URL`), both pooled and both unprivileged; migrations still run as `neondb_owner`.
+> `DATABASE_RLS=on` is set in Vercel Production and `pnpm db:rls on` enabled and forced RLS on every protected table,
+> with no measurable change in page timings. The steps below are kept for reference and for undoing it.
+
 From `docs/hosting.md#database-roles`. Each step can be checked before the next; stop at any step and production keeps
 working as it does today.
 
@@ -139,12 +145,10 @@ Found while closing the handoff's list; none blocks production.
 - **Use cases returning `ServiceResult`** (exit criterion, ADR-0003): every one the pipeline and the API call (66 application functions do),
   and the pipeline's throw path is removed. Left throwing: reads pages call directly, the leave preview, jobs and
   Tier 3 domain functions.
-- **No rows from `index.ts`** (F11, ADR-0009): `tests/architecture/no-rows-exported.test.ts` checks every module
-  entry against `.no-rows-exported-known.json` (135 entries). Holidays, integrations' `index.ts` and balances'
-  `index.ts` are clean; the leave, approvals and audit use cases still carry `LeaveRequestRow`, organisation and people
-  their rows, and the `read-model.ts` entries their repository functions. Shrink it module by module with DTOs.
-- **Live schema drift** (F15, ADR-0011): built (`.github/workflows/live-drift.yml`, weekly). It skips with a notice
-  until its read-only login and secret exist: section 5.
+- **No rows from `index.ts`** (F11, ADR-0009): closed. `tests/architecture/no-rows-exported.test.ts` checks every
+  module entry against `.no-rows-exported-known.json`, which is now empty (135 entries burned down in #163 and #164).
+- **Live schema drift** (F15, ADR-0011): closed. `.github/workflows/live-drift.yml` runs weekly against production
+  with its read-only login (section 5).
 - **RLS policies compare `company_id::text`** (review low, left as is): comparing as uuid would not make the policies
   use an index, because each policy is `company_id = … OR app.cross_company <> ''`, and an `OR` with a non-column arm
   cannot be an index condition. Reads already filter on `company_id` themselves, which is what uses the index, so the
@@ -152,6 +156,11 @@ Found while closing the handoff's list; none blocks production.
   adds a test for that.
 
 ## 5. Neon: a login for the live schema drift check
+
+> **Done (2026-12-22).** `ooohm_schema_read` exists with `CONNECT` only, its direct (unpooled) URL is the
+> `NEON_SCHEMA_READ_URL` repository secret, production reports Postgres 18 (matching `PG_MAJOR`), and the first run
+> passed: "Production's schema matches the committed migrations (701 lines compared)." The steps below are kept for
+> reference.
 
 `.github/workflows/live-drift.yml` (F15, ADR-0011) compares production's schema every Monday at 06:00 UTC with what
 the committed migrations build, and fails on any difference. It reads production with its own login, which has no

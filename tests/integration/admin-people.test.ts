@@ -625,16 +625,25 @@ describe("admin: people", { skip }, () => {
       await setAllowance(t.db, { userId: boss.id, leaveTypeId: co.pto, year: 2026, days: 20 });
       const request = await unwrapped(submitLeaveRequest(ctx, boss, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" }));
       assert.equal(request.approverId, mgr.id);
+      // What each call audits, as a set: embedded PGlite's clock has millisecond resolution, so
+      // rows written by one call can share a created_at and then come back in either order.
+      const auditIds = async () => new Set((await companyAudit(t.db, co.companyId)).map((a) => a.id));
+      const auditedSince = async (seen: Set<string>) =>
+        (await companyAudit(t.db, co.companyId)).filter((a) => !seen.has(a.id)).map((a) => a.action).sort();
 
+      const beforeDeactivation = await auditIds();
       await unwrapped(deactivatePerson(ctx, boss, mgr.id));
       assert.equal(await approverOf(request.id), boss.id, "nobody else: back to the only admin");
+      assert.deepEqual(await auditedSince(beforeDeactivation), ["leave_request.reassigned", "user.deactivated"]);
+
+      const beforeReactivation = await auditIds();
       await unwrapped(reactivatePerson(ctx, boss, mgr.id));
       assert.equal(await approverOf(request.id), mgr.id);
+      assert.deepEqual(await auditedSince(beforeReactivation), ["leave_request.reassigned", "user.reactivated"]);
+
+      const beforeDecision = await auditIds();
       await rejectsWith(unwrapped(decideLeaveRequest(ctx, boss, { requestId: request.id, decision: "approve" })), "forbidden");
-      assert.deepEqual(
-        (await companyAudit(t.db, co.companyId)).map((a) => a.action).filter((a) => a !== "leave_request.requested"),
-        ["leave_request.reassigned", "user.deactivated", "user.reactivated", "leave_request.reassigned"],
-      );
+      assert.deepEqual(await auditedSince(beforeDecision), [], "a refused decision audits nothing");
     });
 
     test("demoting its requester moves it, even if they were left assigned to it", async () => {

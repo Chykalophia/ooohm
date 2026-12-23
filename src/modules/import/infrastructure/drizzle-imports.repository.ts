@@ -11,7 +11,29 @@ import type { Executor, Transaction } from "@/db/types";
 import type { Role } from "@/domain/actor";
 import type { ChangeSource } from "@/domain/change-source";
 import { type AuditEntry, sourceColumns } from "@/modules/audit/read-model";
-import { type CompanyRow, companyFields } from "@/modules/organisation/read-model";
+import { type CompanyDto } from "@/modules/organisation/read-model";
+
+const companyFields = {
+  id: companies.id,
+  name: companies.name,
+  timezone: companies.timezone,
+  workingDays: companies.workingDays,
+  allowancePolicy: companies.allowancePolicy,
+  deletionGrace: companies.deletionGrace,
+  managersSeeDetails: companies.managersSeeDetails,
+  approvalMode: companies.approvalMode,
+  colleagueVisibility: companies.colleagueVisibility,
+  departmentScoping: companies.departmentScoping,
+  theme: companies.theme,
+  accentColor: companies.accentColor,
+  corners: companies.corners,
+  requestStyle: companies.requestStyle,
+  layout: companies.layout,
+  logoSha256: companies.logoSha256,
+  logoType: companies.logoType,
+  logoWidth: companies.logoWidth,
+  logoHeight: companies.logoHeight,
+};
 
 /** Rows per insert statement: well under Postgres's 65,535 bind parameters for the widest table here. */
 const CHUNK = 500;
@@ -65,7 +87,7 @@ export async function lockCompaniesTable(tx: Transaction): Promise<void> {
 export async function insertCompany(
   tx: Transaction,
   values: { name: string; timezone: string; workingDays: number[] },
-): Promise<CompanyRow> {
+): Promise<CompanyDto> {
   const [row] = await tx.insert(companies).values(values).returning(companyFields);
   return row!;
 }

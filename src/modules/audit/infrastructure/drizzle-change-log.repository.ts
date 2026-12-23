@@ -3,28 +3,7 @@ import { auditLog, eventsOutbox } from "@/db/schema";
 import type { Transaction } from "@/db/types";
 import type { ChangeSource } from "@/domain/change-source";
 import { eventAttribution } from "@/domain/events";
-
-/** One `audit_log` row: which entity changed, and its state before and after. Who or what changed it is the change's `source`. */
-export interface AuditEntry {
-  companyId: string;
-  /** Dotted verb, e.g. `leave_request.approved`. */
-  action: string;
-  entityType: string;
-  entityId: string;
-  /** The person the change is about (a request's requester, an allowance's owner, an edited person), if any. */
-  subjectUserId: string | null;
-  before: unknown;
-  after: unknown;
-}
-
-/** One `events_outbox` row for webhooks and adapters to deliver. */
-export interface OutboxEvent {
-  companyId: string;
-  /** Public event name, e.g. `leave.approved`. */
-  type: string;
-  /** The payload documented for `type`; `actorId` and `actor` are added from the change's source. */
-  payload: object;
-}
+import type { AuditEntry, OutboxEvent } from "@/modules/audit/ports";
 
 /** The `audit_log` columns that record a source. Also used by the import's bulk audit insert. */
 export function sourceColumns(source: ChangeSource) {

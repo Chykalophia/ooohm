@@ -18,7 +18,7 @@ import { findDepartment } from "@/modules/organisation/read-model";
 import { countRecentRequests, findLeaveRequest, insertLeaveRequest, lockLeaveRequest, updateStatusIfCurrent } from "@/modules/leave/infrastructure/drizzle-leave-request.repository";
 import type { StoredLeaveRequest } from "@/modules/leave/ports";
 import { findLeaveTypeForAdmin } from "@/modules/organisation/read-model";
-import { findPerson, lockPerson, type PersonRow } from "@/modules/people/read-model";
+import { findPerson, lockPerson, type PersonDto } from "@/modules/people/read-model";
 import { assessLeaveRequest, draftRange, type LeaveDraft } from "@/modules/balances";
 import { activeContacts, recordLeaveChange } from "@/modules/audit/recording";
 import type { SubmitLeaveInput } from "@/modules/leave/application/leave-requests";
@@ -41,13 +41,13 @@ export { REFUSED_ADD_LIMIT };
  * The facts about `person` that decide who manages them ({@link PersonOwnership}):
  * their manager, and their department's manager (one read, when they have a department).
  */
-async function ownershipOf(ex: Executor, companyId: string, person: Pick<PersonRow, "id" | "managerId" | "departmentId">): Promise<PersonOwnership> {
+async function ownershipOf(ex: Executor, companyId: string, person: Pick<PersonDto, "id" | "managerId" | "departmentId">): Promise<PersonOwnership> {
   const department = person.departmentId ? await findDepartment(ex, companyId, person.departmentId) : undefined;
   return { id: person.id, companyId, managerId: person.managerId, departmentManagerId: department?.managerId ?? null };
 }
 
 /** {@link AddForAccessPorts} over `ex`: the preview reads with `ctx.db`, the add under its locks. */
-function accessPortsFor(ex: Executor, companyId: string): AddForAccessPorts<PersonRow> {
+function accessPortsFor(ex: Executor, companyId: string): AddForAccessPorts<PersonDto> {
   return {
     ownershipOf: (person) => ownershipOf(ex, companyId, person),
     company: () => findCompany(ex, companyId),
@@ -55,7 +55,7 @@ function accessPortsFor(ex: Executor, companyId: string): AddForAccessPorts<Pers
 }
 
 /** {@link assessLeaveRequest} for `person`, its shortfall shown or hidden as {@link assessShown} says. */
-function assessFor(ex: Executor, actor: Actor, person: PersonRow, draft: LeaveDraft, seesBalance: boolean) {
+function assessFor(ex: Executor, actor: Actor, person: PersonDto, draft: LeaveDraft, seesBalance: boolean) {
   return assessShown(() => assessLeaveRequest(ex, { id: person.id, companyId: actor.companyId }, draft), person, seesBalance);
 }
 
@@ -82,10 +82,10 @@ export async function previewLeaveFor(
     const person = await findPerson(ctx.db, actor.companyId, userId);
     const { seesBalance } = await addForAccess(accessPortsFor(ctx.db, actor.companyId), actor, person);
     const assessment = seesBalance
-      ? await assessFor(ctx.db, actor, person as PersonRow, draft, seesBalance)
+      ? await assessFor(ctx.db, actor, person as PersonDto, draft, seesBalance)
       : await assessLeaveRequest(ctx.db, { id: userId, companyId: actor.companyId }, draft, { checkBalance: false });
     const years = assessment.charges.map(({ year, days, before }) => ({ year, days, remainingAfter: seesBalance ? remainingAfter(before, days) : null }));
-    return { cost: { days: assessment.days, years }, personName: personLabel(person as PersonRow) };
+    return { cost: { days: assessment.days, years }, personName: personLabel(person as PersonDto) };
   });
 }
 
@@ -98,7 +98,7 @@ async function recarryIfLastYear(
   actor: Actor,
   facts: {
     company: { timezone: string; allowancePolicy: string };
-    person: PersonRow;
+    person: PersonDto;
     before: StoredLeaveRequest;
     after: StoredLeaveRequest;
     today: string;
@@ -178,7 +178,7 @@ async function addLeave(
 }
 
 /** {@link OnBehalfPorts} over one open transaction. */
-function onBehalfPortsFor(tx: Transaction, actor: Actor): OnBehalfPorts<StoredLeaveRequest, PersonRow> {
+function onBehalfPortsFor(tx: Transaction, actor: Actor): OnBehalfPorts<StoredLeaveRequest, PersonDto> {
   const { companyId } = actor;
   const refusals = { companyId, actorId: actor.id, actions: [LEAVE_ADD_REFUSED_AUDIT_ACTION] };
   return {
@@ -244,7 +244,7 @@ async function removeLeave(ctx: ServiceContext, actor: Actor, requestId: string,
 }
 
 /** {@link RemoveLeavePorts} over one open transaction. */
-function removePortsFor(tx: Transaction, actor: Actor): RemoveLeavePorts<StoredLeaveRequest, PersonRow> {
+function removePortsFor(tx: Transaction, actor: Actor): RemoveLeavePorts<StoredLeaveRequest, PersonDto> {
   const { companyId } = actor;
   return {
     findOwner: (id) => findLeaveRequest(tx, companyId, id),

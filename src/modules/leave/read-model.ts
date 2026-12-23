@@ -4,12 +4,12 @@ import "server-only";
  * directly. A leaf entry (it imports no leave use case, so it cannot create a cycle). A4 and A5 replace
  * these with ports that leave owns; until then this is the module's second public entry.
  */
+export type { InboxScope } from "./application/dto";
 export {
   countInbox,
   findRequestForReview,
   findRequestOfUser,
   hasApprovedRequest,
-  type InboxScope,
   listActiveRequestsInRange,
   listInbox,
   listPendingAssignedTo,
@@ -20,4 +20,4 @@ export {
   lockLeaveRequest,
   reassignIfCurrent,
   updateStatusIfCurrent,
-} from "./infrastructure/drizzle-leave-request.repository";
+} from "./application/read-model-dto";

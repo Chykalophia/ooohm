@@ -4,7 +4,7 @@ import type { Transaction } from "@/db/types";
 import { addDays } from "@/modules/balances/domain";
 import type { ImportPlan } from "@/modules/import/domain/timeoff-mapping";
 import { loadBalances } from "@/modules/balances";
-import type { LeaveTypeRow } from "@/modules/organisation/read-model";
+import type { LeaveTypeDto } from "@/modules/organisation/read-model";
 import type { ReconciliationMismatch, ReconciliationRow, TimeOffImportReport } from "@/modules/import/application/timeoff-import-shared";
 
 /** What reconciling needs to know about the import. */
@@ -13,7 +13,7 @@ export interface ReconcileJob {
   plan: ImportPlan;
   excluded: ReadonlySet<number>;
   people: ReadonlyMap<number, { id: string; email: string; name: string }>;
-  poolRow: LeaveTypeRow | null;
+  poolRow: LeaveTypeDto | null;
   allowancePolicy: string;
   currentYear: number;
   recarried: ReadonlyMap<string, { before: number; after: number }>;

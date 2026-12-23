@@ -16,14 +16,16 @@ import { type CompanySettingsInput, normalizeCompanySettings, supportedTimeZones
 import { DomainError } from "@/domain/errors";
 import { ADMIN_EVENT_TYPES, type CompanyEventPayload, type Unattributed } from "@/domain/events";
 import type { ServiceContext } from "@/server/context";
-import { type CompanyRow, findCompany, lockCompany, updateCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
+import type { CompanyDto, CompanyPatch } from "./dto";
+import { toCompanyDto } from "./read-model-queries";
+import { findCompany, lockCompany, updateCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { NOTHING_RECOUNTED, type RecountOutcome, recountLeave } from "@/modules/leave";
 import { commitThenNotify, inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
 import { attempt, type ServiceResult } from "@/shared/lib/result";
 
-function snapshot(row: CompanyRow) {
+function snapshot(row: CompanyDto) {
   return {
     name: row.name,
     timezone: row.timezone,
@@ -51,14 +53,15 @@ function snapshot(row: CompanyRow) {
 async function changeCompany(
   tx: Transaction,
   actor: Actor,
-  change: (before: CompanyRow) => Parameters<typeof updateCompany>[2],
-): Promise<{ before: CompanyRow; after: CompanyRow; changed: boolean }> {
-  const before = await lockCompany(tx, actor.companyId);
-  if (!before) throw new DomainError("no_company");
+  change: (before: CompanyDto) => CompanyPatch,
+): Promise<{ before: CompanyDto; after: CompanyDto; changed: boolean }> {
+  const beforeRow = await lockCompany(tx, actor.companyId);
+  if (!beforeRow) throw new DomainError("no_company");
+  const before = toCompanyDto(beforeRow);
   await assertActiveAdmin(tx, actor);
   const settings = change(before);
   if (JSON.stringify(snapshot({ ...before, ...settings })) === JSON.stringify(snapshot(before))) return { before, after: before, changed: false };
-  const after = await updateCompany(tx, actor.companyId, settings);
+  const after = toCompanyDto(await updateCompany(tx, actor.companyId, settings));
   const payload: Unattributed<CompanyEventPayload> = { companyId: after.id, ...snapshot(after) };
   await recordAdminChange(tx, actor, {
     type: ADMIN_EVENT_TYPES.companyUpdated,
@@ -78,11 +81,15 @@ async function changeCompany(
  *
  * @throws DomainError `forbidden` or `no_company`.
  */
-export async function getCompanySettings(ctx: ServiceContext, actor: Actor) {
+export async function getCompanySettings(
+  ctx: ServiceContext,
+  actor: Actor,
+): Promise<{ company: CompanyDto; timeZones: string[]; allowancePolicies: string[] }> {
   return withCompany(ctx, actor.companyId, async (ctx) => {
     assertCanAdminister(actor);
-    const company = await findCompany(ctx.db, actor.companyId);
-    if (!company) throw new DomainError("no_company");
+    const row = await findCompany(ctx.db, actor.companyId);
+    if (!row) throw new DomainError("no_company");
+    const company = toCompanyDto(row);
     const zones = [...supportedTimeZones()];
     if (!zones.includes(company.timezone)) zones.push(company.timezone);
     return { company, timeZones: zones.sort(), allowancePolicies: [...ALLOWANCE_POLICY_KEYS] };
@@ -104,7 +111,7 @@ export function updateCompanySettings(
   ctx: ServiceContext,
   actor: Actor,
   input: CompanySettingsInput,
-): Promise<ServiceResult<{ company: CompanyRow; recount: RecountOutcome }>> {
+): Promise<ServiceResult<{ company: CompanyDto; recount: RecountOutcome }>> {
   return attempt(() => saveCompanySettings(ctx, actor, input));
 }
 
@@ -112,7 +119,7 @@ async function saveCompanySettings(
   ctx: ServiceContext,
   actor: Actor,
   input: CompanySettingsInput,
-): Promise<{ company: CompanyRow; recount: RecountOutcome }> {
+): Promise<{ company: CompanyDto; recount: RecountOutcome }> {
   assertCanAdminister(actor);
   return commitThenNotify(ctx, actor.companyId, async (tx) => {
     const { before, after, changed } = await changeCompany(tx, actor, (b) => ({
@@ -138,11 +145,11 @@ async function saveCompanySettings(
  * @returns The company after the change (unchanged, with nothing recorded, when nothing differs).
  *   Refused (as an `err`) with `forbidden`, `no_company`, or `invalid_input`.
  */
-export function updateCompanyAppearance(ctx: ServiceContext, actor: Actor, input: AppearanceInput): Promise<ServiceResult<CompanyRow>> {
+export function updateCompanyAppearance(ctx: ServiceContext, actor: Actor, input: AppearanceInput): Promise<ServiceResult<CompanyDto>> {
   return attempt(() => saveCompanyAppearance(ctx, actor, input));
 }
 
-async function saveCompanyAppearance(ctx: ServiceContext, actor: Actor, input: AppearanceInput): Promise<CompanyRow> {
+async function saveCompanyAppearance(ctx: ServiceContext, actor: Actor, input: AppearanceInput): Promise<CompanyDto> {
   assertCanAdminister(actor);
   return inTransaction(ctx, actor.companyId, async (tx) => (await changeCompany(tx, actor, () => normalizeAppearance(input))).after);
 }
@@ -155,11 +162,11 @@ async function saveCompanyAppearance(ctx: ServiceContext, actor: Actor, input: A
  * @returns The company after the change (unchanged, with nothing recorded, for the same file).
  *   Refused (as an `err`) with `forbidden`, `no_company`, or `invalid_input` (not a PNG or JPEG within the limits).
  */
-export function updateCompanyLogo(ctx: ServiceContext, actor: Actor, bytes: Uint8Array): Promise<ServiceResult<CompanyRow>> {
+export function updateCompanyLogo(ctx: ServiceContext, actor: Actor, bytes: Uint8Array): Promise<ServiceResult<CompanyDto>> {
   return attempt(() => saveCompanyLogo(ctx, actor, bytes));
 }
 
-async function saveCompanyLogo(ctx: ServiceContext, actor: Actor, bytes: Uint8Array): Promise<CompanyRow> {
+async function saveCompanyLogo(ctx: ServiceContext, actor: Actor, bytes: Uint8Array): Promise<CompanyDto> {
   assertCanAdminister(actor);
   return inTransaction(ctx, actor.companyId, async (tx) => {
     const result = await changeCompany(tx, actor, () => {
@@ -183,11 +190,11 @@ async function saveCompanyLogo(ctx: ServiceContext, actor: Actor, bytes: Uint8Ar
  * @returns The company after the change (unchanged, with nothing recorded, when it had no logo).
  *   Refused (as an `err`) with `forbidden` or `no_company`.
  */
-export function removeCompanyLogo(ctx: ServiceContext, actor: Actor): Promise<ServiceResult<CompanyRow>> {
+export function removeCompanyLogo(ctx: ServiceContext, actor: Actor): Promise<ServiceResult<CompanyDto>> {
   return attempt(() => clearCompanyLogo(ctx, actor));
 }
 
-async function clearCompanyLogo(ctx: ServiceContext, actor: Actor): Promise<CompanyRow> {
+async function clearCompanyLogo(ctx: ServiceContext, actor: Actor): Promise<CompanyDto> {
   assertCanAdminister(actor);
   return inTransaction(
     ctx,

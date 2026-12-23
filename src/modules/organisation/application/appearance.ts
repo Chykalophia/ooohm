@@ -8,7 +8,8 @@ import { type Appearance, DEFAULT_APPEARANCE, readAppearance } from "@/modules/o
 import { type LogoRef, appLogoRef, parseLogoFile, readStoredLogo } from "@/modules/organisation/domain/company-logo";
 import type { ServiceContext } from "@/server/context";
 import { log } from "@/lib/log";
-import { type CompanyRow, findCompany, findDeploymentAppearance, findDeploymentBrand, findLogoFile } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
+import type { CompanyDto } from "./dto";
+import { findCompany, findDeploymentAppearance, findDeploymentBrand, findLogoFile } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
 
 export async function getAppearance(ctx: ServiceContext): Promise<Appearance> {
   try {
@@ -20,7 +21,7 @@ export async function getAppearance(ctx: ServiceContext): Promise<Appearance> {
   }
 }
 
-function logoRef(company: Pick<CompanyRow, "name" | "logoSha256" | "logoType" | "logoWidth" | "logoHeight"> | undefined): LogoRef | null {
+function logoRef(company: Pick<CompanyDto, "name" | "logoSha256" | "logoType" | "logoWidth" | "logoHeight"> | undefined): LogoRef | null {
   const logo = company ? readStoredLogo(company) : null;
   return company && logo ? appLogoRef(logo, company.name) : null;
 }

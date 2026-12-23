@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { normalizeHexColor, readableTextColor } from "@/lib/color";
 import { formatDays } from "@/lib/format";
-import { type LeaveTypeRow, listLeaveTypesForAdmin } from "@/modules/organisation";
+import { type LeaveTypeDto, listLeaveTypesForAdmin } from "@/modules/organisation";
 import { AdminShell } from "@/app/admin/admin-shell";
 import { requireAdminPage } from "@/app/_lib/page-context";
 import { Item, ItemList } from "@/components/ui/card";
@@ -13,7 +13,7 @@ import { archiveLeaveTypeAction, reorderLeaveTypesAction } from "@/app/admin/lea
 
 export const metadata: Metadata = { title: "Leave types · Admin · OOOhm" };
 
-function summary(t: LeaveTypeRow): string {
+function summary(t: LeaveTypeDto): string {
   const parts = [t.isPaid ? "Paid" : "Unpaid"];
   if (!t.countsAgainstAllowance) parts.push("no limit");
   else parts.push(t.defaultAllowanceDays === null ? "allowance set per person" : `${formatDays(t.defaultAllowanceDays)} a year`);
@@ -23,7 +23,7 @@ function summary(t: LeaveTypeRow): string {
   return parts.join(" · ");
 }
 
-function Chip({ t }: { t: LeaveTypeRow }) {
+function Chip({ t }: { t: LeaveTypeDto }) {
   const color = normalizeHexColor(t.color);
   return (
     <span className="rounded-md px-2 py-0.5 text-xs font-medium" style={{ backgroundColor: color, color: readableTextColor(color) }}>

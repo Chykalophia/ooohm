@@ -12,11 +12,12 @@ import { isUuid } from "@/domain/ids";
 import { normalizeLevelName } from "@/modules/people/domain";
 import type { ServiceContext } from "@/server/context";
 import { isUniqueViolation } from "@/db/errors";
+import type { LevelDto, LevelWithCountsDto } from "./dto";
+import { toLevelDto } from "./read-model-queries";
 import {
   deleteLevel as deleteLevelRow,
   findLevelByName,
   insertLevel,
-  type LevelRow,
   listLevelsWithCounts,
   lockLevel,
   renameLevel as renameLevelRow,
@@ -29,7 +30,7 @@ import { inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
 import { attempt, type ServiceResult } from "@/shared/lib/result";
 
-function payload(row: LevelRow): Unattributed<LevelEventPayload> {
+function payload(row: LevelDto): Unattributed<LevelEventPayload> {
   return { levelId: row.id, name: row.name };
 }
 
@@ -48,26 +49,31 @@ async function uniqueName<T>(work: () => Promise<T>): Promise<T> {
  *
  * @throws DomainError `forbidden` for a non-admin.
  */
-export async function listLevelsForAdmin(ctx: ServiceContext, actor: Actor) {
+export async function listLevelsForAdmin(ctx: ServiceContext, actor: Actor): Promise<LevelWithCountsDto[]> {
   return withCompany(ctx, actor.companyId, async (ctx) => {
     assertCanAdminister(actor);
-    return listLevelsWithCounts(ctx.db, actor.companyId);
+    return (await listLevelsWithCounts(ctx.db, actor.companyId)).map((row) => ({
+      id: row.id,
+      name: row.name,
+      members: row.members,
+      assigned: row.assigned,
+    }));
   });
 }
 
 /** Creates a level; refused (as an `err`) with `forbidden`, `invalid_input`, or `already_exists` (same name, ignoring case). */
-export function createLevel(ctx: ServiceContext, actor: Actor, rawName: string): Promise<ServiceResult<LevelRow>> {
+export function createLevel(ctx: ServiceContext, actor: Actor, rawName: string): Promise<ServiceResult<LevelDto>> {
   return attempt(() => addLevel(ctx, actor, rawName));
 }
 
-async function addLevel(ctx: ServiceContext, actor: Actor, rawName: string): Promise<LevelRow> {
+async function addLevel(ctx: ServiceContext, actor: Actor, rawName: string): Promise<LevelDto> {
   assertCanAdminister(actor);
   const name = normalizeLevelName(rawName);
   return uniqueName(() =>
     inTransaction(ctx, actor.companyId, async (tx) => {
       await assertActiveAdmin(tx, actor);
       if (await findLevelByName(tx, actor.companyId, name)) throw new DomainError("already_exists");
-      const row = await insertLevel(tx, { companyId: actor.companyId, name });
+      const row = toLevelDto(await insertLevel(tx, { companyId: actor.companyId, name }));
       await recordAdminChange(tx, actor, {
         type: ADMIN_EVENT_TYPES.levelCreated,
         entityType: "level",
@@ -82,22 +88,23 @@ async function addLevel(ctx: ServiceContext, actor: Actor, rawName: string): Pro
 }
 
 /** Renames a level; refused (as an `err`) with `forbidden`, `not_found`, `invalid_input`, or `already_exists`. */
-export function renameLevel(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<ServiceResult<LevelRow>> {
+export function renameLevel(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<ServiceResult<LevelDto>> {
   return attempt(() => changeLevelName(ctx, actor, id, rawName));
 }
 
-async function changeLevelName(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<LevelRow> {
+async function changeLevelName(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<LevelDto> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   const name = normalizeLevelName(rawName);
   return uniqueName(() =>
     inTransaction(ctx, actor.companyId, async (tx) => {
       await assertActiveAdmin(tx, actor);
-      const before = await lockLevel(tx, actor.companyId, id);
-      if (!before) throw new DomainError("not_found");
+      const beforeRow = await lockLevel(tx, actor.companyId, id);
+      if (!beforeRow) throw new DomainError("not_found");
+      const before = toLevelDto(beforeRow);
       if (before.name === name) return before;
       if (await findLevelByName(tx, actor.companyId, name, id)) throw new DomainError("already_exists");
-      const after = await renameLevelRow(tx, actor.companyId, id, name);
+      const after = toLevelDto(await renameLevelRow(tx, actor.companyId, id, name));
       await recordAdminChange(tx, actor, {
         type: ADMIN_EVENT_TYPES.levelRenamed,
         entityType: "level",

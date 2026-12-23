@@ -2,9 +2,9 @@ import "server-only";
 /**
  * Read use cases of the REST API (`/api/v1`), for an authenticated {@link ApiClient}.
  *
- * Every function checks the `read` scope first and scopes every query by the key's
- * company: an id from another company reads as absent, never as an error that would
- * confirm it exists. Each page costs a fixed number of queries whatever it holds (pinned
+ * Every function returns a `ServiceResult` (ADR-0003), checks the `read` scope first and
+ * scopes every query by the key's company: an id from another company reads as absent,
+ * never as an error that would confirm it exists. Each page costs a fixed number of queries whatever it holds (pinned
  * by `tests/integration/api.test.ts`). Leave request notes and decision notes are never
  * returned: an API key is a company-wide machine credential, and the calendar privacy
  * rule already keeps notes between a person and their approver.
@@ -25,6 +25,7 @@ import { listAllLeaveTypes, listLeaveTypesWithAllowance } from "@/modules/organi
 import { companyEventExists, listCompanyEvents } from "@/modules/integrations/infrastructure/drizzle-outbox.repository";
 import { allowanceYearsFor, balanceInputs, loadAllowanceDefaults } from "@/modules/balances";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 export const API_DEFAULT_PAGE_SIZE = 100;
 export const API_MAX_PAGE_SIZE = 200;
@@ -78,8 +79,8 @@ export interface ApiUser {
 }
 
 /** People of the company (active and not), by id. One query. */
-export async function listUsersForApi(ctx: ServiceContext, client: ApiClient, q: { cursor?: string | undefined; limit: number }): Promise<Page<ApiUser>> {
-  return withCompany(ctx, client.companyId, async (ctx) => {
+export function listUsersForApi(ctx: ServiceContext, client: ApiClient, q: { cursor?: string | undefined; limit: number }): Promise<ServiceResult<Page<ApiUser>>> {
+  return attempt(() => withCompany(ctx, client.companyId, async (ctx) => {
     assertScope(client, "read");
     const after = q.cursor ? decodeCursor(q.cursor, ["id"]).id : undefined;
     const rows = await listUsersPage(ctx.db, { companyId: client.companyId, afterId: after, limit: q.limit });
@@ -98,12 +99,12 @@ export async function listUsersForApi(ctx: ServiceContext, client: ApiClient, q:
       }),
       (r) => ({ id: r.id }),
     );
-  });
+  }));
 }
 
 /** Every leave type, archived ones too (flagged), in display order. One query. */
-export async function listLeaveTypesForApi(ctx: ServiceContext, client: ApiClient) {
-  return withCompany(ctx, client.companyId, async (ctx) => {
+export function listLeaveTypesForApi(ctx: ServiceContext, client: ApiClient) {
+  return attempt(() => withCompany(ctx, client.companyId, async (ctx) => {
     assertScope(client, "read");
     const rows = await listAllLeaveTypes(ctx.db, client.companyId);
     return {
@@ -121,7 +122,7 @@ export async function listLeaveTypesForApi(ctx: ServiceContext, client: ApiClien
         archived: t.archivedAt !== null,
       })),
     };
-  });
+  }));
 }
 
 export interface LeaveRequestQuery {
@@ -137,10 +138,11 @@ export interface LeaveRequestQuery {
  * Leave requests overlapping `[from, to]` (either bound optional), optionally one
  * person's or one status, by start date then id. One query.
  *
- * @throws DomainError `invalid_input` for a bad cursor or `to` before `from`.
+ * @returns `err` `forbidden` (no `read` scope), or `invalid_input` for a bad cursor or
+ *   `to` before `from`.
  */
-export async function listLeaveRequestsForApi(ctx: ServiceContext, client: ApiClient, q: LeaveRequestQuery) {
-  return withCompany(ctx, client.companyId, async (ctx) => {
+export function listLeaveRequestsForApi(ctx: ServiceContext, client: ApiClient, q: LeaveRequestQuery) {
+  return attempt(() => withCompany(ctx, client.companyId, async (ctx) => {
     assertScope(client, "read");
     if (q.from && q.to && q.to < q.from) throw new DomainError("invalid_input", "`to` is before `from`.");
     let after: { startDate: string; id: string } | undefined;
@@ -170,7 +172,7 @@ export async function listLeaveRequestsForApi(ctx: ServiceContext, client: ApiCl
       }),
       (r) => ({ s: r.startDate, i: r.id }),
     );
-  });
+  }));
 }
 
 export interface ApiBalance {
@@ -198,10 +200,11 @@ export interface ApiBalance {
  * allowance rules; a seventh reads the people's departments and levels when the
  * company has rules.
  *
- * @throws DomainError `policy_unavailable` when the company's policy is unknown.
+ * @returns `err` `forbidden` (no `read` scope), or `policy_unavailable` when the company's
+ *   policy is unknown.
  */
-export async function listBalancesForApi(ctx: ServiceContext, client: ApiClient, q: { year?: number | undefined; userId?: string | undefined }) {
-  return withCompany(ctx, client.companyId, async (ctx) => {
+export function listBalancesForApi(ctx: ServiceContext, client: ApiClient, q: { year?: number | undefined; userId?: string | undefined }) {
+  return attempt(() => withCompany(ctx, client.companyId, async (ctx) => {
     assertScope(client, "read");
     const [settings, types, people] = await Promise.all([
       findCompanySettings(ctx.db, client.companyId),
@@ -230,17 +233,17 @@ export async function listBalancesForApi(ctx: ServiceContext, client: ApiClient,
       }),
     );
     return { year, data };
-  });
+  }));
 }
 
 /** The company's holidays in one year (default: the current year in its time zone), by date. Two queries. */
-export async function listHolidaysForApi(ctx: ServiceContext, client: ApiClient, q: { year?: number | undefined }) {
-  return withCompany(ctx, client.companyId, async (ctx) => {
+export function listHolidaysForApi(ctx: ServiceContext, client: ApiClient, q: { year?: number | undefined }) {
+  return attempt(() => withCompany(ctx, client.companyId, async (ctx) => {
     assertScope(client, "read");
     const { year } = await companyYear(ctx, client, q.year);
     const rows = await listHolidayRows(ctx.db, client.companyId, `${year}-01-01`, `${year}-12-31`);
     return { year, data: rows.map((h) => ({ id: h.id, date: h.date, name: h.name })) };
-  });
+  }));
 }
 
 /**
@@ -249,15 +252,15 @@ export async function listHolidaysForApi(ctx: ServiceContext, client: ApiClient,
  * `listCompanyEvents`). Pass the last `id` you processed as `after`. Two queries with a
  * cursor (it must be an event of the company), one without.
  *
- * @throws DomainError `invalid_input` when `after` is not an event of the company (or
- *   was pruned by retention; start again without it).
+ * @returns `err` `forbidden` (no `read` scope), or `invalid_input` when `after` is not an
+ *   event of the company (or was pruned by retention; start again without it).
  */
-export async function listEventsForApi(
+export function listEventsForApi(
   ctx: ServiceContext,
   client: ApiClient,
   q: { after?: string | undefined; limit: number },
-): Promise<{ data: EventEnvelope[]; hasMore: boolean }> {
-  return withCompany(ctx, client.companyId, async (ctx) => {
+): Promise<ServiceResult<{ data: EventEnvelope[]; hasMore: boolean }>> {
+  return attempt(() => withCompany(ctx, client.companyId, async (ctx) => {
     assertScope(client, "read");
     if (q.after !== undefined && (!isUuid(q.after) || !(await companyEventExists(ctx.db, client.companyId, q.after)))) {
       throw new DomainError("invalid_input", "`after` is not an event of this company.");
@@ -265,5 +268,5 @@ export async function listEventsForApi(
     const rows = await listCompanyEvents(ctx.db, { companyId: client.companyId, afterId: q.after, limit: q.limit + 1 });
     const more = rows.length > q.limit;
     return { data: (more ? rows.slice(0, q.limit) : rows).map(buildEnvelope), hasMore: more };
-  });
+  }));
 }

@@ -12,6 +12,7 @@ import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { at, firstRow } from "../support/rows";
+import { unwrapped } from "../support/unwrapped";
 
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
@@ -32,9 +33,9 @@ describe("company logo", { skip }, () => {
 
     const png = pngImage(400, 100);
     const hash = sha(png);
-    const saved = await updateCompanyLogo(ctx, co.people.boss, png);
+    const saved = await unwrapped(updateCompanyLogo(ctx, co.people.boss, png));
     assert.deepEqual([saved.logoSha256, saved.logoType, saved.logoWidth, saved.logoHeight], [hash, "image/png", 400, 100]);
-    await updateCompanyLogo(ctx, co.people.boss, png);
+    await unwrapped(updateCompanyLogo(ctx, co.people.boss, png));
 
     const audit = await companyAudit(t.db, co.companyId, "company.");
     assert.equal(audit.length, 1, "the same file again records nothing");
@@ -61,7 +62,7 @@ describe("company logo", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
     const png = pngImage(100, 100);
-    await updateCompanyLogo(ctx, co.people.boss, png);
+    await unwrapped(updateCompanyLogo(ctx, co.people.boss, png));
     const accent = await emailAccentFor(ctx, co.companyId)();
     assert.equal(accent.logo?.src, `https://ooohm.test/logo/${sha(png)}.png`);
     assert.deepEqual([accent.logo?.width, accent.logo?.height], [40, 40]);
@@ -72,15 +73,15 @@ describe("company logo", { skip }, () => {
     const ctx = createTestContext(t.db);
     const first = pngImage(200, 100, [200, 30, 30]);
     const jpeg = jpegHeader(300, 100);
-    await updateCompanyLogo(ctx, co.people.boss, first);
-    const replaced = await updateCompanyLogo(ctx, co.people.boss, jpeg);
+    await unwrapped(updateCompanyLogo(ctx, co.people.boss, first));
+    const replaced = await unwrapped(updateCompanyLogo(ctx, co.people.boss, jpeg));
     assert.equal(replaced.logoType, "image/jpeg");
     assert.equal((await handleLogoFetch({ ctx, file: `${sha(first)}.png` })).status, 404, "the old file is gone");
     assert.equal((await handleLogoFetch({ ctx, file: `${sha(jpeg)}.jpg` })).status, 200);
 
-    const removed = await removeCompanyLogo(ctx, co.people.boss);
+    const removed = await unwrapped(removeCompanyLogo(ctx, co.people.boss));
     assert.equal(removed.logoSha256, null);
-    await removeCompanyLogo(ctx, co.people.boss);
+    await unwrapped(removeCompanyLogo(ctx, co.people.boss));
     assert.equal(await getCompanyLogo(ctx, co.companyId), null);
     assert.equal((await handleLogoFetch({ ctx, file: `${sha(jpeg)}.jpg` })).status, 404);
     const { logo } = firstRow(await t.db.select({ logo: schema.companies.logo }).from(schema.companies).where(eq(schema.companies.id, co.companyId)));
@@ -101,7 +102,7 @@ describe("company logo", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
     const png = pngImage(10, 10);
-    await updateCompanyLogo(ctx, co.people.boss, png);
+    await unwrapped(updateCompanyLogo(ctx, co.people.boss, png));
     for (const file of [`${sha(png)}.jpg`, sha(png), `${"0".repeat(64)}.png`, "../../etc/passwd", `${sha(png).toUpperCase()}.png`]) {
       const res = await handleLogoFetch({ ctx, file });
       assert.equal(res.status, 404, file);
@@ -112,10 +113,10 @@ describe("company logo", { skip }, () => {
   test("non-admins and files that aren't PNG or JPEG are refused, nothing written", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, mgr: { role: "manager" } });
     const ctx = createTestContext(t.db);
-    await rejectsWith(updateCompanyLogo(ctx, co.people.mgr, pngImage(10, 10)), "forbidden");
-    await rejectsWith(removeCompanyLogo(ctx, co.people.mgr), "forbidden");
-    await rejectsWith(updateCompanyLogo(ctx, co.people.boss, new TextEncoder().encode("<svg onload='alert(1)'/>")), "invalid_input");
-    await rejectsWith(updateCompanyLogo(ctx, co.people.boss, new Uint8Array()), "invalid_input");
+    await rejectsWith(unwrapped(updateCompanyLogo(ctx, co.people.mgr, pngImage(10, 10))), "forbidden");
+    await rejectsWith(unwrapped(removeCompanyLogo(ctx, co.people.mgr)), "forbidden");
+    await rejectsWith(unwrapped(updateCompanyLogo(ctx, co.people.boss, new TextEncoder().encode("<svg onload='alert(1)'/>"))), "invalid_input");
+    await rejectsWith(unwrapped(updateCompanyLogo(ctx, co.people.boss, new Uint8Array())), "invalid_input");
     assert.deepEqual(await companyAudit(t.db, co.companyId), []);
     assert.equal(await getCompanyLogo(ctx, co.companyId), null);
   });

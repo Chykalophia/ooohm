@@ -43,7 +43,7 @@ describe("admin: people import from CSV", { skip }, () => {
       "broken,,,,",
     ].join("\n");
 
-    const plan = await previewPeopleImport(ctx, co.people.boss, csv);
+    const plan = await unwrapped(previewPeopleImport(ctx, co.people.boss, csv));
 
     assert.deepEqual([plan.adds, plan.skips, plan.errors], [1, 1, 1]);
     assert.deepEqual(plan.newDepartments, ["Design"]);
@@ -68,7 +68,7 @@ describe("admin: people import from CSV", { skip }, () => {
       "designer@example.com,Des Igner,,Design,lead@example.com,",
     ].join("\n");
 
-    const result = await importPeople(ctx, co.people.boss, { csv, sendInvites: true });
+    const result = await unwrapped(importPeople(ctx, co.people.boss, { csv, sendInvites: true }));
     assert.deepEqual(result, { added: 3, skipped: 0, departmentsCreated: 1 });
 
     const people = await peopleOf(t.db, co.companyId);
@@ -101,7 +101,7 @@ describe("admin: people import from CSV", { skip }, () => {
   test("with invites off, people are created and no email or link is sent", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
-    await importPeople(ctx, co.people.boss, { csv: "email,name\nquiet@example.com,Quiet\n", sendInvites: false });
+    await unwrapped(importPeople(ctx, co.people.boss, { csv: "email,name\nquiet@example.com,Quiet\n", sendInvites: false }));
     await ctx.settle();
     assert.ok((await peopleOf(t.db, co.companyId)).has("quiet@example.com"));
     assert.deepEqual([ctx.sent.length, ctx.signInLinks.length], [0, 0]);
@@ -113,7 +113,7 @@ describe("admin: people import from CSV", { skip }, () => {
     const ctx = createTestContext(t.db);
     const csv = `email,name\n${co.people.old.email},Old\n${other.people.elsewhere.email},Else\nfresh@example.com,Fresh\n`;
 
-    const result = await importPeople(ctx, co.people.boss, { csv, sendInvites: false });
+    const result = await unwrapped(importPeople(ctx, co.people.boss, { csv, sendInvites: false }));
 
     assert.deepEqual(result, { added: 1, skipped: 2, departmentsCreated: 0 });
     const stranger = firstRow(await t.db.select().from(schema.user).where(eq(schema.user.email, other.people.elsewhere.email)));
@@ -125,7 +125,7 @@ describe("admin: people import from CSV", { skip }, () => {
     const ctx = createTestContext(t.db);
     const csv = "email,name,department\ngood@example.com,Good,New Dept\nbad,,\n";
 
-    await rejectsWith(importPeople(ctx, co.people.boss, { csv, sendInvites: true }), "invalid_input");
+    await rejectsWith(unwrapped(importPeople(ctx, co.people.boss, { csv, sendInvites: true })), "invalid_input");
 
     assert.equal((await peopleOf(t.db, co.companyId)).size, 1);
     assert.equal((await departmentsOf(t.db, co.companyId)).length, 0);
@@ -137,9 +137,9 @@ describe("admin: people import from CSV", { skip }, () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, mgr: { role: "manager" }, exAdmin: { role: "admin", isActive: false } });
     const ctx = createTestContext(t.db);
     const csv = "email,name\nsomeone@example.com,Someone\n";
-    await rejectsWith(previewPeopleImport(ctx, co.people.mgr, csv), "forbidden");
-    await rejectsWith(importPeople(ctx, co.people.mgr, { csv, sendInvites: false }), "forbidden");
-    await rejectsWith(importPeople(ctx, co.people.exAdmin, { csv, sendInvites: false }), "forbidden");
+    await rejectsWith(unwrapped(previewPeopleImport(ctx, co.people.mgr, csv)), "forbidden");
+    await rejectsWith(unwrapped(importPeople(ctx, co.people.mgr, { csv, sendInvites: false })), "forbidden");
+    await rejectsWith(unwrapped(importPeople(ctx, co.people.exAdmin, { csv, sendInvites: false })), "forbidden");
     assert.equal((await peopleOf(t.db, co.companyId)).size, 3);
   });
 
@@ -149,18 +149,18 @@ describe("admin: people import from CSV", { skip }, () => {
     const rows = (from: number, n: number) =>
       "email,name\n" + Array.from({ length: n }, (_, i) => `cap${from + i}@example.com,Cap ${from + i}`).join("\n");
 
-    await importPeople(ctx, co.people.boss, { csv: rows(0, PEOPLE_IMPORT_HOURLY_LIMIT - 1), sendInvites: false });
-    await rejectsWith(importPeople(ctx, co.people.boss, { csv: rows(1000, 2), sendInvites: false }), "rate_limited");
+    await unwrapped(importPeople(ctx, co.people.boss, { csv: rows(0, PEOPLE_IMPORT_HOURLY_LIMIT - 1), sendInvites: false }));
+    await rejectsWith(unwrapped(importPeople(ctx, co.people.boss, { csv: rows(1000, 2), sendInvites: false })), "rate_limited");
 
     // A single invite still goes through: the import's people are counted apart.
-    await invitePerson(ctx, co.people.boss, {
+    await unwrapped(invitePerson(ctx, co.people.boss, {
       email: "single@example.com",
       name: "Single",
       departmentId: null,
       managerId: null,
       role: "employee",
       canSelfApprove: false,
-    });
+    }));
   });
 
   test("importing an admin hands them requests an only admin had routed to themself", async () => {
@@ -170,7 +170,7 @@ describe("admin: people import from CSV", { skip }, () => {
     const request = await unwrapped(submitLeaveRequest(ctx, co.people.boss, { leaveTypeId: co.pto, startDate: "2026-11-16", dayPortion: "full" }));
     assert.equal(request.approverId, co.people.boss.id);
 
-    await importPeople(ctx, co.people.boss, { csv: "email,name,role\nsecond@example.com,Second,admin\n", sendInvites: false });
+    await unwrapped(importPeople(ctx, co.people.boss, { csv: "email,name,role\nsecond@example.com,Second,admin\n", sendInvites: false }));
 
     const second = (await peopleOf(t.db, co.companyId)).get("second@example.com")!;
     const after = firstRow(await t.db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.id, request.id)));
@@ -180,7 +180,7 @@ describe("admin: people import from CSV", { skip }, () => {
   test("the sample file imports cleanly into a fresh company", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
-    const result = await importPeople(ctx, co.people.boss, { csv: peopleImportSampleCsv(), sendInvites: false });
+    const result = await unwrapped(importPeople(ctx, co.people.boss, { csv: peopleImportSampleCsv(), sendInvites: false }));
     assert.ok(result.added > 0);
     assert.equal(result.skipped, 0);
   });

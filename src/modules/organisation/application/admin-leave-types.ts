@@ -31,6 +31,7 @@ import {
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 export type { LeaveTypeRow };
 
@@ -102,9 +103,13 @@ export async function getLeaveTypeForAdmin(ctx: ServiceContext, actor: Actor, id
 /**
  * Creates a leave type, last in the request form's order.
  *
- * @throws DomainError `forbidden`, `no_company`, `invalid_input`, or `already_exists` (the code is taken).
+ * Refused (as an `err`) with `forbidden`, `no_company`, `invalid_input`, or `already_exists` (the code is taken).
  */
-export async function createLeaveType(ctx: ServiceContext, actor: Actor, input: LeaveTypeSettings): Promise<LeaveTypeRow> {
+export function createLeaveType(ctx: ServiceContext, actor: Actor, input: LeaveTypeSettings): Promise<ServiceResult<LeaveTypeRow>> {
+  return attempt(() => addLeaveType(ctx, actor, input));
+}
+
+async function addLeaveType(ctx: ServiceContext, actor: Actor, input: LeaveTypeSettings): Promise<LeaveTypeRow> {
   assertCanAdminister(actor);
   const settings = normalizeLeaveTypeSettings(input);
   return uniqueCode(() =>
@@ -126,9 +131,13 @@ export async function createLeaveType(ctx: ServiceContext, actor: Actor, input: 
  * changing a balance setting changes every balance computed from now on.
  *
  * @returns The type after the change (unchanged, with nothing recorded, when nothing differs).
- * @throws DomainError `forbidden`, `not_found`, `invalid_input`, or `already_exists`.
+ * Refused (as an `err`) with `forbidden`, `not_found`, `invalid_input`, or `already_exists`.
  */
-export async function updateLeaveType(ctx: ServiceContext, actor: Actor, id: string, input: LeaveTypeSettings): Promise<LeaveTypeRow> {
+export function updateLeaveType(ctx: ServiceContext, actor: Actor, id: string, input: LeaveTypeSettings): Promise<ServiceResult<LeaveTypeRow>> {
+  return attempt(() => changeLeaveType(ctx, actor, id, input));
+}
+
+async function changeLeaveType(ctx: ServiceContext, actor: Actor, id: string, input: LeaveTypeSettings): Promise<LeaveTypeRow> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   const settings = normalizeLeaveTypeSettings(input);
@@ -155,9 +164,13 @@ export async function updateLeaveType(ctx: ServiceContext, actor: Actor, id: str
  * them. A restored type goes last.
  *
  * @returns The type after the change (unchanged, with nothing recorded, when already so).
- * @throws DomainError `forbidden`, `no_company`, or `not_found`.
+ * Refused (as an `err`) with `forbidden`, `no_company`, or `not_found`.
  */
-export async function setLeaveTypeArchived(ctx: ServiceContext, actor: Actor, id: string, archived: boolean): Promise<LeaveTypeRow> {
+export function setLeaveTypeArchived(ctx: ServiceContext, actor: Actor, id: string, archived: boolean): Promise<ServiceResult<LeaveTypeRow>> {
+  return attempt(() => changeLeaveTypeArchived(ctx, actor, id, archived));
+}
+
+async function changeLeaveTypeArchived(ctx: ServiceContext, actor: Actor, id: string, archived: boolean): Promise<LeaveTypeRow> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   return inTransaction(ctx, actor.companyId, async (tx) => {
@@ -190,10 +203,14 @@ export const REORDER_MAX = 200;
  * since the page loaded (a type added, archived or restored meanwhile) and nothing moves.
  *
  * @returns Whether anything moved.
- * @throws DomainError `forbidden`, `no_company`, `invalid_input` (not a list of distinct
- *   ids), or `conflict` (not exactly the active types).
+ * Refused (as an `err`) with `forbidden`, `no_company`, `invalid_input` (not a list of
+ * distinct ids), or `conflict` (not exactly the active types).
  */
-export async function reorderLeaveTypes(ctx: ServiceContext, actor: Actor, order: readonly string[]): Promise<boolean> {
+export function reorderLeaveTypes(ctx: ServiceContext, actor: Actor, order: readonly string[]): Promise<ServiceResult<boolean>> {
+  return attempt(() => moveLeaveTypes(ctx, actor, order));
+}
+
+async function moveLeaveTypes(ctx: ServiceContext, actor: Actor, order: readonly string[]): Promise<boolean> {
   assertCanAdminister(actor);
   if (order.length === 0 || order.length > REORDER_MAX || !order.every(isUuid) || new Set(order).size !== order.length) {
     throw new DomainError("invalid_input");

@@ -33,6 +33,7 @@ import { removeRulesOf } from "@/modules/balances";
 import { rerouteApprovals } from "@/modules/approvals";
 import { commitThenNotify, inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
+import { attempt, type ServiceResult } from "@/shared/lib/result";
 
 function payload(row: DepartmentRow): Unattributed<DepartmentEventPayload> {
   return { departmentId: row.id, name: row.name, managerId: row.managerId, maxOff: row.maxOff };
@@ -79,10 +80,14 @@ export async function listDepartmentManagerChoices(ctx: ServiceContext, actor: A
 }
 
 /**
- * @throws DomainError `forbidden`, `invalid_input`, or `already_exists` (same name,
- *   ignoring case).
+ * Creates a department; refused (as an `err`) with `forbidden`, `invalid_input`, or
+ * `already_exists` (same name, ignoring case).
  */
-export async function createDepartment(ctx: ServiceContext, actor: Actor, rawName: string): Promise<DepartmentRow> {
+export function createDepartment(ctx: ServiceContext, actor: Actor, rawName: string): Promise<ServiceResult<DepartmentRow>> {
+  return attempt(() => addDepartment(ctx, actor, rawName));
+}
+
+async function addDepartment(ctx: ServiceContext, actor: Actor, rawName: string): Promise<DepartmentRow> {
   assertCanAdminister(actor);
   const name = normalizeDepartmentName(rawName);
   return uniqueName(() =>
@@ -104,9 +109,14 @@ export async function createDepartment(ctx: ServiceContext, actor: Actor, rawNam
 }
 
 /**
- * @throws DomainError `forbidden`, `not_found`, `invalid_input`, or `already_exists`.
+ * Renames a department; refused (as an `err`) with `forbidden`, `not_found`,
+ * `invalid_input`, or `already_exists`.
  */
-export async function renameDepartment(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<DepartmentRow> {
+export function renameDepartment(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<ServiceResult<DepartmentRow>> {
+  return attempt(() => changeDepartmentName(ctx, actor, id, rawName));
+}
+
+async function changeDepartmentName(ctx: ServiceContext, actor: Actor, id: string, rawName: string): Promise<DepartmentRow> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   const name = normalizeDepartmentName(rawName);
@@ -139,9 +149,13 @@ export async function renameDepartment(ctx: ServiceContext, actor: Actor, id: st
  * The department row is locked first, so nobody can be moved into it between the
  * emptiness check and the delete.
  *
- * @throws DomainError `forbidden`, `not_found`, or `department_not_empty`.
+ * Refused (as an `err`) with `forbidden`, `not_found`, or `department_not_empty`.
  */
-export async function deleteDepartment(ctx: ServiceContext, actor: Actor, id: string): Promise<void> {
+export function deleteDepartment(ctx: ServiceContext, actor: Actor, id: string): Promise<ServiceResult<void>> {
+  return attempt(() => removeDepartment(ctx, actor, id));
+}
+
+async function removeDepartment(ctx: ServiceContext, actor: Actor, id: string): Promise<void> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   await inTransaction(ctx, actor.companyId, async (tx) => {
@@ -181,15 +195,19 @@ export interface DepartmentManagerResult extends DepartmentRow {
  * moves, with its audit row, event and review email to the new approver after commit.
  * Taken under the company lock, as every change that moves approvals is.
  *
- * @throws DomainError `forbidden`, `not_found`, or `invalid_manager` (not an active
- *   member of the company).
+ * Refused (as an `err`) with `forbidden`, `not_found`, or `invalid_manager` (not an
+ * active member of the company).
  */
-export async function setDepartmentManager(
+export function setDepartmentManager(
   ctx: ServiceContext,
   actor: Actor,
   id: string,
   managerId: string | null,
-): Promise<DepartmentManagerResult> {
+): Promise<ServiceResult<DepartmentManagerResult>> {
+  return attempt(() => changeDepartmentManager(ctx, actor, id, managerId));
+}
+
+async function changeDepartmentManager(ctx: ServiceContext, actor: Actor, id: string, managerId: string | null): Promise<DepartmentManagerResult> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   return commitThenNotify(ctx, actor.companyId, async (tx) => {
@@ -221,10 +239,14 @@ export async function setDepartmentManager(
  * approver before deciding, so nothing already booked or waiting changes. Setting the
  * limit it already has changes and records nothing.
  *
- * @throws DomainError `forbidden`, `not_found`, or `invalid_input` (not a whole number
- *   from 1 to {@link MAX_OFF_LIMIT}).
+ * Refused (as an `err`) with `forbidden`, `not_found`, or `invalid_input` (not a whole
+ * number from 1 to {@link MAX_OFF_LIMIT}).
  */
-export async function setDepartmentLimit(ctx: ServiceContext, actor: Actor, id: string, maxOff: number | null): Promise<DepartmentRow> {
+export function setDepartmentLimit(ctx: ServiceContext, actor: Actor, id: string, maxOff: number | null): Promise<ServiceResult<DepartmentRow>> {
+  return attempt(() => changeDepartmentLimit(ctx, actor, id, maxOff));
+}
+
+async function changeDepartmentLimit(ctx: ServiceContext, actor: Actor, id: string, maxOff: number | null): Promise<DepartmentRow> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   if (maxOff !== null && (!Number.isInteger(maxOff) || maxOff < 1 || maxOff > MAX_OFF_LIMIT)) throw new DomainError("invalid_input");

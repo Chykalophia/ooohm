@@ -7,6 +7,7 @@ import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";
 import { runStateAction } from "@/app/_lib/server-action";
+import { map } from "@/shared/lib/result";
 
 const MESSAGES = {
   not_found: "That email doesn't exist.",
@@ -27,10 +28,11 @@ export async function saveEmailCopyAction(_prev: FormState, formData: FormData):
     formData,
     copySchema,
     async (ctx, actor, { type, subject, message }) => {
-      const saved = await saveEmailCopy(ctx, actor, type, { subject, message });
-      return saved.subject === null && saved.message === null
-        ? "Saved. This email uses OOOhm's own wording."
-        : "Saved. The next emails of this kind go out with your wording.";
+      return map(await saveEmailCopy(ctx, actor, type, { subject, message }), (saved) =>
+        saved.subject === null && saved.message === null
+          ? "Saved. This email uses OOOhm's own wording."
+          : "Saved. The next emails of this kind go out with your wording.",
+      );
     },
     MESSAGES,
   );
@@ -43,8 +45,7 @@ export async function resetEmailCopyAction(_prev: FormState, formData: FormData)
     formData,
     z.object({ type: formFields.id }),
     async (ctx, actor, { type }) => {
-      await resetEmailCopy(ctx, actor, type);
-      return "Back to OOOhm's own wording.";
+      return map(await resetEmailCopy(ctx, actor, type), () => "Back to OOOhm's own wording.");
     },
     MESSAGES,
   );
@@ -58,7 +59,7 @@ export async function previewEmailAction(draft: { type: string; subject: string;
     "email_copy_preview",
     draft,
     copySchema,
-    async (ctx, actor, { type, subject, message }) => ({ status: "preview" as const, ...(await previewEmail(ctx, actor, type, { subject, message })) }),
+    async (ctx, actor, { type, subject, message }) => map(await previewEmail(ctx, actor, type, { subject, message }), (preview) => ({ status: "preview" as const, ...preview })),
     { who: "admin", messages: MESSAGES, refresh: false },
   );
 }

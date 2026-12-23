@@ -11,6 +11,7 @@ import { rejectsWith } from "./assertions";
 import { seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { at, firstRow } from "../support/rows";
+import { unwrapped } from "../support/unwrapped";
 
 // The test clock is 2026-11-01 15:00 UTC (Nov 1 in Chicago), so feeds cover
 // 2026-08-03 to 2028-05-02.
@@ -84,7 +85,7 @@ describe("calendar feeds", { skip }, () => {
     const ctx = createTestContext(t.db);
     const { ana } = co.people;
 
-    const issued = await issueCalendarFeed(ctx, ana, "personal");
+    const issued = await unwrapped(issueCalendarFeed(ctx, ana, "personal"));
     assert.match(issued.token, /^[A-Za-z0-9_-]{43}$/);
     assert.equal(issued.url, `https://ooohm.test/api/ics/${issued.token}.ics`);
 
@@ -135,7 +136,7 @@ describe("calendar feeds", { skip }, () => {
     await book(t.db, co.companyId, ana.id, co.pto, { startDate: "2028-06-01" });
     await book(t.db, co.companyId, ben.id, co.pto, { startDate: "2026-11-24" });
 
-    const { token } = await issueCalendarFeed(ctx, ana, "personal");
+    const { token } = await unwrapped(issueCalendarFeed(ctx, ana, "personal"));
     const feed = await renderCalendarFeed(ctx, token);
     assert.ok(feed);
     assert.equal(feed.kind, "personal");
@@ -163,7 +164,7 @@ describe("calendar feeds", { skip }, () => {
     await t.db.update(schema.user).set({ isActive: false }).where(eq(schema.user.id, cy.id));
     await t.db.update(schema.companies).set({ name: "Smith, Jones; Co" }).where(eq(schema.companies.id, co.companyId));
 
-    const { token } = await issueCalendarFeed(ctx, ben, "team");
+    const { token } = await unwrapped(issueCalendarFeed(ctx, ben, "team"));
     const feed = await renderCalendarFeed(ctx, token);
     assert.ok(feed);
     assert.equal(unescapeText(only(parseIcs(feed.body), "X-WR-CALNAME").value), "OOOhm: Who's out at Smith, Jones; Co");
@@ -183,8 +184,8 @@ describe("calendar feeds", { skip }, () => {
     const { ana } = co.people;
     const ctx = createTestContext(t.db);
 
-    const first = await issueCalendarFeed(ctx, ana, "team");
-    const second = await issueCalendarFeed(ctx, ana, "team");
+    const first = await unwrapped(issueCalendarFeed(ctx, ana, "team"));
+    const second = await unwrapped(issueCalendarFeed(ctx, ana, "team"));
     assert.notEqual(first.token, second.token);
     assert.equal(await renderCalendarFeed(ctx, first.token), null, "the old link is dead");
     assert.ok(await renderCalendarFeed(ctx, second.token));
@@ -196,12 +197,12 @@ describe("calendar feeds", { skip }, () => {
     assert.deepEqual(live.map((r) => r.tokenHash), [sha256(second.token)]);
 
     // A personal feed is separate from the team feed.
-    const personal = await issueCalendarFeed(ctx, ana, "personal");
+    const personal = await unwrapped(issueCalendarFeed(ctx, ana, "personal"));
 
-    assert.equal(await revokeCalendarFeed(ctx, ana, "team"), true);
+    assert.equal(await unwrapped(revokeCalendarFeed(ctx, ana, "team")), true);
     assert.equal(await renderCalendarFeed(ctx, second.token), null);
     assert.ok(await renderCalendarFeed(ctx, personal.token), "turning off one kind leaves the other");
-    assert.equal(await revokeCalendarFeed(ctx, ana, "team"), false, "nothing left to turn off");
+    assert.equal(await unwrapped(revokeCalendarFeed(ctx, ana, "team")), false, "nothing left to turn off");
 
     const audit = await feedAudit(t.db, co.companyId);
     assert.deepEqual(
@@ -234,7 +235,7 @@ describe("calendar feeds", { skip }, () => {
   test("two link requests at once leave exactly one live link, and it is the one that works", async () => {
     const co = await seedCompany(t.db, { ana: {} });
     const ctx = createTestContext(t.db);
-    const results = await Promise.all([1, 2, 3].map(() => issueCalendarFeed(ctx, co.people.ana, "personal")));
+    const results = await Promise.all([1, 2, 3].map(() => unwrapped(issueCalendarFeed(ctx, co.people.ana, "personal"))));
     const working = [];
     for (const r of results) if (await renderCalendarFeed(ctx, r.token)) working.push(r.token);
     assert.equal(working.length, 1);
@@ -248,8 +249,8 @@ describe("calendar feeds", { skip }, () => {
   test("unknown, malformed, deactivated and moved-away links all answer nothing; malformed ones never query", async () => {
     const co = await seedCompany(t.db, { ana: {}, ben: {} });
     const ctx = createTestContext(t.db);
-    const { token } = await issueCalendarFeed(ctx, co.people.ana, "team");
-    const { token: benToken } = await issueCalendarFeed(ctx, co.people.ben, "personal");
+    const { token } = await unwrapped(issueCalendarFeed(ctx, co.people.ana, "team"));
+    const { token: benToken } = await unwrapped(issueCalendarFeed(ctx, co.people.ben, "personal"));
 
     let queries = 0;
     const counting = t.withLogger({ logQuery: () => void queries++ });
@@ -263,7 +264,7 @@ describe("calendar feeds", { skip }, () => {
 
     await t.db.update(schema.user).set({ isActive: false }).where(eq(schema.user.id, co.people.ana.id));
     assert.equal(await renderCalendarFeed(ctx, token), null, "deactivated owner");
-    await rejectsWith(issueCalendarFeed(ctx, co.people.ana, "team"), "forbidden");
+    await rejectsWith(unwrapped(issueCalendarFeed(ctx, co.people.ana, "team")), "forbidden");
 
     const elsewhere = await seedCompany(t.db, {});
     await t.db.update(schema.user).set({ companyId: elsewhere.companyId }).where(eq(schema.user.id, co.people.ben.id));
@@ -273,7 +274,7 @@ describe("calendar feeds", { skip }, () => {
   test("last use is stamped on fetch, at most hourly; rendering is two queries, three when the stamp is due", async () => {
     const co = await seedCompany(t.db, { ana: {} });
     const ctx = createTestContext(t.db);
-    const { token } = await issueCalendarFeed(ctx, co.people.ana, "team");
+    const { token } = await unwrapped(issueCalendarFeed(ctx, co.people.ana, "team"));
     const stamp = async () => {
       const row = firstRow(await t.db.select().from(schema.calendarFeedTokens).where(eq(schema.calendarFeedTokens.tokenHash, sha256(token))));
       return row.lastUsedAt;
@@ -310,7 +311,7 @@ describe("calendar feeds", { skip }, () => {
   test("a refused admit stops after the lookup with rate_limited, and is asked with the feed's id", async () => {
     const co = await seedCompany(t.db, { ana: {} });
     const ctx = createTestContext(t.db);
-    const { token } = await issueCalendarFeed(ctx, co.people.ana, "personal");
+    const { token } = await unwrapped(issueCalendarFeed(ctx, co.people.ana, "personal"));
     const row = firstRow(await t.db.select().from(schema.calendarFeedTokens).where(eq(schema.calendarFeedTokens.tokenHash, sha256(token))));
 
     let queries = 0;
@@ -337,8 +338,8 @@ describe("calendar feeds", { skip }, () => {
     const b = await seedCompany(t.db, {});
     const ctx = createTestContext(t.db);
     const benInA = a.people.ben;
-    const old = await issueCalendarFeed(ctx, benInA, "team");
-    const oldPersonal = await issueCalendarFeed(ctx, benInA, "personal");
+    const old = await unwrapped(issueCalendarFeed(ctx, benInA, "team"));
+    const oldPersonal = await unwrapped(issueCalendarFeed(ctx, benInA, "personal"));
     const oldRow = firstRow(await t.db.select().from(schema.calendarFeedTokens).where(eq(schema.calendarFeedTokens.tokenHash, sha256(old.token))));
 
     const moveTo = (companyId: string) => t.db.update(schema.user).set({ companyId }).where(eq(schema.user.id, benInA.id));
@@ -349,14 +350,14 @@ describe("calendar feeds", { skip }, () => {
     const listed = await listCalendarFeeds(ctx, benInB);
     assert.deepEqual(listed.feeds.team, { createdAt: oldRow.createdAt, lastUsedAt: null, hint: old.token.slice(-4) }, "he can see the old link");
 
-    const fresh = await issueCalendarFeed(ctx, benInB, "team");
+    const fresh = await unwrapped(issueCalendarFeed(ctx, benInB, "team"));
     assert.ok(await renderCalendarFeed(ctx, fresh.token), "a new link in the new company works");
     const rows = await t.db.select().from(schema.calendarFeedTokens).where(eq(schema.calendarFeedTokens.userId, benInA.id));
     const byHash = new Map(rows.map((r) => [r.tokenHash, r]));
     assert.ok(byHash.get(sha256(old.token))!.revokedAt, "the old link was revoked");
     assert.equal(byHash.get(sha256(fresh.token))!.companyId, b.companyId);
 
-    assert.equal(await revokeCalendarFeed(ctx, benInB, "personal"), true, "the old personal link can be turned off from B");
+    assert.equal(await unwrapped(revokeCalendarFeed(ctx, benInB, "personal")), true, "the old personal link can be turned off from B");
 
     // Each revoke is recorded in the company the link belonged to.
     assert.deepEqual(
@@ -387,7 +388,7 @@ describe("calendar feeds", { skip }, () => {
   test("unknown feed kinds are refused", async () => {
     const co = await seedCompany(t.db, { ana: {} });
     const ctx = createTestContext(t.db);
-    await rejectsWith(issueCalendarFeed(ctx, co.people.ana, "everyone" as never), "invalid_input");
-    await rejectsWith(revokeCalendarFeed(ctx, co.people.ana, "everyone" as never), "invalid_input");
+    await rejectsWith(unwrapped(issueCalendarFeed(ctx, co.people.ana, "everyone" as never)), "invalid_input");
+    await rejectsWith(unwrapped(revokeCalendarFeed(ctx, co.people.ana, "everyone" as never)), "invalid_input");
   });
 });

@@ -18,11 +18,11 @@ empty at A8.
 | F8 | Size limits: action/route file ≤ 100 lines; function ≤ 50 (server, domain, actions, routes); use-case file ≤ 500; `.tsx` function ≤ 150 | ESLint `max-lines`, `max-lines-per-function` | A0 (warn) | A7 (error) |
 | F9 | Cross-module imports only through `@/modules/<m>` (`index.ts`) | dependency-cruiser `no-deep-import-from-outside`, `no-deep-import-across-modules` | A2 | A6 |
 | F10 | Layers inside a module (`ui → application → domain`, `infrastructure → application/domain`) | dependency-cruiser `module-layers` | A2 | A6 |
-| F11 | No `Row` / `$inferSelect` type exported from a module's `index.ts` | `tests/architecture/no-rows-exported.test.ts` (TypeScript compiler API) | A2 | A7 |
+| F11 | No module public entry (`index.ts`, `read-model.ts` and the other top-level files, `domain/index.ts`) exports a row type (`$inferSelect` / `$inferInsert`, or a `*Row` type from `infrastructure/`), a function whose signature uses one, a table, or anything from `infrastructure/`, through any re-export chain | `tests/architecture/no-rows-exported.test.ts` (TypeScript compiler API), baseline `.no-rows-exported-known.json` | A8 | after A8 (baseline shrinks module by module, ADR-0009 amendment) |
 | F12 | `actions.ts` imports only `@/modules/*`, `@/app/_lib/*`, `zod` | dependency-cruiser | A7 | A7 |
 | F13 | Event payloads match their recorded contracts | `tests/contracts/*` | A3 / A6 | A6 |
 | F14 | Tenant isolation for every repository function | `tests/integration/tenancy.test.ts` | A8 | A8 |
-| F15 | No drift between `schema.ts` and committed migrations (`drizzle-kit generate` produces nothing); live Neon drift by a scheduled `pg_dump --schema-only` comparison | `pnpm db:check-drift` (CI step); the scheduled live comparison is not built yet | A8 | A8 |
+| F15 | No drift between `schema.ts` and committed migrations (`drizzle-kit generate` produces nothing); no live Neon drift: production's schema equals what `drizzle/` builds, compared weekly from the system catalogs (not `pg_dump`, which needs `SELECT` on every table; ADR-0011, amendments) | `pnpm db:check-drift` (CI step); `.github/workflows/live-drift.yml` (weekly, `scripts/describe-schema.mts`; skipped until the `NEON_SCHEMA_READ_URL` secret exists); its queries are tested on every PR by `tests/integration/schema-description.test.ts` | A8 | A8 |
 | F16 | No secret reaches the client bundle (`grep` `.next/static` for `BETTER_AUTH_SECRET`, `WEBHOOK_ENCRYPTION_KEY`, `CRON_SECRET` values set to sentinels in the CI build) | CI step | A0 | A0 |
 | F17 | `strict` + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes` in `src`, `tests` and `scripts` | `tsc -p tsconfig.src.json`, `tsc -p tsconfig.tests.json` (both in `pnpm typecheck`) | A8 | A8 |
 | F18 | Better Auth `cookieCache` stays off unless an ADR says otherwise | `tests/unit/auth-config.test.ts` | A0 | A0 |
@@ -158,6 +158,17 @@ and **2,127 dependencies**. It reports **6 edges across 5 cycles**; the import b
 
 `pnpm arch` reports no dependency violations (404 modules, 2,271 dependencies); the cycle baseline is empty.
 `pnpm madge` reports no circular dependencies. The server-only fitness test passes with an empty allow-list.
+
+### F11 baseline measured on 2026-12-22
+
+`tests/architecture/no-rows-exported.test.ts` found 325 offending exports (ADR-0009, as amended). Most came from the
+`read-model.ts` entries, which re-exported whole repository files with `export *`. Naming only the exports other code
+uses removed 176, and DTOs for the holidays, API key and balances use cases removed 14 more, so
+`.no-rows-exported-known.json` starts at 135: 90 repository exports still reached through `read-model.ts` (until A4 and
+A5 replace them with ports) and 45 `index.ts` and `recording.ts` exports whose signatures carry `LeaveRequestRow`
+(approvals, audit, leave) or the organisation and people rows. The file only shrinks: a
+new offender fails the test, and so does a listed export that no longer offends, with a message naming the line to
+remove. A second test runs the check on a fixture tree to prove it finds each kind of offender through re-export chains.
 
 ### How the initial baseline was measured
 

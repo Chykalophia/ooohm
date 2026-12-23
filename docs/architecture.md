@@ -150,10 +150,13 @@ indistinguishable from one that does not exist (`not_found`).
 
 ### Errors
 
-Expected failures use a stable `DomainError` code (`src/domain/errors.ts`). While services migrate, a use case may
-either throw a `DomainError` or return `ServiceResult<T>` (`src/shared/lib/result.ts`); both forms keep the same
-boundary behavior. Server actions run service calls through `runActionWith` (`src/app/_lib/run-action.ts`), which
-maps each code to a calm message and logs anything else as `<event>_failed`, returning a generic retry message.
+Expected failures use a stable `DomainError` code (`src/domain/errors.ts`). A use case returns `ServiceResult<T>`
+(`src/shared/lib/result.ts`): it may throw a `DomainError` inside its unit of work, and `attempt()` turns that into an
+`err` once the transaction has rolled back. Server actions run service calls through `runActionWith`
+(`src/app/_lib/run-action.ts`), which accepts only a `ServiceResult` and maps an `err`'s code to a calm message.
+Anything thrown, a `DomainError` included, is unexpected: it is logged as `<event>_failed` and answered with a generic
+retry message. The `/api/v1` handler works the same way, except that a query that fails its schema
+(`InvalidQueryError` from `parseQuery`) is a 400 naming the parameter.
 Stack traces never reach the browser.
 
 Some codes carry structured `details` so the message can be specific without parsing text:

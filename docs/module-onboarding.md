@@ -10,5 +10,7 @@ Modules arrive from phase A2 on; until `src/modules/` exists, new code follows t
 3. **Create the folders:** `ui/`, `application/`, `infrastructure/`, `index.ts`, `README.md`, plus `domain/` when there are pure rules.
 4. **Move code as a rename.** Moves, import rewrites and a temporary re-export, nothing else; never mix a move with a behaviour change.
 5. **Keep `index.ts` the public API:** use cases, queries, DTO types and policies. Never a Drizzle row or anything from `infrastructure/`.
+   Put the plain types a use case returns in `application/dto.ts` and map rows to them; a `read-model.ts` names each
+   export it needs instead of `export *`. `tests/architecture/no-rows-exported.test.ts` (F11) checks every public entry.
 6. **Check auth** runs inside the action pipeline and the use case, and that a DTO is returned, not a row.
 7. **Write the module README** naming its public API, then open one PR for the module.

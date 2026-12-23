@@ -65,7 +65,7 @@ describe("who can see whose time off on calendars", { skip }, () => {
     const ctx = createTestContext(t.db);
     async function setVisibility(colleagueVisibility: ColleagueVisibility) {
       const { company } = await getCompanySettings(ctx, co.people.boss);
-      await updateCompanySettings(ctx, co.people.boss, { ...company, colleagueVisibility });
+      await unwrapped(updateCompanySettings(ctx, co.people.boss, { ...company, colleagueVisibility }));
     }
     return { co, ctx, setVisibility };
   }
@@ -91,8 +91,8 @@ describe("who can see whose time off on calendars", { skip }, () => {
     );
     // Anyone else is refused, and an unknown value is refused before it is stored.
     const { company } = await getCompanySettings(ctx, co.people.boss);
-    await assert.rejects(updateCompanySettings(ctx, co.people.mo, { ...company, colleagueVisibility: "self" }), (e) => isDomainError(e, "forbidden"));
-    await assert.rejects(updateCompanySettings(ctx, co.people.boss, { ...company, colleagueVisibility: "galaxy" }), (e) =>
+    await assert.rejects(unwrapped(updateCompanySettings(ctx, co.people.mo, { ...company, colleagueVisibility: "self" })), (e) => isDomainError(e, "forbidden"));
+    await assert.rejects(unwrapped(updateCompanySettings(ctx, co.people.boss, { ...company, colleagueVisibility: "galaxy" })), (e) =>
       isDomainError(e, "invalid_input"),
     );
   });
@@ -179,7 +179,7 @@ describe("who can see whose time off on calendars", { skip }, () => {
 
   test("a team calendar link follows its owner's scope, and a change to the setting reaches it at once", async () => {
     const { co, ctx, setVisibility } = await seeded();
-    const { token } = await issueCalendarFeed(ctx, co.people.ana, "team");
+    const { token } = await unwrapped(issueCalendarFeed(ctx, co.people.ana, "team"));
     const people = async () => {
       const feed = await renderCalendarFeed(ctx, token);
       assert.ok(feed);

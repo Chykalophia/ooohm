@@ -115,8 +115,11 @@ export function assertDeletable(facts: DeletionFacts): void {
   if (isBlocked(blockers)) throw new DomainError("deletion_blocked", "Something has to change before this person can be deleted.", blockers);
 }
 
-/** The blockers a `deletion_blocked` error carries; `null` for any other error. */
-export function deletionBlockersOf(err: DomainError): DeletionBlockers | null {
+/**
+ * The blockers a `deletion_blocked` failure carries; `null` for any other. Takes a thrown
+ * `DomainError` or a returned result's error alike.
+ */
+export function deletionBlockersOf(err: Pick<DomainError, "code" | "details">): DeletionBlockers | null {
   return err.code === "deletion_blocked" && err.details && "stillActive" in err.details ? err.details : null;
 }
 

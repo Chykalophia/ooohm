@@ -1,13 +1,13 @@
 "use server";
 
 import { z } from "zod";
-import { isDomainError } from "@/domain/errors";
 import { DELETION_MODES, type DeletionBlockers, type DeletionMode, deletionBlockersOf, EMAIL_MAX_LENGTH, PERSON_NAME_MAX_LENGTH } from "@/modules/people/domain";
 import { cancelScheduledDeletion, deletePerson } from "@/modules/people";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction, adminActionThenGo } from "@/app/admin/admin-action";
 import { formFields } from "@/app/_lib/form-fields";
 import { PERSON_MESSAGES, personSchema } from "@/app/admin/people/person-input";
+import { map, ok } from "@/shared/lib/result";
 
 const deleteSchema = z.object({
   userId: formFields.id,
@@ -30,14 +30,14 @@ export async function deletePersonAction(_prev: DeleteState, formData: FormData)
     formData,
     deleteSchema,
     async (ctx, actor, { userId, mode, confirmName }) => {
-      try {
-        const outcome = await deletePerson(ctx, actor, userId, { mode, confirmName });
-        if (outcome.outcome === "deleted") return `/admin/people?notice=${outcome.mode}`;
-        return `/admin/people?inactive=1&notice=${outcome.alreadyScheduled ? "already_scheduled" : "scheduled"}`;
-      } catch (err) {
-        if (isDomainError(err)) refused.blockers = deletionBlockersOf(err);
-        throw err;
+      const result = await deletePerson(ctx, actor, userId, { mode, confirmName });
+      if (!result.ok) {
+        refused.blockers = deletionBlockersOf(result.error);
+        return result;
       }
+      const outcome = result.value;
+      if (outcome.outcome === "deleted") return ok(`/admin/people?notice=${outcome.mode}`);
+      return ok(`/admin/people?inactive=1&notice=${outcome.alreadyScheduled ? "already_scheduled" : "scheduled"}`);
     },
     { ...PERSON_MESSAGES, not_found: "That person isn't in your company, or was already deleted." },
   );
@@ -51,8 +51,9 @@ export async function cancelDeletionAction(_prev: FormState, formData: FormData)
     formData,
     personSchema,
     async (ctx, actor, { userId }) => {
-      const cancelled = await cancelScheduledDeletion(ctx, actor, userId);
-      return cancelled ? "Undone. They stay, deactivated." : "Nothing was scheduled.";
+      return map(await cancelScheduledDeletion(ctx, actor, userId), (cancelled) =>
+        cancelled ? "Undone. They stay, deactivated." : "Nothing was scheduled.",
+      );
     },
     PERSON_MESSAGES,
   );

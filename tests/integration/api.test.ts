@@ -23,14 +23,14 @@ import { type ApiLimits, handleApiRequest, parseQuery, REQUESTS_PER_KEY_PER_MINU
 import { openApiDocument } from "@/app/api/v1/_lib/openapi";
 import { balancesQuery, eventsQuery, holidaysQuery, leaveRequestsQuery, usersQuery } from "@/app/api/v1/_lib/query";
 import type { ServiceContext } from "@/server/context";
-import { err, ok } from "@/shared/lib/result";
+import { err, ok, type ServiceResult } from "@/shared/lib/result";
 import { companyEvents, eventsFor, setAllowance, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, needsServer, skip, type TestDatabase } from "./harness";
 import { unwrapped } from "../support/unwrapped";
 import { at, firstRow } from "../support/rows";
 
 /** What each route file does: the same one-line parse-and-call, without Next. */
-const ROUTES: Record<string, (ctx: ServiceContext, client: Parameters<typeof listUsersForApi>[1], q: URLSearchParams) => Promise<unknown>> = {
+const ROUTES: Record<string, (ctx: ServiceContext, client: Parameters<typeof listUsersForApi>[1], q: URLSearchParams) => Promise<ServiceResult<unknown>>> = {
   "/api/v1/users": (ctx, c, q) => listUsersForApi(ctx, c, parseQuery(usersQuery, q)),
   "/api/v1/leave-types": (ctx, c) => listLeaveTypesForApi(ctx, c),
   "/api/v1/leave-requests": (ctx, c, q) => listLeaveRequestsForApi(ctx, c, parseQuery(leaveRequestsQuery, q)),
@@ -71,7 +71,7 @@ describe("REST API v1", { skip }, () => {
   async function companyWithKey() {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { managerKey: "boss" }, ben: { managerKey: "boss" }, cy: { managerKey: "boss" } });
     const ctx = createTestContext(t.db, { now: new Date("2026-11-02T15:00:00Z") });
-    const { key, apiKey } = await createApiKey(ctx, co.people.boss, { name: "test" });
+    const { key, apiKey } = await unwrapped(createApiKey(ctx, co.people.boss, { name: "test" }));
     return { co, ctx, key, keyId: apiKey.id };
   }
 
@@ -84,7 +84,7 @@ describe("REST API v1", { skip }, () => {
       await call("/api/v1/users", "ooohm_short"),
       await call("/api/v1/users", "ooohm_" + "B".repeat(43)),
     ];
-    await revokeApiKey(ctx, co.people.boss, keyId);
+    await unwrapped(revokeApiKey(ctx, co.people.boss, keyId));
     answers.push(await call("/api/v1/users", key));
     for (const a of answers) {
       assert.equal(a.status, 401);
@@ -97,7 +97,7 @@ describe("REST API v1", { skip }, () => {
 
   test("429 with Retry-After per key; another key is unaffected; the window resets", async () => {
     const { co, ctx, key } = await companyWithKey();
-    const { key: second } = await createApiKey(ctx, co.people.boss, { name: "second" });
+    const { key: second } = await unwrapped(createApiKey(ctx, co.people.boss, { name: "second" }));
     const clock = { now: 0 };
     const limits = {
       perKey: createRateLimiter({ limit: REQUESTS_PER_KEY_PER_MINUTE, windowMs: 60_000, now: () => clock.now }),
@@ -369,10 +369,10 @@ describe("REST API v1", { skip }, () => {
     assert.deepEqual(Object.keys(ROUTES).sort(), files.map((f) => f.route).filter((r) => !r.endsWith("openapi.json")).sort(), "this test calls every route");
   });
 
-  test("returned service Results have the same API behavior as their thrown-error equivalents", async () => {
+  test("a returned err answers by its code; a thrown DomainError is unexpected (500, no detail)", async () => {
     const { ctx, key } = await companyWithKey();
     const headers = new Headers({ Authorization: `Bearer ${key}` });
-    const call = (work: () => Promise<unknown>) => handleApiRequest(
+    const call = (work: () => Promise<ServiceResult<unknown>>) => handleApiRequest(
       { ctx, headers, client: "198.51.100.8", limits: freshLimits(), route: "/api/v1/users" },
       async () => work(),
     );
@@ -381,29 +381,43 @@ describe("REST API v1", { skip }, () => {
     assert.deepEqual(await success.json(), [{ id: "user-1" }]);
 
     const returnedError = await call(async () => err({ code: "forbidden", message: "private detail" }));
-    const thrownError = await call(async () => { throw new DomainError("forbidden", "private detail"); });
     assert.equal(returnedError.status, 403);
-    assert.deepEqual(await returnedError.json(), await thrownError.json());
+    assert.deepEqual(await returnedError.json(), { error: { code: "forbidden", message: "This API key may not do that." } });
+
+    const generic = { error: { code: "internal_error", message: "Something went wrong. Try again in a moment." } };
+    const thrownError = await call(async () => { throw new DomainError("forbidden", "private detail"); });
+    assert.equal(thrownError.status, 500);
+    assert.deepEqual(await thrownError.json(), generic);
+
+    // A look-alike (only a type escape returns one) is never read as a result, and a value JSON cannot
+    // carry still gets the handler's own 500, not the framework's.
+    const lookAlike = await call(async () => ({ ok: true, value: [] }) as unknown as ServiceResult<unknown>);
+    assert.equal(lookAlike.status, 500);
+    assert.deepEqual(await lookAlike.json(), generic);
+    const unserializable = await call(async () => ok({ big: BigInt(1) }));
+    assert.equal(unserializable.status, 500);
+    assert.equal(unserializable.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(await unserializable.json(), generic);
   });
 
   test("the OpenAPI document declares every status and error code the handler actually answers with", async () => {
     const { co, ctx, key } = await companyWithKey();
-    const { key: writeOnly, apiKey } = await createApiKey(ctx, co.people.boss, { name: "write only" });
+    const { key: writeOnly, apiKey } = await unwrapped(createApiKey(ctx, co.people.boss, { name: "write only" }));
     await t.db.update(schema.apiKeys).set({ scopes: ["write"] }).where(eq(schema.apiKeys.id, apiKey.id));
     const produced: { status: number; code: string }[] = [];
-    const call = async (credential: string | null, work: (client: ApiClient) => Promise<unknown>, limits = freshLimits()) => {
+    const call = async (credential: string | null, work: (client: ApiClient) => Promise<ServiceResult<unknown>>, limits = freshLimits()) => {
       const headers = new Headers(credential ? { Authorization: `Bearer ${credential}` } : {});
       const res = await handleApiRequest({ ctx, headers, client: "198.51.100.7", limits, route: "/api/v1/users" }, work);
       const body = (await res.json()) as { error?: { code: string } };
       if (body.error) produced.push({ status: res.status, code: body.error.code });
     };
-    await call(null, async () => []);
-    await call(key, async () => parseQuery(usersQuery, new URLSearchParams({ limit: "0" })));
+    await call(null, async () => ok([]));
+    await call(key, async () => ok(parseQuery(usersQuery, new URLSearchParams({ limit: "0" }))));
     await call(writeOnly, (client) => handlerFor("/api/v1/users")(ctx, client, new URLSearchParams()));
     await call(key, () => Promise.reject(new Error("boom")));
     const spent = freshLimits();
     for (let i = 0; i < UNAUTHORIZED_PER_CLIENT_PER_MINUTE; i++) spent.unauthorized.take("198.51.100.7");
-    await call(null, async () => [], spent);
+    await call(null, async () => ok([]), spent);
 
     const statuses = new Set(produced.map((p) => String(p.status)));
     assert.deepEqual([...statuses].sort(), ["400", "401", "403", "429", "500"], "every error status was exercised");

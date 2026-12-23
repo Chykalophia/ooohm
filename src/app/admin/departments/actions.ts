@@ -7,6 +7,7 @@ import { createDepartment, deleteDepartment, renameDepartment, setDepartmentLimi
 import { formatCount } from "@/lib/format";
 import type { FormState } from "@/components/forms/form-state";
 import { adminAction } from "@/app/admin/admin-action";
+import { map } from "@/shared/lib/result";
 import { formFields } from "@/app/_lib/form-fields";
 
 const MESSAGES = {
@@ -26,8 +27,7 @@ export async function createDepartmentAction(_prev: FormState, formData: FormDat
     formData,
     z.object({ name: nameField }),
     async (ctx, actor, { name }) => {
-      const row = await createDepartment(ctx, actor, name);
-      return `Added ${row.name}.`;
+      return map(await createDepartment(ctx, actor, name), (row) => `Added ${row.name}.`);
     },
     MESSAGES,
   );
@@ -39,8 +39,7 @@ export async function renameDepartmentAction(_prev: FormState, formData: FormDat
     formData,
     z.object({ id: formFields.id, name: nameField }),
     async (ctx, actor, { id, name }) => {
-      await renameDepartment(ctx, actor, id, name);
-      return "Renamed.";
+      return map(await renameDepartment(ctx, actor, id, name), () => "Renamed.");
     },
     MESSAGES,
   );
@@ -52,8 +51,7 @@ export async function deleteDepartmentAction(_prev: FormState, formData: FormDat
     formData,
     z.object({ id: formFields.id }),
     async (ctx, actor, { id }) => {
-      await deleteDepartment(ctx, actor, id);
-      return "Deleted.";
+      return map(await deleteDepartment(ctx, actor, id), () => "Deleted.");
     },
     MESSAGES,
   );
@@ -65,9 +63,10 @@ export async function setDepartmentManagerAction(_prev: FormState, formData: For
     formData,
     z.object({ id: formFields.id, managerId: formFields.optionalId }),
     async (ctx, actor, { id, managerId }) => {
-      const result = await setDepartmentManager(ctx, actor, id, managerId);
-      const moved = result.requestsReassigned > 0 ? ` ${formatCount(result.requestsReassigned, "waiting request", "waiting requests")} moved to the new approver.` : "";
-      return `Saved.${moved}`;
+      return map(await setDepartmentManager(ctx, actor, id, managerId), (result) => {
+        const moved = result.requestsReassigned > 0 ? ` ${formatCount(result.requestsReassigned, "waiting request", "waiting requests")} moved to the new approver.` : "";
+        return `Saved.${moved}`;
+      });
     },
     MESSAGES,
   );
@@ -79,8 +78,9 @@ export async function setDepartmentLimitAction(_prev: FormState, formData: FormD
     formData,
     z.object({ id: formFields.id, maxOff: formFields.optionalNumber }),
     async (ctx, actor, { id, maxOff }) => {
-      const row = await setDepartmentLimit(ctx, actor, id, maxOff);
-      return row.maxOff === null ? "Saved. No limit." : `Saved. People get a warning past ${formatCount(row.maxOff, "person", "people")} off at once.`;
+      return map(await setDepartmentLimit(ctx, actor, id, maxOff), (row) =>
+        row.maxOff === null ? "Saved. No limit." : `Saved. People get a warning past ${formatCount(row.maxOff, "person", "people")} off at once.`,
+      );
     },
     LIMIT_MESSAGES,
   );

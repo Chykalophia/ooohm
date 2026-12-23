@@ -62,21 +62,21 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const ctx = createTestContext(t.db);
     const { boss } = co.people;
 
-    const ops = await createDepartment(ctx, boss, "  Ops ");
+    const ops = await unwrapped(createDepartment(ctx, boss, "  Ops "));
     assert.equal(ops.name, "Ops");
-    await rejectsWith(createDepartment(ctx, boss, "OPS"), "already_exists");
-    const renamed = await renameDepartment(ctx, boss, ops.id, "Operations");
-    await renameDepartment(ctx, boss, ops.id, "Operations");
+    await rejectsWith(unwrapped(createDepartment(ctx, boss, "OPS")), "already_exists");
+    const renamed = await unwrapped(renameDepartment(ctx, boss, ops.id, "Operations"));
+    await unwrapped(renameDepartment(ctx, boss, ops.id, "Operations"));
     assert.equal(renamed.name, "Operations");
 
     await t.db.update(schema.user).set({ departmentId: ops.id }).where(eq(schema.user.id, co.people.ana.id));
-    await rejectsWith(deleteDepartment(ctx, boss, ops.id), "department_not_empty");
+    await rejectsWith(unwrapped(deleteDepartment(ctx, boss, ops.id)), "department_not_empty");
     assert.deepEqual(
       (await listDepartmentsForAdmin(ctx, boss)).map((d) => [d.name, d.members]),
       [["Operations", 1]],
     );
     await t.db.update(schema.user).set({ departmentId: null }).where(eq(schema.user.id, co.people.ana.id));
-    await deleteDepartment(ctx, boss, ops.id);
+    await unwrapped(deleteDepartment(ctx, boss, ops.id));
     assert.deepEqual(await listDepartmentsForAdmin(ctx, boss), []);
 
     const audit = await companyAudit(t.db, co.companyId);
@@ -102,8 +102,8 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: {}, bo: {}, cy: { isActive: false }, di: { isActive: false } });
     const ctx = createTestContext(t.db);
     const { boss } = co.people;
-    const mgmt = await createDepartment(ctx, boss, "Management");
-    const senior = await createLevel(ctx, boss, "Senior");
+    const mgmt = await unwrapped(createDepartment(ctx, boss, "Management"));
+    const senior = await unwrapped(createLevel(ctx, boss, "Senior"));
     const place = (key: "ana" | "bo" | "cy" | "di") =>
       t.db.update(schema.user).set({ departmentId: mgmt.id, levelId: senior.id }).where(eq(schema.user.id, co.people[key].id));
     await Promise.all([place("ana"), place("bo"), place("cy"), place("di")]);
@@ -121,20 +121,20 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     assert.deepEqual(await counts(), { department: [[0, 4]], level: [[0, 4]] });
 
     // "Nobody" active is not empty: deleting would silently empty four people's fields.
-    await rejectsWith(deleteDepartment(ctx, boss, mgmt.id), "department_not_empty");
-    await rejectsWith(deleteLevel(ctx, boss, senior.id), "level_not_empty");
+    await rejectsWith(unwrapped(deleteDepartment(ctx, boss, mgmt.id)), "department_not_empty");
+    await rejectsWith(unwrapped(deleteLevel(ctx, boss, senior.id)), "level_not_empty");
 
     await t.db.update(schema.user).set({ departmentId: null, levelId: null }).where(eq(schema.user.companyId, co.companyId));
     assert.deepEqual(await counts(), { department: [[0, 0]], level: [[0, 0]] });
-    await deleteDepartment(ctx, boss, mgmt.id);
-    await deleteLevel(ctx, boss, senior.id);
+    await unwrapped(deleteDepartment(ctx, boss, mgmt.id));
+    await unwrapped(deleteLevel(ctx, boss, senior.id));
   });
 
   test("departments: two creates racing past the read check cannot both win, whatever the case", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
     const { boss } = co.people;
-    const raced = await Promise.allSettled([createDepartment(ctx, boss, "Sales"), createDepartment(ctx, boss, "sales")]);
+    const raced = await Promise.allSettled([unwrapped(createDepartment(ctx, boss, "Sales")), unwrapped(createDepartment(ctx, boss, "sales"))]);
     assert.deepEqual(raced.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
     await rejectsWith(Promise.reject((raced.find((r) => r.status === "rejected") as PromiseRejectedResult).reason), "already_exists");
     await assert.rejects(
@@ -146,7 +146,7 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     assert.equal((await companyAudit(t.db, co.companyId, "department.")).length, 1, "only the winner is audited");
 
     // Every department list and picker sorts the same way, ignoring case.
-    for (const name of ["beta", "Alpha", "Gamma"]) await createDepartment(ctx, boss, name);
+    for (const name of ["beta", "Alpha", "Gamma"]) await unwrapped(createDepartment(ctx, boss, name));
     const adminOrder = (await listDepartmentsForAdmin(ctx, boss)).map((d) => d.name.toLowerCase());
     assert.deepEqual(adminOrder, ["alpha", "beta", "gamma", "sales"]);
     assert.deepEqual(
@@ -163,12 +163,12 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const co = await seedCompany(t.db, { boss: { role: "admin" }, mgr: { role: "manager" } });
     const other = await seedCompany(t.db, { theirs: { role: "admin" } });
     const ctx = createTestContext(t.db);
-    const theirs = await createDepartment(ctx, other.people.theirs, "Theirs");
-    await rejectsWith(createDepartment(ctx, co.people.mgr, "Sales"), "forbidden");
+    const theirs = await unwrapped(createDepartment(ctx, other.people.theirs, "Theirs"));
+    await rejectsWith(unwrapped(createDepartment(ctx, co.people.mgr, "Sales")), "forbidden");
     await rejectsWith(listDepartmentsForAdmin(ctx, co.people.mgr), "forbidden");
-    await rejectsWith(renameDepartment(ctx, co.people.boss, theirs.id, "Mine"), "not_found");
-    await rejectsWith(deleteDepartment(ctx, co.people.boss, theirs.id), "not_found");
-    await rejectsWith(deleteDepartment(ctx, co.people.boss, "not-a-uuid"), "not_found");
+    await rejectsWith(unwrapped(renameDepartment(ctx, co.people.boss, theirs.id, "Mine")), "not_found");
+    await rejectsWith(unwrapped(deleteDepartment(ctx, co.people.boss, theirs.id)), "not_found");
+    await rejectsWith(unwrapped(deleteDepartment(ctx, co.people.boss, "not-a-uuid")), "not_found");
     assert.deepEqual(await companyAudit(t.db, co.companyId), []);
   });
 
@@ -178,16 +178,16 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const ctx = createTestContext(t.db);
     const { boss } = co.people;
 
-    const created = await createLeaveType(ctx, boss, leaveType());
+    const created = await unwrapped(createLeaveType(ctx, boss, leaveType()));
     assert.deepEqual(
       [created.code, created.color, created.defaultAllowanceDays, created.carryoverEnabled, created.archivedAt],
       ["PAR", "#7c3aed", 10, false, null],
     );
     assert.equal(created.sortOrder, 2, "after PTO (0) and the archived OLD (1)");
-    await rejectsWith(createLeaveType(ctx, boss, leaveType({ code: "pto" })), "already_exists");
-    await createLeaveType(ctx, other.people.theirs, leaveType());
-    await rejectsWith(createLeaveType(ctx, boss, leaveType({ color: "teal" })), "invalid_input");
-    await rejectsWith(createLeaveType(ctx, boss, leaveType({ defaultAllowanceDays: -1 })), "invalid_input");
+    await rejectsWith(unwrapped(createLeaveType(ctx, boss, leaveType({ code: "pto" }))), "already_exists");
+    await unwrapped(createLeaveType(ctx, other.people.theirs, leaveType()));
+    await rejectsWith(unwrapped(createLeaveType(ctx, boss, leaveType({ color: "teal" }))), "invalid_input");
+    await rejectsWith(unwrapped(createLeaveType(ctx, boss, leaveType({ defaultAllowanceDays: -1 }))), "invalid_input");
 
     const audit = firstRow(await companyAudit(t.db, co.companyId));
     assert.deepEqual([audit.action, audit.entityId, audit.before], ["leave_type.created", created.id, null]);
@@ -213,19 +213,19 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const co = await seedCompany(t.db, { boss: { role: "admin" }, ana: { canSelfApprove: true } });
     const ctx = createTestContext(t.db);
     const { boss, ana } = co.people;
-    const par = await createLeaveType(ctx, boss, leaveType({ defaultAllowanceDays: 5 }));
+    const par = await unwrapped(createLeaveType(ctx, boss, leaveType({ defaultAllowanceDays: 5 })));
     await unwrapped(submitLeaveRequest(ctx, ana, { leaveTypeId: par.id, startDate: "2026-11-16", dayPortion: "full" }));
 
-    const edited = await updateLeaveType(ctx, boss, par.id, leaveType({ name: "Parental", code: "PL", defaultAllowanceDays: 8 }));
+    const edited = await unwrapped(updateLeaveType(ctx, boss, par.id, leaveType({ name: "Parental", code: "PL", defaultAllowanceDays: 8 })));
     assert.deepEqual([edited.name, edited.code, edited.defaultAllowanceDays], ["Parental", "PL", 8]);
-    await updateLeaveType(ctx, boss, par.id, leaveType({ name: "Parental", code: "PL", defaultAllowanceDays: 8 }));
-    await rejectsWith(updateLeaveType(ctx, boss, par.id, leaveType({ code: "PTO" })), "already_exists");
+    await unwrapped(updateLeaveType(ctx, boss, par.id, leaveType({ name: "Parental", code: "PL", defaultAllowanceDays: 8 })));
+    await rejectsWith(unwrapped(updateLeaveType(ctx, boss, par.id, leaveType({ code: "PTO" }))), "already_exists");
 
     const balanceOf = async () => (await getDashboard(ctx, ana)).balances?.items.find((i) => i.leaveTypeId === par.id)?.balance;
     assert.deepEqual(await balanceOf().then((b) => b?.tracked && b.remaining), 7, "the new default applies at once");
 
-    await setLeaveTypeArchived(ctx, boss, par.id, true);
-    await setLeaveTypeArchived(ctx, boss, par.id, true);
+    await unwrapped(setLeaveTypeArchived(ctx, boss, par.id, true));
+    await unwrapped(setLeaveTypeArchived(ctx, boss, par.id, true));
     const dash = await getDashboard(ctx, ana);
     assert.ok(!dash.leaveTypes.some((lt) => lt.id === par.id), "archived types leave the request form");
     assert.ok(
@@ -249,7 +249,7 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
       "leave_type_unavailable",
     );
 
-    const restored = await setLeaveTypeArchived(ctx, boss, par.id, false);
+    const restored = await unwrapped(setLeaveTypeArchived(ctx, boss, par.id, false));
     assert.equal(restored.archivedAt, null);
     assert.ok((await getDashboard(ctx, ana)).leaveTypes.some((lt) => lt.id === par.id));
 
@@ -265,14 +265,14 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
     const { boss } = co.people;
-    const a = await createLeaveType(ctx, boss, leaveType({ code: "A", name: "A" }));
-    const b = await createLeaveType(ctx, boss, leaveType({ code: "B", name: "B" }));
+    const a = await unwrapped(createLeaveType(ctx, boss, leaveType({ code: "A", name: "A" })));
+    const b = await unwrapped(createLeaveType(ctx, boss, leaveType({ code: "B", name: "B" })));
     const order = async () =>
       (await listLeaveTypesForAdmin(ctx, boss)).map((lt) => `${lt.code}:${lt.sortOrder}${lt.archivedAt ? "x" : ""}`);
     assert.deepEqual(await order(), ["PTO:0", "A:2", "B:3", "OLD:1x"]);
 
     // B dragged to the top: everyone below it moves down one.
-    assert.equal(await reorderLeaveTypes(ctx, boss, [b.id, co.pto, a.id]), true);
+    assert.equal(await unwrapped(reorderLeaveTypes(ctx, boss, [b.id, co.pto, a.id])), true);
     assert.deepEqual(await order(), ["B:0", "PTO:1", "A:2", "OLD:1x"], "archived types keep their number and stay last");
     const reordered = await companyAudit(t.db, co.companyId, "leave_type.reordered");
     assert.deepEqual(
@@ -287,7 +287,7 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     );
     assert.equal((await companyEvents(t.db, co.companyId, "leave_type.reordered")).length, 2, "one event each");
 
-    assert.equal(await reorderLeaveTypes(ctx, boss, [b.id, co.pto, a.id]), false, "the same order again changes nothing");
+    assert.equal(await unwrapped(reorderLeaveTypes(ctx, boss, [b.id, co.pto, a.id])), false, "the same order again changes nothing");
     assert.equal((await companyAudit(t.db, co.companyId, "leave_type.reordered")).length, 2);
   });
 
@@ -295,17 +295,17 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
     const { boss } = co.people;
-    const a = await createLeaveType(ctx, boss, leaveType({ code: "A", name: "A" }));
+    const a = await unwrapped(createLeaveType(ctx, boss, leaveType({ code: "A", name: "A" })));
     const order = async () => (await listLeaveTypesForAdmin(ctx, boss)).map((lt) => lt.code);
     const before = await order();
     // The list changed since the page loaded: one missing, an archived one, an unknown one.
-    await rejectsWith(reorderLeaveTypes(ctx, boss, [a.id]), "conflict");
-    await rejectsWith(reorderLeaveTypes(ctx, boss, [a.id, co.pto, co.archived]), "conflict");
-    await rejectsWith(reorderLeaveTypes(ctx, boss, [a.id, co.pto, "00000000-0000-4000-8000-000000000000"]), "conflict");
+    await rejectsWith(unwrapped(reorderLeaveTypes(ctx, boss, [a.id])), "conflict");
+    await rejectsWith(unwrapped(reorderLeaveTypes(ctx, boss, [a.id, co.pto, co.archived])), "conflict");
+    await rejectsWith(unwrapped(reorderLeaveTypes(ctx, boss, [a.id, co.pto, "00000000-0000-4000-8000-000000000000"])), "conflict");
     // Not a list of distinct ids.
-    await rejectsWith(reorderLeaveTypes(ctx, boss, [a.id, a.id]), "invalid_input");
-    await rejectsWith(reorderLeaveTypes(ctx, boss, [a.id, "not-an-id"]), "invalid_input");
-    await rejectsWith(reorderLeaveTypes(ctx, boss, []), "invalid_input");
+    await rejectsWith(unwrapped(reorderLeaveTypes(ctx, boss, [a.id, a.id])), "invalid_input");
+    await rejectsWith(unwrapped(reorderLeaveTypes(ctx, boss, [a.id, "not-an-id"])), "invalid_input");
+    await rejectsWith(unwrapped(reorderLeaveTypes(ctx, boss, [])), "invalid_input");
     assert.deepEqual(await order(), before);
     assert.deepEqual(await companyAudit(t.db, co.companyId, "leave_type.reordered"), []);
   });
@@ -314,13 +314,13 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const co = await seedCompany(t.db, { boss: { role: "admin" }, emp: {} });
     const other = await seedCompany(t.db, { theirs: { role: "admin" } });
     const ctx = createTestContext(t.db);
-    await rejectsWith(createLeaveType(ctx, co.people.emp, leaveType()), "forbidden");
+    await rejectsWith(unwrapped(createLeaveType(ctx, co.people.emp, leaveType())), "forbidden");
     await rejectsWith(listLeaveTypesForAdmin(ctx, co.people.emp), "forbidden");
     await rejectsWith(getLeaveTypeForAdmin(ctx, co.people.boss, other.pto), "not_found");
-    await rejectsWith(updateLeaveType(ctx, co.people.boss, other.pto, leaveType()), "not_found");
-    await rejectsWith(setLeaveTypeArchived(ctx, co.people.boss, other.pto, true), "not_found");
-    await rejectsWith(reorderLeaveTypes(ctx, co.people.emp, [co.pto]), "forbidden");
-    await rejectsWith(reorderLeaveTypes(ctx, co.people.boss, [other.pto]), "conflict");
+    await rejectsWith(unwrapped(updateLeaveType(ctx, co.people.boss, other.pto, leaveType())), "not_found");
+    await rejectsWith(unwrapped(setLeaveTypeArchived(ctx, co.people.boss, other.pto, true)), "not_found");
+    await rejectsWith(unwrapped(reorderLeaveTypes(ctx, co.people.emp, [co.pto])), "forbidden");
+    await rejectsWith(unwrapped(reorderLeaveTypes(ctx, co.people.boss, [other.pto])), "conflict");
     assert.deepEqual(await companyAudit(t.db, co.companyId), []);
   });
 
@@ -336,16 +336,16 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     }));
     assert.deepEqual(await requestDaysOf(t.db, request.id), [{ year: 2026, days: 5 }]);
 
-    const { holiday: xmas, recount } = await addHoliday(ctx, boss, { date: "2026-12-25", name: " Christmas " });
+    const { holiday: xmas, recount } = await unwrapped(addHoliday(ctx, boss, { date: "2026-12-25", name: " Christmas " }));
     assert.equal(xmas.name, "Christmas");
     assert.deepEqual(recount, { recounted: 1, nowFree: 0, overdrawn: [] });
-    await rejectsWith(addHoliday(ctx, boss, { date: "2026-12-25", name: "Again" }), "already_exists");
-    await rejectsWith(addHoliday(ctx, boss, { date: "2026-02-30", name: "Nope" }), "invalid_input");
+    await rejectsWith(unwrapped(addHoliday(ctx, boss, { date: "2026-12-25", name: "Again" })), "already_exists");
+    await rejectsWith(unwrapped(addHoliday(ctx, boss, { date: "2026-02-30", name: "Nope" })), "invalid_input");
     assert.deepEqual(await requestDaysOf(t.db, request.id), [{ year: 2026, days: 4 }], "Christmas no longer counts");
 
-    await renameHoliday(ctx, boss, xmas.id, "Christmas Day");
+    await unwrapped(renameHoliday(ctx, boss, xmas.id, "Christmas Day"));
     assert.deepEqual(await requestDaysOf(t.db, request.id), [{ year: 2026, days: 4 }], "a rename changes no count");
-    assert.deepEqual(await deleteHoliday(ctx, boss, xmas.id), { recounted: 1, nowFree: 0, overdrawn: [] });
+    assert.deepEqual(await unwrapped(deleteHoliday(ctx, boss, xmas.id)), { recounted: 1, nowFree: 0, overdrawn: [] });
     assert.deepEqual(await requestDaysOf(t.db, request.id), [{ year: 2026, days: 5 }], "deleting it counts the day again");
     assert.deepEqual(
       (await listHolidaysForAdmin(ctx, boss, 2026)).holidays.map((h) => h.date),
@@ -386,13 +386,13 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
       { year: 2026, days: 9 },
       { year: 2027, days: 1 },
     ]);
-    const { holiday: xmas } = await addHoliday(ctx, boss, { date: "2026-12-25", name: "Christmas" });
+    const { holiday: xmas } = await unwrapped(addHoliday(ctx, boss, { date: "2026-12-25", name: "Christmas" }));
 
-    const { added, skipped, recount } = await addHolidayRange(ctx, boss, {
+    const { added, skipped, recount } = await unwrapped(addHolidayRange(ctx, boss, {
       startDate: "2026-12-21",
       endDate: "2027-01-03",
       name: " Winter shutdown ",
-    });
+    }));
     assert.equal(added.length, 13, "fourteen days, Christmas already taken");
     assert.deepEqual(skipped, ["2026-12-25"]);
     assert.ok(added.every((h) => h.name === "Winter shutdown"));
@@ -401,20 +401,20 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     assert.equal((await companyAudit(t.db, co.companyId, "holiday.created")).length, 14);
     assert.equal((await companyEvents(t.db, co.companyId, "holiday.created")).length, 14);
 
-    await rejectsWith(addHolidayRange(ctx, boss, { startDate: "2026-12-24", endDate: "2026-12-26", name: "Again" }), "already_exists");
-    await rejectsWith(addHolidayRange(ctx, boss, { startDate: "2026-12-26", endDate: "2026-12-24", name: "Back" }), "invalid_input");
-    await rejectsWith(addHolidayRange(ctx, boss, { startDate: "2026-01-01", endDate: "2026-03-01", name: "Long" }), "invalid_input");
-    await rejectsWith(addHolidayRange(ctx, ana, { startDate: "2026-12-01", endDate: "2026-12-02", name: "Mine" }), "forbidden");
+    await rejectsWith(unwrapped(addHolidayRange(ctx, boss, { startDate: "2026-12-24", endDate: "2026-12-26", name: "Again" })), "already_exists");
+    await rejectsWith(unwrapped(addHolidayRange(ctx, boss, { startDate: "2026-12-26", endDate: "2026-12-24", name: "Back" })), "invalid_input");
+    await rejectsWith(unwrapped(addHolidayRange(ctx, boss, { startDate: "2026-01-01", endDate: "2026-03-01", name: "Long" })), "invalid_input");
+    await rejectsWith(unwrapped(addHolidayRange(ctx, ana, { startDate: "2026-12-01", endDate: "2026-12-02", name: "Mine" })), "forbidden");
 
     const ids = added.map((h) => h.id);
-    const renamed = await renameHolidays(ctx, boss, ids, "Year-end break");
+    const renamed = await unwrapped(renameHolidays(ctx, boss, ids, "Year-end break"));
     assert.ok(renamed.every((h) => h.name === "Year-end break"));
     assert.equal((await companyAudit(t.db, co.companyId, "holiday.renamed")).length, 13);
-    await rejectsWith(renameHolidays(ctx, boss, [...ids, ZERO_UUID], "Nope"), "not_found");
-    await rejectsWith(deleteHolidays(ctx, boss, [...ids, ZERO_UUID]), "not_found");
+    await rejectsWith(unwrapped(renameHolidays(ctx, boss, [...ids, ZERO_UUID], "Nope")), "not_found");
+    await rejectsWith(unwrapped(deleteHolidays(ctx, boss, [...ids, ZERO_UUID])), "not_found");
     assert.equal((await listHolidaysForAdmin(ctx, boss, 2026)).holidays.length, 12, "Thanksgiving, Christmas, and ten shutdown days in 2026");
 
-    const after = await deleteHolidays(ctx, boss, ids);
+    const after = await unwrapped(deleteHolidays(ctx, boss, ids));
     assert.deepEqual(after, { recounted: 1, nowFree: 0, overdrawn: [] });
     assert.deepEqual(
       await requestDaysOf(t.db, request.id),
@@ -435,9 +435,9 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const co = await seedCompany(t.db, { boss: { role: "admin" } });
     const ctx = createTestContext(t.db);
     // The fixture already has 2026-11-26 ("Thanksgiving").
-    const { added } = await addUsFederalHolidays(ctx, co.people.boss, 2026);
+    const { added } = await unwrapped(addUsFederalHolidays(ctx, co.people.boss, 2026));
     assert.equal(added.length, 10);
-    assert.deepEqual(await addUsFederalHolidays(ctx, co.people.boss, 2026), {
+    assert.deepEqual(await unwrapped(addUsFederalHolidays(ctx, co.people.boss, 2026)), {
       added: [],
       recount: { recounted: 0, nowFree: 0, overdrawn: [] },
     });
@@ -453,12 +453,12 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const co = await seedCompany(t.db, { boss: { role: "admin" }, emp: {} });
     const other = await seedCompany(t.db, { theirs: { role: "admin" } });
     const ctx = createTestContext(t.db);
-    const { holiday: theirs } = await addHoliday(ctx, other.people.theirs, { date: "2026-12-24", name: "Eve" });
-    await rejectsWith(addHoliday(ctx, co.people.emp, { date: "2026-12-24", name: "Eve" }), "forbidden");
-    await rejectsWith(addUsFederalHolidays(ctx, co.people.emp, 2026), "forbidden");
-    await rejectsWith(renameHoliday(ctx, co.people.boss, theirs.id, "Mine"), "not_found");
-    await rejectsWith(deleteHoliday(ctx, co.people.boss, theirs.id), "not_found");
-    await rejectsWith(deleteHoliday(ctx, co.people.boss, ZERO_UUID), "not_found");
+    const { holiday: theirs } = await unwrapped(addHoliday(ctx, other.people.theirs, { date: "2026-12-24", name: "Eve" }));
+    await rejectsWith(unwrapped(addHoliday(ctx, co.people.emp, { date: "2026-12-24", name: "Eve" })), "forbidden");
+    await rejectsWith(unwrapped(addUsFederalHolidays(ctx, co.people.emp, 2026)), "forbidden");
+    await rejectsWith(unwrapped(renameHoliday(ctx, co.people.boss, theirs.id, "Mine")), "not_found");
+    await rejectsWith(unwrapped(deleteHoliday(ctx, co.people.boss, theirs.id)), "not_found");
+    await rejectsWith(unwrapped(deleteHoliday(ctx, co.people.boss, ZERO_UUID)), "not_found");
     assert.deepEqual(await companyAudit(t.db, co.companyId), []);
   });
 
@@ -476,20 +476,20 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
       endDate: "2026-11-22",
       dayPortion: "full",
     }));
-    const { company: saved, recount } = await updateCompanySettings(ctx, boss, {
+    const { company: saved, recount } = await unwrapped(updateCompanySettings(ctx, boss, {
       name: " Acme  Inc ",
       timezone: "Europe/Warsaw",
       workingDays: [6, 1, 2, 3, 4, 5],
       allowancePolicy: "annual_calendar_year",
-    });
+    }));
     assert.deepEqual([saved.name, saved.timezone, saved.workingDays], ["Acme Inc", "Europe/Warsaw", [1, 2, 3, 4, 5, 6]]);
     assert.deepEqual(recount, { recounted: 1, nowFree: 0, overdrawn: [] });
-    const same = await updateCompanySettings(ctx, boss, {
+    const same = await unwrapped(updateCompanySettings(ctx, boss, {
       name: "Acme Inc",
       timezone: "Europe/Warsaw",
       workingDays: [1, 2, 3, 4, 5, 6],
       allowancePolicy: "annual_calendar_year",
-    });
+    }));
     assert.deepEqual(same.recount, { recounted: 0, nowFree: 0, overdrawn: [] });
 
     const after = await unwrapped(submitLeaveRequest(ctx, ana, {
@@ -528,11 +528,11 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const co = await seedCompany(t.db, { boss: { role: "admin" }, mgr: { role: "manager" } });
     const ctx = createTestContext(t.db);
     const good = { name: "Acme", timezone: "UTC", workingDays: [1, 2, 3, 4, 5], allowancePolicy: "annual_calendar_year" };
-    await rejectsWith(updateCompanySettings(ctx, co.people.mgr, good), "forbidden");
+    await rejectsWith(unwrapped(updateCompanySettings(ctx, co.people.mgr, good)), "forbidden");
     await rejectsWith(getCompanySettings(ctx, co.people.mgr), "forbidden");
-    await rejectsWith(updateCompanySettings(ctx, co.people.boss, { ...good, timezone: "Mars/Base" }), "invalid_input");
-    await rejectsWith(updateCompanySettings(ctx, co.people.boss, { ...good, workingDays: [] }), "invalid_input");
-    await rejectsWith(updateCompanySettings(ctx, co.people.boss, { ...good, allowancePolicy: "monthly_accrual" }), "invalid_input");
+    await rejectsWith(unwrapped(updateCompanySettings(ctx, co.people.boss, { ...good, timezone: "Mars/Base" })), "invalid_input");
+    await rejectsWith(unwrapped(updateCompanySettings(ctx, co.people.boss, { ...good, workingDays: [] })), "invalid_input");
+    await rejectsWith(unwrapped(updateCompanySettings(ctx, co.people.boss, { ...good, allowancePolicy: "monthly_accrual" })), "invalid_input");
     assert.deepEqual(await companyAudit(t.db, co.companyId), []);
   });
 
@@ -542,9 +542,9 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     const boss = co.people.boss;
     assert.deepEqual(await getAppearance(ctx), { theme: "classic", accentColor: null, corners: "theme", requestStyle: "form", layout: "standard" });
 
-    const saved = await updateCompanyAppearance(ctx, boss, { theme: "cobalt", accentColor: "#F2A900", corners: "square" });
+    const saved = await unwrapped(updateCompanyAppearance(ctx, boss, { theme: "cobalt", accentColor: "#F2A900", corners: "square" }));
     assert.deepEqual([saved.theme, saved.accentColor, saved.corners], ["cobalt", "#f2a900", "square"]);
-    await updateCompanyAppearance(ctx, boss, { theme: "cobalt", accentColor: "#f2a900", corners: "square" });
+    await unwrapped(updateCompanyAppearance(ctx, boss, { theme: "cobalt", accentColor: "#f2a900", corners: "square" }));
 
     const audit = await companyAudit(t.db, co.companyId, "company.");
     assert.equal(audit.length, 1, "saving the same look records nothing");
@@ -560,24 +560,24 @@ describe("admin: departments, leave types, holidays and company", { skip }, () =
     assert.equal(events.length, 1);
     assert.equal((at(events, 0).payload as { accentColor: string }).accentColor, "#f2a900");
 
-    const sentence = await updateCompanyAppearance(ctx, boss, { theme: "cobalt", accentColor: "#f2a900", corners: "square", requestStyle: "sentence" });
+    const sentence = await unwrapped(updateCompanyAppearance(ctx, boss, { theme: "cobalt", accentColor: "#f2a900", corners: "square", requestStyle: "sentence" }));
     assert.equal(sentence.requestStyle, "sentence");
-    const compact = await updateCompanyAppearance(ctx, boss, { theme: "cobalt", accentColor: "#f2a900", corners: "square", requestStyle: "sentence", layout: "compact" });
+    const compact = await unwrapped(updateCompanyAppearance(ctx, boss, { theme: "cobalt", accentColor: "#f2a900", corners: "square", requestStyle: "sentence", layout: "compact" }));
     assert.equal(compact.layout, "compact");
     assert.equal((at(await companyEvents(t.db, co.companyId, "company."), 1).payload as { requestStyle: string }).requestStyle, "sentence");
 
-    const plain = await updateCompanyAppearance(ctx, boss, { theme: "plum", accentColor: "", corners: "theme" });
+    const plain = await unwrapped(updateCompanyAppearance(ctx, boss, { theme: "plum", accentColor: "", corners: "theme" }));
     assert.equal(plain.accentColor, null, "a blank accent goes back to the theme's own");
   });
 
   test("appearance: bad values and non-admins are refused, nothing written", async () => {
     const co = await seedCompany(t.db, { boss: { role: "admin" }, mgr: { role: "manager" } });
     const ctx = createTestContext(t.db);
-    await rejectsWith(updateCompanyAppearance(ctx, co.people.mgr, { theme: "cobalt", corners: "theme" }), "forbidden");
-    await rejectsWith(updateCompanyAppearance(ctx, co.people.boss, { theme: "neon", corners: "theme" }), "invalid_input");
-    await rejectsWith(updateCompanyAppearance(ctx, co.people.boss, { theme: "cobalt", corners: "theme", accentColor: "blue" }), "invalid_input");
-    await rejectsWith(updateCompanyAppearance(ctx, co.people.boss, { theme: "cobalt", corners: "theme", requestStyle: "wizard" }), "invalid_input");
-    await rejectsWith(updateCompanyAppearance(ctx, co.people.boss, { theme: "cobalt", corners: "theme", layout: "sideways" }), "invalid_input");
+    await rejectsWith(unwrapped(updateCompanyAppearance(ctx, co.people.mgr, { theme: "cobalt", corners: "theme" })), "forbidden");
+    await rejectsWith(unwrapped(updateCompanyAppearance(ctx, co.people.boss, { theme: "neon", corners: "theme" })), "invalid_input");
+    await rejectsWith(unwrapped(updateCompanyAppearance(ctx, co.people.boss, { theme: "cobalt", corners: "theme", accentColor: "blue" })), "invalid_input");
+    await rejectsWith(unwrapped(updateCompanyAppearance(ctx, co.people.boss, { theme: "cobalt", corners: "theme", requestStyle: "wizard" })), "invalid_input");
+    await rejectsWith(unwrapped(updateCompanyAppearance(ctx, co.people.boss, { theme: "cobalt", corners: "theme", layout: "sideways" })), "invalid_input");
     assert.deepEqual(await companyAudit(t.db, co.companyId), []);
   });
 });

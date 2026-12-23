@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { map } from "@/shared/lib/result";
 import { NOTE_MAX_LENGTH } from "@/modules/leave/domain";
 import { setAllowanceOverride } from "@/modules/balances";
 import type { FormState } from "@/components/forms/form-state";
@@ -24,8 +25,9 @@ export async function allowanceAction(_prev: FormState, formData: FormData): Pro
     formData,
     allowanceSchema,
     async (ctx, actor, input) => {
-      const { changed } = await setAllowanceOverride(ctx, actor, input);
-      return changed ? "Saved." : "Those are already the amounts, so nothing changed and nothing was recorded.";
+      return map(await setAllowanceOverride(ctx, actor, input), ({ changed }) =>
+        changed ? "Saved." : "Those are already the amounts, so nothing changed and nothing was recorded.",
+      );
     },
     {
       ...PERSON_MESSAGES,

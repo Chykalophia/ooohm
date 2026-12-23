@@ -21,6 +21,7 @@ import { deletePerson } from "@/modules/people";
 import { deactivatePerson } from "@/modules/people";
 import { createTestContext, skip } from "./harness";
 import { firstRow } from "../support/rows";
+import { unwrapped } from "../support/unwrapped";
 
 const SEED_EMAIL = "founder@example.org";
 const TSX = path.resolve("node_modules/.bin/tsx");
@@ -91,8 +92,8 @@ describe("pnpm db:seed", { skip }, () => {
       const actor = toActor(second);
       assert.ok(actor);
       const ctx = createTestContext(db);
-      await deactivatePerson(ctx, actor, founder.id);
-      const outcome = await deletePerson(ctx, actor, founder.id, { mode: "records_kept", confirmName: founder.name });
+      await unwrapped(deactivatePerson(ctx, actor, founder.id));
+      const outcome = await unwrapped(deletePerson(ctx, actor, founder.id, { mode: "records_kept", confirmName: founder.name }));
       assert.equal(outcome.outcome, "deleted");
       const row = firstRow(await db.select().from(schema.user).where(eq(schema.user.id, founder.id)));
       assert.equal(row.email, tombstoneEmail(founder.id), "the founder's address is gone");

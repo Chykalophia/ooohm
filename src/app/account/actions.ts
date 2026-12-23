@@ -37,8 +37,7 @@ export async function setColorModeAction(_prev: FormState, formData: FormData): 
     formData,
     colorModeSchema,
     async (ctx, actor, { colorMode }) => {
-      await setColorMode(ctx, actor, colorMode);
-      return "Saved.";
+      return map(await setColorMode(ctx, actor, colorMode), () => "Saved.");
     },
     { messages: { forbidden: ACCOUNT_LOCKED_MESSAGE } },
   );

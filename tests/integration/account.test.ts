@@ -8,6 +8,7 @@ import { rejectsWith } from "./assertions";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { at, firstRow } from "../support/rows";
+import { unwrapped } from "../support/unwrapped";
 
 describe("your account", { skip }, () => {
   let t: TestDatabase;
@@ -82,12 +83,12 @@ describe("your account", { skip }, () => {
       firstRow(await t.db.select({ mode: schema.user.colorMode }).from(schema.user).where(eq(schema.user.id, id))).mode;
 
     assert.equal(await modeOf(co.people.ana.id), "light", "the default");
-    await setColorMode(ctx, co.people.ana, "dark");
+    await unwrapped(setColorMode(ctx, co.people.ana, "dark"));
     assert.deepEqual(
       [await modeOf(co.people.ana.id), await modeOf(co.people.bo.id), await modeOf(other.people.cy.id)],
       ["dark", "light", "light"],
     );
-    await setColorMode(ctx, co.people.ana, "system");
+    await unwrapped(setColorMode(ctx, co.people.ana, "system"));
     assert.equal(await modeOf(co.people.ana.id), "system");
 
     assert.deepEqual(await companyAudit(t.db, co.companyId), [], "a display preference is not audited");
@@ -98,8 +99,8 @@ describe("your account", { skip }, () => {
     const co = await seedCompany(t.db, { ana: {}, gone: { isActive: false } });
     const other = await seedCompany(t.db, { cy: {} });
     const ctx = createTestContext(t.db);
-    await rejectsWith(setColorMode(ctx, co.people.gone, "dark"), "forbidden");
-    await rejectsWith(setColorMode(ctx, { ...co.people.ana, companyId: other.companyId }, "dark"), "forbidden");
+    await rejectsWith(unwrapped(setColorMode(ctx, co.people.gone, "dark")), "forbidden");
+    await rejectsWith(unwrapped(setColorMode(ctx, { ...co.people.ana, companyId: other.companyId }, "dark")), "forbidden");
     const rows = await t.db.select({ mode: schema.user.colorMode }).from(schema.user).where(eq(schema.user.companyId, co.companyId));
     assert.deepEqual(
       rows.map((r) => r.mode),

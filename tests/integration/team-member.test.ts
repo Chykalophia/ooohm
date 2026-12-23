@@ -9,6 +9,7 @@ import { getTeamMember } from "@/modules/people";
 import { seedCompany } from "./fixtures";
 import { firstRow } from "../support/rows";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
+import { unwrapped } from "../support/unwrapped";
 
 // The test clock is 2026-11-01 15:00 UTC: Nov 1 in Chicago.
 
@@ -106,7 +107,7 @@ describe("team member page", { skip }, () => {
     assert.ok(before.balances && before.balances.items.length > 0, "and the balances");
 
     const company = firstRow(await t.db.select().from(schema.companies).where(eq(schema.companies.id, co.companyId)));
-    await updateCompanySettings(ctx, co.people.boss, { ...company, managersSeeDetails: false });
+    await unwrapped(updateCompanySettings(ctx, co.people.boss, { ...company, managersSeeDetails: false }));
 
     const after = await getTeamMember(ctx, co.people.mo, co.people.ana.id);
     assert.equal(after.showDetails, false);

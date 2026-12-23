@@ -14,6 +14,7 @@ import { getTeamMember } from "@/modules/people";
 import { companyAudit, companyEvents, seedCompany } from "./fixtures";
 import { createTestContext, createTestDatabase, skip, type TestDatabase } from "./harness";
 import { firstRow, take } from "../support/rows";
+import { unwrapped } from "../support/unwrapped";
 
 // The test clock is 2026-11-01 15:00 UTC, so "this month" is 2026-11.
 
@@ -77,7 +78,7 @@ describe("department scoping: people see only their departments", { skip }, () =
     const ctx = createTestContext(t.db);
     async function setScoping(departmentScoping: boolean) {
       const { company } = await getCompanySettings(ctx, p.boss);
-      await updateCompanySettings(ctx, p.boss, { ...company, departmentScoping });
+      await unwrapped(updateCompanySettings(ctx, p.boss, { ...company, departmentScoping }));
     }
     return { co, p, ctx, dev, creative, setScoping };
   }
@@ -104,7 +105,7 @@ describe("department scoping: people see only their departments", { skip }, () =
     const event = firstRow(await companyEvents(t.db, co.companyId, "company.updated"));
     assert.equal((event.payload as { departmentScoping: boolean }).departmentScoping, true);
     const { company } = await getCompanySettings(ctx, p.boss);
-    await assert.rejects(updateCompanySettings(ctx, p.mo, { ...company, departmentScoping: false }), (e) => isDomainError(e, "forbidden"));
+    await assert.rejects(unwrapped(updateCompanySettings(ctx, p.mo, { ...company, departmentScoping: false })), (e) => isDomainError(e, "forbidden"));
   });
 
   test("on: Who's out shows managers and employees only their departments and reports; admins still see everyone", async () => {
@@ -161,7 +162,7 @@ describe("department scoping: people see only their departments", { skip }, () =
 
   test("on: a team calendar link follows its owner's departments, and a move reaches it at once", async () => {
     const { p, ctx, creative, setScoping } = await seeded();
-    const { token } = await issueCalendarFeed(ctx, p.dan, "team");
+    const { token } = await unwrapped(issueCalendarFeed(ctx, p.dan, "team"));
     const people = async () => {
       const feed = await renderCalendarFeed(ctx, token);
       assert.ok(feed);

@@ -68,11 +68,11 @@ Check it afterwards with `gh api repos/Chykalophia/ooohm/rulesets/26378374 --jq 
 | --- | --- | --- |
 | 0001 | Modular monolith, Tier 3 for leave, approvals, balances | **Built as described.** 13 modules in `src/modules`, each with a README and `index.ts`. |
 | 0002 | Manual composition root; `ids` on `ServiceContext`; a factory per Tier 3 module in `runtime.ts` | **Built differently.** `ServiceContext` and `ids` exist; there are no per-module factories (`leaveModule(ctx)`): use cases build their Drizzle adapters themselves. |
-| 0003 | Use cases return `ServiceResult`; the throw path is removed in A8 | **Partly built.** 6 use cases return it (submit, cancel, add for, remove for, decide, rename self); the rest still throw `DomainError`, and the action pipeline and API handler still accept both. This PR brands results so only `ok()`/`err()` values unwrap. |
+| 0003 | Use cases return `ServiceResult`; the throw path is removed in A8 | **Built for the pipeline.** Every use case a server action or `/api/v1` route calls returns it (66 application functions do), the action pipeline and API handler accept only a `ServiceResult`, so the throw path is gone, and an architecture test checks that each of those use cases returns its refusals as `err`. Reads pages call directly, the leave preview, jobs and Tier 3 domain functions still throw (ADR-0003 amendment). |
 | 0005 | Identity in `src/server/identity/`; `cookieCache` off and pinned by a test; every action guarded | **Built differently.** `requireActor`/`currentUser` stay in `src/lib/auth.ts`. `cookieCache` is off; this PR adds the test that pins it (`tests/unit/auth-config.test.ts`). Actions are guarded (F6, tightened here). |
 | 0007 | Keep `node:test`; RTL component tests; Playwright; fakes plus shared contract suites | **Built as described.** Contract suites run on the fake and on Drizzle for the allowance store and the approval context reader. |
 | 0008 | No client data library; `useLeavePreview` in `modules/leave/ui` | **Built as described.** |
-| 0009 | Module template; `index.ts` exports use cases, queries, DTOs, policies, never rows | **Built differently.** The folders exist, but each `index.ts` re-exports whole application files (`export *`), use cases return row types such as `LeaveRequestRow`, and F11's check (`no-rows-exported.test.ts`) was never written. No `src/shared/ui`: the UI kit stays in `src/components`. |
+| 0009 | Module template; `index.ts` exports use cases, queries, DTOs, policies, never rows | **Built differently.** The folders exist, but each `index.ts` re-exports whole application files (`export *`), use cases return row types such as `LeaveRequestRow`, and F11's check (`no-rows-exported.test.ts`) came only in A8, with a baseline (section 4). No `src/shared/ui`: the UI kit stays in `src/components`. |
 | 0010 | Tier 3 aggregates return the events they raise; every outbox write through `recordChange` | **Built differently.** Every outbox write does go through `recordChange`; aggregates do not return events (use cases build them). Leave event payloads are pinned by `tests/unit/modules/leave/events.contract.test.ts`. |
 | 0011 | CI fails on schema drift; a scheduled live comparison against Neon | **Partly built.** This PR adds `pnpm db:check-drift` to CI (it was missing, and `pnpm db:generate` itself failed since `schema.ts` became server-only). The scheduled `pg_dump` comparison against Neon is not built. |
 | 0012 | CI on every PR, required on `main`; baselines that shrink to empty | **Built, except "required".** CI runs everything listed and all three baselines are empty. Requiring it is item 1. |
@@ -136,13 +136,68 @@ After step 5, migrations need the direct connection (they refuse the pooler), wh
 
 Found while closing the handoff's list; none blocks production.
 
-- **Use cases returning `ServiceResult`** (exit criterion, ADR-0003): 6 do. Moving the rest, then removing the
-  pipeline's throw path, is its own series of PRs, module by module.
-- **No rows from `index.ts`** (F11, ADR-0009): the check does not exist, and modules export row types. Needs DTOs per
-  module first.
-- **Live schema drift** (F15, ADR-0011): the scheduled comparison against Neon is not built.
+- **Use cases returning `ServiceResult`** (exit criterion, ADR-0003): every one the pipeline and the API call (66 application functions do),
+  and the pipeline's throw path is removed. Left throwing: reads pages call directly, the leave preview, jobs and
+  Tier 3 domain functions.
+- **No rows from `index.ts`** (F11, ADR-0009): `tests/architecture/no-rows-exported.test.ts` checks every module
+  entry against `.no-rows-exported-known.json` (135 entries). Holidays, integrations' `index.ts` and balances'
+  `index.ts` are clean; the leave, approvals and audit use cases still carry `LeaveRequestRow`, organisation and people
+  their rows, and the `read-model.ts` entries their repository functions. Shrink it module by module with DTOs.
+- **Live schema drift** (F15, ADR-0011): built (`.github/workflows/live-drift.yml`, weekly). It skips with a notice
+  until its read-only login and secret exist: section 5.
 - **RLS policies compare `company_id::text`** (review low, left as is): comparing as uuid would not make the policies
   use an index, because each policy is `company_id = … OR app.cross_company <> ''`, and an `OR` with a non-column arm
   cannot be an index condition. Reads already filter on `company_id` themselves, which is what uses the index, so the
   change would save only a per-row cast. A malformed `app.company_id` already fails closed (no rows, no error); this PR
   adds a test for that.
+
+## 5. Neon: a login for the live schema drift check
+
+`.github/workflows/live-drift.yml` (F15, ADR-0011) compares production's schema every Monday at 06:00 UTC with what
+the committed migrations build, and fails on any difference. It reads production with its own login, which has no
+rights on any table: it only connects and reads the system catalogs, where Postgres keeps the schema. Until the
+secret below exists, each run posts a notice ("Live schema drift skipped") and passes.
+
+Not `pg_dump --schema-only`: pg_dump locks every table it dumps, and that lock needs `SELECT` on each one, so a
+pg_dump login could read every row in production. This was checked locally on 2026-12-22: a login with `CONNECT`,
+`USAGE` on both schemas and nothing else was refused by pg_dump (`permission denied for table`), while the check's
+own script, as a login with only `CONNECT` (no `USAGE` on any schema, row-level security forced on the protected
+tables), described the whole schema and could not read a single row.
+
+1. **Create the login as the owner, with SQL.** In the Neon SQL editor, signed in as `neondb_owner`, run (a long
+   random password: Neon refuses weak ones, and letters and digits keep it URL-safe, e.g. `openssl rand -hex 24`):
+
+   ```sql
+   CREATE ROLE ooohm_schema_read LOGIN PASSWORD '<url-safe password>';
+   GRANT CONNECT ON DATABASE neondb TO ooohm_schema_read;
+   ```
+
+   Nothing else: no `USAGE` on a schema and no table rights (it needs neither). As in section 3, create it with SQL,
+   not in the Neon console, whose roles join `neon_superuser`. Then confirm it is unprivileged and can read no table:
+
+   ```sql
+   SELECT r.rolsuper, r.rolbypassrls,
+          array(SELECT g.rolname FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid WHERE m.member = r.oid) AS member_of,
+          (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname IN ('public', 'drizzle') AND c.relkind IN ('r', 'p', 'v', 'm')
+              AND has_table_privilege(r.oid, c.oid, 'SELECT')) AS readable_tables
+   FROM pg_roles r WHERE r.rolname = 'ooohm_schema_read';
+   ```
+
+   It should say `false`, `false`, `{}`, `0`.
+2. **Add its URL as a repository secret.** In Neon, Connect, pick the role `ooohm_schema_read` and turn connection
+   pooling **off**, so the host has no `-pooler` (the check runs in one transaction on a direct connection). In
+   GitHub: Settings, Secrets and variables, Actions, New repository secret, name `NEON_SCHEMA_READ_URL`, value that
+   URL. Or `gh secret set NEON_SCHEMA_READ_URL`, which asks for the value, so it stays out of your shell history.
+3. **Match the Postgres version.** In the SQL editor run `SHOW server_version;`. If its major version is not 17,
+   change `PG_MAJOR` at the top of `.github/workflows/live-drift.yml` to it (a run against another major fails and
+   says so).
+4. **Run it once.** Actions, "Live schema drift", Run workflow (or `gh workflow run live-drift.yml`). A pass prints
+   "Production's schema matches the committed migrations". A difference fails the run with a diff in the log and the
+   run's summary: `-` lines exist only in the migrations, `+` lines only in production. GitHub emails a failed
+   scheduled run to whoever last changed the workflow's schedule.
+
+What it ignores, on purpose: owners and grants (the migrate step sets them), comments, other schemas (`neon_auth`),
+extensions, and whether row-level security is on (section 3, step 5, switches that; `pnpm db:rls status` reports
+it). A run in the minutes between a merge to `main` and the production deploy's migrations would report the new
+migration as missing; run it again once the deploy is done.

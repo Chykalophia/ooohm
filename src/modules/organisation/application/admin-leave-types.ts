@@ -19,11 +19,12 @@ import type { Transaction } from "@/db/types";
 import type { ServiceContext } from "@/server/context";
 import { lockCompany } from "@/modules/organisation/infrastructure/drizzle-companies.repository";
 import { isUniqueViolation } from "@/db/errors";
+import type { LeaveTypeDto } from "./dto";
+import { toLeaveTypeDto } from "./read-model-queries";
 import {
   findLeaveTypeForAdmin,
   insertLeaveType,
   leaveTypeCodeTaken,
-  type LeaveTypeRow,
   listAllLeaveTypes,
   nextLeaveTypeSortOrder,
   updateLeaveType as updateLeaveTypeRow,
@@ -33,10 +34,8 @@ import { inTransaction } from "@/modules/notifications";
 import { withCompany } from "@/server/tenant";
 import { attempt, type ServiceResult } from "@/shared/lib/result";
 
-export type { LeaveTypeRow };
-
 /** The audited view of a leave type. */
-function snapshot(row: LeaveTypeRow) {
+function snapshot(row: LeaveTypeDto) {
   return {
     name: row.name,
     code: row.code,
@@ -51,12 +50,18 @@ function snapshot(row: LeaveTypeRow) {
   };
 }
 
-function payload(row: LeaveTypeRow): Unattributed<LeaveTypeEventPayload> {
+function payload(row: LeaveTypeDto): Unattributed<LeaveTypeEventPayload> {
   return { leaveTypeId: row.id, ...snapshot(row) };
 }
 
 /** Records a leave type change: its audit row and its `leave_type.*` event. */
-export async function recordLeaveTypeChange(tx: Transaction, actor: Actor, type: AdminEventType, before: LeaveTypeRow | null, after: LeaveTypeRow) {
+export async function recordLeaveTypeChange(
+  tx: Transaction,
+  actor: Actor,
+  type: AdminEventType,
+  before: LeaveTypeDto | null,
+  after: LeaveTypeDto,
+): Promise<void> {
   await recordAdminChange(tx, actor, {
     type,
     entityType: "leave_type",
@@ -82,21 +87,21 @@ async function uniqueCode<T>(work: () => Promise<T>): Promise<T> {
  *
  * @throws DomainError `forbidden` for a non-admin.
  */
-export async function listLeaveTypesForAdmin(ctx: ServiceContext, actor: Actor): Promise<LeaveTypeRow[]> {
+export async function listLeaveTypesForAdmin(ctx: ServiceContext, actor: Actor): Promise<LeaveTypeDto[]> {
   return withCompany(ctx, actor.companyId, async (ctx) => {
     assertCanAdminister(actor);
-    return listAllLeaveTypes(ctx.db, actor.companyId);
+    return (await listAllLeaveTypes(ctx.db, actor.companyId)).map(toLeaveTypeDto);
   });
 }
 
 /** @throws DomainError `forbidden` or `not_found`. */
-export async function getLeaveTypeForAdmin(ctx: ServiceContext, actor: Actor, id: string): Promise<LeaveTypeRow> {
+export async function getLeaveTypeForAdmin(ctx: ServiceContext, actor: Actor, id: string): Promise<LeaveTypeDto> {
   return withCompany(ctx, actor.companyId, async (ctx) => {
     assertCanAdminister(actor);
     if (!isUuid(id)) throw new DomainError("not_found");
     const row = await findLeaveTypeForAdmin(ctx.db, actor.companyId, id);
     if (!row) throw new DomainError("not_found");
-    return row;
+    return toLeaveTypeDto(row);
   });
 }
 
@@ -105,11 +110,11 @@ export async function getLeaveTypeForAdmin(ctx: ServiceContext, actor: Actor, id
  *
  * Refused (as an `err`) with `forbidden`, `no_company`, `invalid_input`, or `already_exists` (the code is taken).
  */
-export function createLeaveType(ctx: ServiceContext, actor: Actor, input: LeaveTypeSettings): Promise<ServiceResult<LeaveTypeRow>> {
+export function createLeaveType(ctx: ServiceContext, actor: Actor, input: LeaveTypeSettings): Promise<ServiceResult<LeaveTypeDto>> {
   return attempt(() => addLeaveType(ctx, actor, input));
 }
 
-async function addLeaveType(ctx: ServiceContext, actor: Actor, input: LeaveTypeSettings): Promise<LeaveTypeRow> {
+async function addLeaveType(ctx: ServiceContext, actor: Actor, input: LeaveTypeSettings): Promise<LeaveTypeDto> {
   assertCanAdminister(actor);
   const settings = normalizeLeaveTypeSettings(input);
   return uniqueCode(() =>
@@ -119,7 +124,7 @@ async function addLeaveType(ctx: ServiceContext, actor: Actor, input: LeaveTypeS
       await assertActiveAdmin(tx, actor);
       if (await leaveTypeCodeTaken(tx, actor.companyId, settings.code)) throw new DomainError("already_exists");
       const sortOrder = await nextLeaveTypeSortOrder(tx, actor.companyId);
-      const row = await insertLeaveType(tx, { companyId: actor.companyId, sortOrder, ...settings });
+      const row = toLeaveTypeDto(await insertLeaveType(tx, { companyId: actor.companyId, sortOrder, ...settings }));
       await recordLeaveTypeChange(tx, actor, ADMIN_EVENT_TYPES.leaveTypeCreated, null, row);
       return row;
     }),
@@ -133,25 +138,26 @@ async function addLeaveType(ctx: ServiceContext, actor: Actor, input: LeaveTypeS
  * @returns The type after the change (unchanged, with nothing recorded, when nothing differs).
  * Refused (as an `err`) with `forbidden`, `not_found`, `invalid_input`, or `already_exists`.
  */
-export function updateLeaveType(ctx: ServiceContext, actor: Actor, id: string, input: LeaveTypeSettings): Promise<ServiceResult<LeaveTypeRow>> {
+export function updateLeaveType(ctx: ServiceContext, actor: Actor, id: string, input: LeaveTypeSettings): Promise<ServiceResult<LeaveTypeDto>> {
   return attempt(() => changeLeaveType(ctx, actor, id, input));
 }
 
-async function changeLeaveType(ctx: ServiceContext, actor: Actor, id: string, input: LeaveTypeSettings): Promise<LeaveTypeRow> {
+async function changeLeaveType(ctx: ServiceContext, actor: Actor, id: string, input: LeaveTypeSettings): Promise<LeaveTypeDto> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   const settings = normalizeLeaveTypeSettings(input);
   return uniqueCode(() =>
     inTransaction(ctx, actor.companyId, async (tx) => {
       await assertActiveAdmin(tx, actor);
-      const before = await findLeaveTypeForAdmin(tx, actor.companyId, id);
-      if (!before) throw new DomainError("not_found");
+      const beforeRow = await findLeaveTypeForAdmin(tx, actor.companyId, id);
+      if (!beforeRow) throw new DomainError("not_found");
+      const before = toLeaveTypeDto(beforeRow);
       const changed = (Object.keys(settings) as (keyof LeaveTypeSettings)[]).some((k) => settings[k] !== before[k]);
       if (!changed) return before;
       if (settings.code !== before.code && (await leaveTypeCodeTaken(tx, actor.companyId, settings.code, id))) {
         throw new DomainError("already_exists");
       }
-      const after = await updateLeaveTypeRow(tx, actor.companyId, id, settings);
+      const after = toLeaveTypeDto(await updateLeaveTypeRow(tx, actor.companyId, id, settings));
       await recordLeaveTypeChange(tx, actor, ADMIN_EVENT_TYPES.leaveTypeUpdated, before, after);
       return after;
     }),
@@ -166,25 +172,28 @@ async function changeLeaveType(ctx: ServiceContext, actor: Actor, id: string, in
  * @returns The type after the change (unchanged, with nothing recorded, when already so).
  * Refused (as an `err`) with `forbidden`, `no_company`, or `not_found`.
  */
-export function setLeaveTypeArchived(ctx: ServiceContext, actor: Actor, id: string, archived: boolean): Promise<ServiceResult<LeaveTypeRow>> {
+export function setLeaveTypeArchived(ctx: ServiceContext, actor: Actor, id: string, archived: boolean): Promise<ServiceResult<LeaveTypeDto>> {
   return attempt(() => changeLeaveTypeArchived(ctx, actor, id, archived));
 }
 
-async function changeLeaveTypeArchived(ctx: ServiceContext, actor: Actor, id: string, archived: boolean): Promise<LeaveTypeRow> {
+async function changeLeaveTypeArchived(ctx: ServiceContext, actor: Actor, id: string, archived: boolean): Promise<LeaveTypeDto> {
   assertCanAdminister(actor);
   if (!isUuid(id)) throw new DomainError("not_found");
   return inTransaction(ctx, actor.companyId, async (tx) => {
     if (!(await lockCompany(tx, actor.companyId))) throw new DomainError("no_company");
     await assertActiveAdmin(tx, actor);
-    const before = await findLeaveTypeForAdmin(tx, actor.companyId, id);
-    if (!before) throw new DomainError("not_found");
+    const beforeRow = await findLeaveTypeForAdmin(tx, actor.companyId, id);
+    if (!beforeRow) throw new DomainError("not_found");
+    const before = toLeaveTypeDto(beforeRow);
     if ((before.archivedAt !== null) === archived) return before;
-    const after = archived
-      ? await updateLeaveTypeRow(tx, actor.companyId, id, { archivedAt: ctx.now() })
-      : await updateLeaveTypeRow(tx, actor.companyId, id, {
-          archivedAt: null,
-          sortOrder: await nextLeaveTypeSortOrder(tx, actor.companyId),
-        });
+    const after = toLeaveTypeDto(
+      archived
+        ? await updateLeaveTypeRow(tx, actor.companyId, id, { archivedAt: ctx.now() })
+        : await updateLeaveTypeRow(tx, actor.companyId, id, {
+            archivedAt: null,
+            sortOrder: await nextLeaveTypeSortOrder(tx, actor.companyId),
+          }),
+    );
     await recordLeaveTypeChange(tx, actor, archived ? ADMIN_EVENT_TYPES.leaveTypeArchived : ADMIN_EVENT_TYPES.leaveTypeUnarchived, before, after);
     return after;
   });
@@ -219,13 +228,13 @@ async function moveLeaveTypes(ctx: ServiceContext, actor: Actor, order: readonly
     // Serialises reorders, so two at once cannot interleave their renumbering.
     if (!(await lockCompany(tx, actor.companyId))) throw new DomainError("no_company");
     await assertActiveAdmin(tx, actor);
-    const active = new Map((await listAllLeaveTypes(tx, actor.companyId)).filter((t) => t.archivedAt === null).map((t) => [t.id, t]));
+    const active = new Map((await listAllLeaveTypes(tx, actor.companyId)).filter((t) => t.archivedAt === null).map((t) => [t.id, toLeaveTypeDto(t)]));
     if (active.size !== order.length || !order.every((id) => active.has(id))) throw new DomainError("conflict");
     let moved = false;
     for (const [position, id] of order.entries()) {
       const before = active.get(id)!;
       if (before.sortOrder === position) continue;
-      const after = await updateLeaveTypeRow(tx, actor.companyId, id, { sortOrder: position });
+      const after = toLeaveTypeDto(await updateLeaveTypeRow(tx, actor.companyId, id, { sortOrder: position }));
       await recordLeaveTypeChange(tx, actor, ADMIN_EVENT_TYPES.leaveTypeReordered, before, after);
       moved = true;
     }

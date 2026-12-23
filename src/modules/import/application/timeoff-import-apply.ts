@@ -12,7 +12,7 @@ import { IMPORT_AUDIT_ACTIONS, IMPORT_EVENT_TYPES, type ImportCompletedPayload, 
 import type { ImportPlan, PlannedPerson } from "@/modules/import/domain/timeoff-mapping";
 import type { ServiceContext } from "@/server/context";
 import { type AuditEntry, recordChange } from "@/modules/audit/read-model";
-import type { CompanyRow, LeaveTypeRow } from "@/modules/organisation/read-model";
+import type { CompanyDto, LeaveTypeDto } from "@/modules/organisation/read-model";
 import {
   insertAuditEntries,
   insertImportedAccounts,
@@ -92,7 +92,7 @@ export async function writeAllowances(
   companyId: string,
   plan: ImportPlan,
   imported: ImportedPeople,
-  poolRow: LeaveTypeRow | null,
+  poolRow: LeaveTypeDto | null,
   audit: AuditEntry[],
 ) {
   const { excluded, existingByEmail, idOf } = imported;
@@ -220,9 +220,9 @@ export async function writeRequests(
 
 /** What the recarry step needs. */
 export interface RecarryJob {
-  company: CompanyRow;
+  company: CompanyDto;
   imported: ImportedPeople;
-  poolRow: LeaveTypeRow;
+  poolRow: LeaveTypeDto;
   allowancePlan: ImportPlan["allowances"];
   currentYear: number;
   source: ChangeSource;
@@ -370,7 +370,7 @@ export async function recordCompletion(job: CompletionJob): Promise<void> {
 /** The report of a run, before it is committed. */
 export function buildReport(
   input: TimeOffImportInput,
-  c: { company: CompanyRow; created: boolean; source: { userId: string }; plan: ImportPlan; poolRow: LeaveTypeRow | null; counts: ImportCounts; reconciliation: TimeOffImportReport["reconciliation"]; warnings: TimeOffImportReport["warnings"]; conflicts: TimeOffImportReport["conflicts"] },
+  c: { company: CompanyDto; created: boolean; source: { userId: string }; plan: ImportPlan; poolRow: LeaveTypeDto | null; counts: ImportCounts; reconciliation: TimeOffImportReport["reconciliation"]; warnings: TimeOffImportReport["warnings"]; conflicts: TimeOffImportReport["conflicts"] },
 ): TimeOffImportReport {
   const blocked = c.reconciliation.currentYearMismatches > 0 && !input.acceptMismatch;
   const outcome: TimeOffImportReport["outcome"] = !input.apply ? "dry_run" : blocked ? "rolled_back" : "applied";

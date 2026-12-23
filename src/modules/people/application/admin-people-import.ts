@@ -28,7 +28,9 @@ import { countRecentActions } from "@/modules/audit/read-model";
 import { insertDepartment, listDepartments } from "@/modules/organisation/read-model";
 import { isUniqueViolation } from "@/db/errors";
 import { listPendingSelfRouted } from "@/modules/leave/read-model";
-import { emailsInUse, insertPerson, listPeopleNames, type PersonRow } from "@/modules/people/infrastructure/drizzle-users.repository";
+import { emailsInUse, insertPerson, listPeopleNames } from "@/modules/people/infrastructure/drizzle-users.repository";
+import type { PersonDto } from "@/modules/people/application/dto";
+import { toPersonDto } from "@/modules/people/application/queries";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { beginAdminChange, inviteEmail, inviterName, personPayload, personSnapshot } from "@/modules/people/application/admin-people";
 import { rerouteApprovals } from "@/modules/approvals";
@@ -129,20 +131,22 @@ async function createPeople(
   importer: Actor,
   people: readonly PlannedPerson[],
   departmentIds: ReadonlyMap<string, string>,
-): Promise<PersonRow[]> {
+): Promise<PersonDto[]> {
   const ids = new Map(people.map((p) => [p.email, ctx.ids.next()]));
-  const created: PersonRow[] = [];
+  const created: PersonDto[] = [];
   for (const p of people) {
-    const person = await insertPerson(tx, {
-      id: ids.get(p.email)!,
-      companyId: importer.companyId,
-      email: p.email,
-      name: p.name,
-      role: p.role,
-      departmentId: p.department ? (p.department.id ?? departmentIds.get(p.department.name.toLowerCase()) ?? null) : null,
-      managerId: p.manager === null ? null : p.manager.kind === "member" ? p.manager.id : ids.get(p.manager.email)!,
-      canSelfApprove: p.canSelfApprove,
-    });
+    const person = toPersonDto(
+      await insertPerson(tx, {
+        id: ids.get(p.email)!,
+        companyId: importer.companyId,
+        email: p.email,
+        name: p.name,
+        role: p.role,
+        departmentId: p.department ? (p.department.id ?? departmentIds.get(p.department.name.toLowerCase()) ?? null) : null,
+        managerId: p.manager === null ? null : p.manager.kind === "member" ? p.manager.id : ids.get(p.manager.email)!,
+        canSelfApprove: p.canSelfApprove,
+      }),
+    );
     await recordAdminChange(tx, importer, {
       type: ADMIN_EVENT_TYPES.userCreated,
       entityType: "user",

@@ -31,7 +31,7 @@ import { recordChange } from "@/modules/audit/read-model";
 import { findCompany, lockCompany } from "@/modules/organisation/read-model";
 import { isUniqueViolation } from "@/db/errors";
 import { findLeaveTypeByCode } from "@/modules/organisation/read-model";
-import { findPersonByEmail, insertPerson, lockMember, type PersonRow, updatePerson } from "@/modules/people/read-model";
+import { findPersonByEmail, insertPerson, lockMember, type PersonDto, updatePerson } from "@/modules/people/read-model";
 import { assertActiveAdmin } from "@/modules/audit/recording";
 import { writeAllowance } from "@/modules/balances";
 import { inTransaction } from "@/modules/notifications";
@@ -73,7 +73,7 @@ export interface InboundSyncResult {
   balances: { changed: number; unchanged: number; skipped: SkippedBalance[] };
 }
 
-function snapshot(p: PersonRow, source: string) {
+function snapshot(p: PersonDto, source: string) {
   return {
     name: p.name,
     email: p.email,
@@ -87,7 +87,7 @@ function snapshot(p: PersonRow, source: string) {
   };
 }
 
-function userPayload(p: PersonRow): Unattributed<UserEventPayload> {
+function userPayload(p: PersonDto): Unattributed<UserEventPayload> {
   return {
     userId: p.id,
     email: p.email,
@@ -112,7 +112,7 @@ function sourceOf(input: InboundSyncInput): ChangeSource {
   return input.trigger.kind === "admin" ? through(input.trigger.actor.source, process) : bySystem(process);
 }
 
-async function recordUser(tx: Transaction, input: InboundSyncInput, type: string, before: PersonRow | null, after: PersonRow) {
+async function recordUser(tx: Transaction, input: InboundSyncInput, type: string, before: PersonDto | null, after: PersonDto) {
   const marker = `adapter:${input.adapterId}`;
   await recordChange(tx, {
     source: sourceOf(input),

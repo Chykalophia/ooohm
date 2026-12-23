@@ -1,32 +1,26 @@
 import "server-only";
-/** Level lookups for other modules' use cases (a leaf entry: no use case, so no cycles). */
-export { findLevel, listLevels } from "./infrastructure/drizzle-levels.repository";
+/** Cross-module organisation lookups and writes returning plain DTOs (a leaf entry: no use case, so no cycles). */
+export type { CompanyDto, LeaveTypeDto } from "./application/dto";
+export { findLevel, listLevels } from "./application/level-lookups";
 export {
   clearDepartmentsManagedBy,
+  findActiveLeaveType,
+  findCompany,
   findDepartment,
   findDepartmentLimits,
   findDepartmentManagerIds,
-  insertDepartment,
-  listDepartments,
-  listManagedDepartmentIds,
-} from "./infrastructure/drizzle-departments.repository";
-export {
-  companyFields,
-  type CompanyRow,
-  findCompany,
-  lockCompany,
-  shareLockCompany,
-  updateCompany,
-} from "./infrastructure/drizzle-companies.repository";
-export {
-  findActiveLeaveType,
   findLeaveType,
   findLeaveTypeByCode,
   findLeaveTypeForAdmin,
+  insertDepartment,
   insertLeaveType,
-  type LeaveTypeRow,
   listActiveLeaveTypesWithAllowance,
   listAllLeaveTypes,
+  listDepartments,
   listLeaveTypesWithAllowance,
+  listManagedDepartmentIds,
+  lockCompany,
+  shareLockCompany,
+  updateCompany,
   updateLeaveType,
-} from "./infrastructure/drizzle-leave-types.repository";
+} from "./application/read-model-queries";

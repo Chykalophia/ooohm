@@ -23,7 +23,7 @@ import type { TimeOffCompany } from "@/modules/import/domain/timeoff-source";
 import { todayInTimeZone, yearInTimeZone } from "@/lib/dates";
 import type { ServiceContext } from "@/server/context";
 import type { AuditEntry } from "@/modules/audit/read-model";
-import { type CompanyRow, insertDepartment, insertLeaveType, type LeaveTypeRow, listAllLeaveTypes, lockCompany, updateCompany, updateLeaveType } from "@/modules/organisation/read-model";
+import { type CompanyDto, insertDepartment, insertLeaveType, type LeaveTypeDto, listAllLeaveTypes, lockCompany, updateCompany, updateLeaveType } from "@/modules/organisation/read-model";
 import { insertMissingHolidays, listHolidaysInRange } from "@/modules/holidays";
 import {
   countCompanyLeaveRequests,
@@ -51,13 +51,13 @@ type TimeOffCompanyRecord = TimeOffCompany;
 
 /** The company the import writes into, and the accounts it already has. */
 export interface ImportTarget {
-  company: CompanyRow;
+  company: CompanyDto;
   created: boolean;
   accounts: ExistingAccount[];
 }
 
 /** An existing company, locked, that holds no TimeOff import yet. */
-async function lockExistingCompany(tx: Transaction, companyId: string): Promise<CompanyRow> {
+async function lockExistingCompany(tx: Transaction, companyId: string): Promise<CompanyDto> {
   const found = isUuid(companyId) ? await lockCompany(tx, companyId) : undefined;
   if (!found) {
     const known = (await listCompanyNames(tx)).map((c) => `${c.id} (${c.name})`).join(", ");
@@ -77,7 +77,7 @@ async function lockExistingCompany(tx: Transaction, companyId: string): Promise<
 }
 
 /** A new company, which only an empty deployment may have. */
-async function createTargetCompany(tx: Transaction, rawName: string, timeoffCompany: TimeOffCompanyRecord): Promise<CompanyRow> {
+async function createTargetCompany(tx: Transaction, rawName: string, timeoffCompany: TimeOffCompanyRecord): Promise<CompanyDto> {
   const name = oneLine(rawName);
   if (name.length === 0 || name.length > COMPANY_NAME_MAX_LENGTH) refuse(`Company names are 1 to ${COMPANY_NAME_MAX_LENGTH} characters.`);
   // v1 runs one company per deployment. Locked first; the seed takes the same lock
@@ -96,7 +96,7 @@ async function createTargetCompany(tx: Transaction, rawName: string, timeoffComp
 
 /** Finds or creates the target company, and refuses one that is not empty (without `force`). */
 export async function resolveTarget(tx: Transaction, input: TimeOffImportInput, timeoffCompany: TimeOffCompanyRecord): Promise<ImportTarget> {
-  let company: CompanyRow;
+  let company: CompanyDto;
   let created = false;
   if ("companyId" in input.target) {
     company = await lockExistingCompany(tx, input.target.companyId);
@@ -202,7 +202,7 @@ export async function saveCompanySettings(
   timezone: string,
   timeoffCompanyId: number,
   audit: AuditEntry[],
-): Promise<CompanyRow> {
+): Promise<CompanyDto> {
   let { company } = target;
   const settings = { name: company.name, timezone, workingDays: plan.company.workingDays, allowancePolicy: company.allowancePolicy };
   if (target.created || settings.timezone !== company.timezone || settings.workingDays.join() !== company.workingDays.join()) {
@@ -247,7 +247,7 @@ export async function importDepartments(
 /** What the leave types step did. */
 export interface ImportedLeaveTypes {
   typeIdOf: Map<string, string>;
-  poolRow: LeaveTypeRow | null;
+  poolRow: LeaveTypeDto | null;
   counts: { created: number; updated: number; archived: number };
 }
 
@@ -268,7 +268,7 @@ export async function importLeaveTypes(
   const usedTypeIds = new Set<string>();
   const takenCodes = new Set(existingTypes.map((t) => t.code));
   const typeIdOf = new Map<string, string>();
-  let poolRow: LeaveTypeRow | null = null;
+  let poolRow: LeaveTypeDto | null = null;
   const counts = { created: 0, updated: 0, archived: 0 };
   for (const t of plan.leaveTypes) {
     const settingsOf = {
@@ -280,7 +280,7 @@ export async function importLeaveTypes(
       sortOrder: t.sortOrder,
     };
     const match = existingTypes.find((e) => !usedTypeIds.has(e.id) && (e.code === t.key || e.name.trim().toLowerCase() === t.name.toLowerCase()));
-    let row: LeaveTypeRow;
+    let row: LeaveTypeDto;
     if (match) {
       usedTypeIds.add(match.id);
       row = await updateLeaveType(tx, companyId, match.id, { ...settingsOf, archivedAt: null });
@@ -307,7 +307,7 @@ async function retireOtherTypes(
   tx: Transaction,
   companyId: string,
   plan: ImportPlan,
-  unused: readonly LeaveTypeRow[],
+  unused: readonly LeaveTypeDto[],
   out: { audit: AuditEntry[]; warnings: ImportIssue[]; counts: { archived: number } },
 ): Promise<void> {
   const requestsByType = await countRequestsByLeaveType(tx, companyId);

@@ -57,10 +57,10 @@ import {
   listPeopleNames,
   listReportingLines,
   lockPerson,
-  type PeopleFilter,
-  type PersonRow,
   updatePerson as updatePersonRow,
 } from "@/modules/people/infrastructure/drizzle-users.repository";
+import type { LockedCompanyDto, PeopleFilter, PersonDto } from "@/modules/people/application/dto";
+import { toPersonDto } from "@/modules/people/application/queries";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { cancelScheduledScrubIn } from "@/modules/people/application/admin-people-deletion";
 import { type BalanceSummary, loadAllowanceDefaults, summarizeBalances } from "@/modules/balances";
@@ -97,7 +97,7 @@ export interface InviteInput extends PersonInput {
 }
 
 /** The audited view of a person. */
-export function personSnapshot(p: PersonRow) {
+export function personSnapshot(p: PersonDto) {
   return {
     name: p.name,
     email: p.email,
@@ -111,7 +111,7 @@ export function personSnapshot(p: PersonRow) {
 }
 
 /** The `user.*` event payload for a person, before attribution. */
-export function personPayload(p: PersonRow): Unattributed<UserEventPayload> {
+export function personPayload(p: PersonDto): Unattributed<UserEventPayload> {
   return {
     userId: p.id,
     email: p.email,
@@ -187,7 +187,7 @@ async function assertUnderInviteLimit(tx: Transaction, actor: Actor): Promise<vo
  * because the account it signs into must exist first. A failure (link or SMTP) is
  * logged as `invite_email_failed` with the person's id, never their address.
  */
-export function inviteEmail(ctx: ServiceContext, person: PersonRow, inviterName: string, companyName: string): Notification {
+export function inviteEmail(ctx: ServiceContext, person: PersonDto, inviterName: string, companyName: string): Notification {
   return {
     type: "invite",
     to: person.email,
@@ -196,11 +196,11 @@ export function inviteEmail(ctx: ServiceContext, person: PersonRow, inviterName:
 }
 
 /** Locks the company and checks the actor is still an active admin of it. */
-export async function beginAdminChange(tx: Transaction, actor: Actor) {
+export async function beginAdminChange(tx: Transaction, actor: Actor): Promise<LockedCompanyDto> {
   const company = await lockCompany(tx, actor.companyId);
   if (!company) throw new DomainError("no_company");
   await assertActiveAdmin(tx, actor);
-  return company;
+  return { id: company.id, name: company.name, timezone: company.timezone };
 }
 
 export async function inviterName(tx: Transaction, actor: Actor): Promise<string> {
@@ -299,7 +299,7 @@ export async function getPersonDetail(ctx: ServiceContext, actor: Actor, userId:
       return null;
     });
     return {
-      person,
+      person: toPersonDto(person),
       timezone: company.timezone,
       year: balanceYear,
       /** Allowances of years before this one are closed; see `firstEditableAllowanceYear`. */
@@ -325,11 +325,11 @@ export async function getPersonDetail(ctx: ServiceContext, actor: Actor, userId:
  *   {@link INVITE_LIMIT} invites in {@link INVITE_WINDOW_MINUTES} minutes). A failure rolls
  *   everything back first, and no email goes out.
  */
-export function invitePerson(ctx: ServiceContext, actor: Actor, input: InviteInput): Promise<ServiceResult<PersonRow>> {
+export function invitePerson(ctx: ServiceContext, actor: Actor, input: InviteInput): Promise<ServiceResult<PersonDto>> {
   return attempt(() => invite(ctx, actor, input));
 }
 
-async function invite(ctx: ServiceContext, actor: Actor, input: InviteInput): Promise<PersonRow> {
+async function invite(ctx: ServiceContext, actor: Actor, input: InviteInput): Promise<PersonDto> {
   assertCanAdminister(actor);
   const email = normalizeEmail(input.email);
   const fields = normalizePersonInput(input);
@@ -343,7 +343,7 @@ async function invite(ctx: ServiceContext, actor: Actor, input: InviteInput): Pr
       await assertLevel(tx, actor.companyId, fields.levelId);
       assertValidManager(null, fields.managerId, lineMap(await listReportingLines(tx, actor.companyId)));
 
-      const person = await insertPerson(tx, { id: ctx.ids.next(), companyId: actor.companyId, email, ...fields });
+      const person = toPersonDto(await insertPerson(tx, { id: ctx.ids.next(), companyId: actor.companyId, email, ...fields }));
       await recordAdminChange(tx, actor, {
         type: ADMIN_EVENT_TYPES.userCreated,
         entityType: "user",
@@ -372,17 +372,18 @@ async function invite(ctx: ServiceContext, actor: Actor, input: InviteInput): Pr
  * @returns `ok` with the person, or `err` with `forbidden` (not an admin, or the person is
  *   deactivated), `not_found`, or `rate_limited`.
  */
-export function resendInvite(ctx: ServiceContext, actor: Actor, userId: string): Promise<ServiceResult<PersonRow>> {
+export function resendInvite(ctx: ServiceContext, actor: Actor, userId: string): Promise<ServiceResult<PersonDto>> {
   return attempt(() => resend(ctx, actor, userId));
 }
 
-async function resend(ctx: ServiceContext, actor: Actor, userId: string): Promise<PersonRow> {
+async function resend(ctx: ServiceContext, actor: Actor, userId: string): Promise<PersonDto> {
   assertCanAdminister(actor);
   return commitThenNotify(ctx, actor.companyId, async (tx) => {
     const company = await beginAdminChange(tx, actor);
-    const person = await findPerson(tx, actor.companyId, userId);
-    if (!person) throw new DomainError("not_found");
-    if (!person.isActive) throw new DomainError("forbidden");
+    const personRow = await findPerson(tx, actor.companyId, userId);
+    if (!personRow) throw new DomainError("not_found");
+    if (!personRow.isActive) throw new DomainError("forbidden");
+    const person = toPersonDto(personRow);
     await assertUnderInviteLimit(tx, actor);
     await recordAdminChange(tx, actor, {
       type: ADMIN_EVENT_TYPES.userInviteResent,
@@ -399,13 +400,13 @@ async function resend(ctx: ServiceContext, actor: Actor, userId: string): Promis
 
 /** What an edit did. */
 export interface PersonUpdateResult {
-  person: PersonRow;
+  person: PersonDto;
   /** Pending requests that moved to another approver because of the edit. */
   requestsReassigned: number;
 }
 
 /** The checks an edit must pass before anything is written (department, level, manager and the last admin). */
-async function assertEditAllowed(tx: Transaction, actor: Actor, before: PersonRow, fields: ReturnType<typeof normalizePersonInput>): Promise<void> {
+async function assertEditAllowed(tx: Transaction, actor: Actor, before: PersonDto, fields: ReturnType<typeof normalizePersonInput>): Promise<void> {
   await assertDepartment(tx, actor.companyId, fields.departmentId);
   await assertLevel(tx, actor.companyId, fields.levelId);
   if (fields.managerId !== before.managerId) {
@@ -452,15 +453,16 @@ async function editPerson(ctx: ServiceContext, actor: Actor, userId: string, inp
   const fields = normalizePersonInput(input);
   return commitThenNotify(ctx, actor.companyId, async (tx) => {
     const company = await beginAdminChange(tx, actor);
-    const before = await lockPerson(tx, actor.companyId, userId);
-    if (!before) throw new DomainError("not_found");
+    const beforeRow = await lockPerson(tx, actor.companyId, userId);
+    if (!beforeRow) throw new DomainError("not_found");
+    const before = toPersonDto(beforeRow);
     await assertEditAllowed(tx, actor, before, fields);
 
     const changed = (Object.keys(fields) as (keyof typeof fields)[]).filter((k) => fields[k] !== before[k]);
     if (changed.length === 0) return { result: { person: before, requestsReassigned: 0 }, notify: [] };
     const placed = before.departmentId !== fields.departmentId || (fields.levelId !== undefined && before.levelId !== fields.levelId);
     const defaultsBefore = placed ? await loadAllowanceDefaults(tx, actor.companyId, [before.id]) : null;
-    const after = await updatePersonRow(tx, actor.companyId, before.id, fields);
+    const after = toPersonDto(await updatePersonRow(tx, actor.companyId, before.id, fields));
     if (defaultsBefore) {
       await followDefaults(tx, actor, {
         userIds: [after.id],
@@ -494,7 +496,7 @@ async function editPerson(ctx: ServiceContext, actor: Actor, userId: string, inp
 
 /** What a deactivation did besides flipping the flag. */
 export interface DeactivationResult {
-  person: PersonRow;
+  person: PersonDto;
   sessionsRevoked: number;
   feedsRevoked: number;
   /** Pending requests that were waiting on this person and now wait on someone else. */
@@ -536,8 +538,9 @@ async function deactivate(ctx: ServiceContext, actor: Actor, userId: string): Pr
   assertNotSelfDeactivation(actor.id, userId);
   return commitThenNotify(ctx, actor.companyId, async (tx) => {
     await beginAdminChange(tx, actor);
-    const before = await lockPerson(tx, actor.companyId, userId);
-    if (!before) throw new DomainError("not_found");
+    const beforeRow = await lockPerson(tx, actor.companyId, userId);
+    if (!beforeRow) throw new DomainError("not_found");
+    const before = toPersonDto(beforeRow);
     const credentials = async () => ({
       liveApiKeysCreated: await countLiveApiKeys(tx, actor.companyId, before.id),
       liveWebhookEndpointsCreated: await countLiveEndpoints(tx, actor.companyId, before.id),
@@ -552,7 +555,7 @@ async function deactivate(ctx: ServiceContext, actor: Actor, userId: string): Pr
     );
 
     const now = ctx.now();
-    const after = await updatePersonRow(tx, actor.companyId, before.id, { isActive: false });
+    const after = toPersonDto(await updatePersonRow(tx, actor.companyId, before.id, { isActive: false }));
     const sessionsRevoked = await deleteSessionsOf(tx, before.id);
     const feedsRevoked = await revokeFeedsOnDeactivation(tx, actor.companyId, before.id, actor.source, now);
     const { reassigned, notify } = await rerouteApprovals(ctx, tx, actor, await listPendingAssignedTo(tx, actor.companyId, before.id));
@@ -583,20 +586,21 @@ async function deactivate(ctx: ServiceContext, actor: Actor, userId: string): Pr
  *
  * @returns `ok` with the person, or `err` with `forbidden` or `not_found`.
  */
-export function reactivatePerson(ctx: ServiceContext, actor: Actor, userId: string): Promise<ServiceResult<PersonRow>> {
+export function reactivatePerson(ctx: ServiceContext, actor: Actor, userId: string): Promise<ServiceResult<PersonDto>> {
   return attempt(() => reactivate(ctx, actor, userId));
 }
 
-async function reactivate(ctx: ServiceContext, actor: Actor, userId: string): Promise<PersonRow> {
+async function reactivate(ctx: ServiceContext, actor: Actor, userId: string): Promise<PersonDto> {
   assertCanAdminister(actor);
   return commitThenNotify(ctx, actor.companyId, async (tx) => {
     await beginAdminChange(tx, actor);
-    const before = await lockPerson(tx, actor.companyId, userId);
-    if (!before) throw new DomainError("not_found");
+    const beforeRow = await lockPerson(tx, actor.companyId, userId);
+    if (!beforeRow) throw new DomainError("not_found");
+    const before = toPersonDto(beforeRow);
     if (before.isActive) return { result: before, notify: [] };
     // Only a deactivated person can wait for a scrub, so coming back cancels it (audited).
     await cancelScheduledScrubIn(tx, actor, before);
-    const after = await updatePersonRow(tx, actor.companyId, before.id, { isActive: true });
+    const after = toPersonDto(await updatePersonRow(tx, actor.companyId, before.id, { isActive: true }));
     await recordAdminChange(tx, actor, {
       type: ADMIN_EVENT_TYPES.userReactivated,
       entityType: "user",

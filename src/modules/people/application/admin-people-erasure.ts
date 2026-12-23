@@ -30,7 +30,7 @@ import {
   withdrawPendingRequestsOf,
   writeTombstone,
 } from "@/modules/people/infrastructure/drizzle-person-deletion.repository";
-import type { PersonRow } from "@/modules/people/infrastructure/drizzle-users.repository";
+import type { PersonDto } from "@/modules/people/application/dto";
 import { redactStoredMentions } from "./admin-people-redaction";
 
 /** What one delete did, as its audit row records it (`after.counts`). Counts only: never a name or email. */
@@ -61,7 +61,7 @@ export interface DeletionCountsDone {
  * `formerNamesSetByOthers`); and whether their current name is their own choice (see
  * `currentNameIsOwnChoice`). Read inside `tx` before a scrub removes those audit rows.
  */
-async function nameHistoryOf(tx: Transaction, companyId: string, person: PersonRow) {
+async function nameHistoryOf(tx: Transaction, companyId: string, person: PersonDto) {
   const rows = await listAccountAudit(tx, companyId, person.id);
   return { formerNames: formerNamesSetByOthers(rows, person), currentNameIsOwnChoice: currentNameIsOwnChoice(rows, person, person.name) };
 }
@@ -69,7 +69,7 @@ async function nameHistoryOf(tx: Transaction, companyId: string, person: PersonR
 /** A department manager is kept through deactivation (approvals skip them), but a
  * tombstone managing a department would still be named on it, so it is cleared here.
  * Nobody is re-routed: an inactive manager already approves nothing. */
-async function clearManagedDepartments(tx: Transaction, companyId: string, person: PersonRow, source: ChangeSource): Promise<void> {
+async function clearManagedDepartments(tx: Transaction, companyId: string, person: PersonDto, source: ChangeSource): Promise<void> {
   for (const department of await clearDepartmentsManagedBy(tx, companyId, person.id)) {
     await recordChange(tx, {
       source,
@@ -92,7 +92,7 @@ async function clearManagedDepartments(tx: Transaction, companyId: string, perso
 }
 
 /** What a delete removes besides the sign-in, and what it needs to redact the rest. */
-async function removeRecords(tx: Transaction, companyId: string, person: PersonRow, mode: DeletionMode, now: Date) {
+async function removeRecords(tx: Transaction, companyId: string, person: PersonDto, mode: DeletionMode, now: Date) {
   let leaveRequestsDeleted = 0;
   let allowancesDeleted = 0;
   let auditEntriesDeleted = 0;
@@ -125,7 +125,7 @@ async function removeRecords(tx: Transaction, companyId: string, person: PersonR
  */
 export async function executeDeletion(
   tx: Transaction,
-  input: { companyId: string; person: PersonRow; mode: DeletionMode; source: ChangeSource; now: Date },
+  input: { companyId: string; person: PersonDto; mode: DeletionMode; source: ChangeSource; now: Date },
 ): Promise<{ tombstoneName: string; counts: DeletionCountsDone }> {
   const { companyId, person, mode, source, now } = input;
   const signIn = await deleteSignInOf(tx, person);

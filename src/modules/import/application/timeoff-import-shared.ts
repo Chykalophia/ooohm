@@ -11,7 +11,7 @@ import type { TimeOffYearBalance } from "@/modules/import/domain/timeoff-balance
 import type { ImportIssue } from "@/modules/import/domain/timeoff-mapping";
 import type { TimeOffSnapshot } from "@/modules/import/domain/timeoff-source";
 import type { AuditEntry } from "@/modules/audit/read-model";
-import type { CompanyRow, LeaveTypeRow } from "@/modules/organisation/read-model";
+import type { CompanyDto, LeaveTypeDto } from "@/modules/organisation/read-model";
 import { type ExistingAccount, findAccountsByEmail } from "@/modules/import/infrastructure/drizzle-imports.repository";
 
 /** `audit_log.after.source` and `import_runs.source` of this importer. */
@@ -135,7 +135,7 @@ export function actorEmailOf(raw: string): string {
  *
  * @throws DomainError `import_refused` unless that email is an active admin of `company`.
  */
-export async function importActorSource(tx: Transaction, company: CompanyRow, actorEmail: string): Promise<UserChangeSource> {
+export async function importActorSource(tx: Transaction, company: CompanyDto, actorEmail: string): Promise<UserChangeSource> {
   const email = actorEmailOf(actorEmail);
   const [account] = await findAccountsByEmail(tx, [email]);
   if (!account || account.companyId !== company.id) {
@@ -150,7 +150,7 @@ export async function importActorSource(tx: Transaction, company: CompanyRow, ac
   return byUser(account.id, CHANGE_PROCESSES.timeoffImport);
 }
 
-export function leaveTypeSnapshot(t: LeaveTypeRow) {
+export function leaveTypeSnapshot(t: LeaveTypeDto) {
   return {
     code: t.code,
     name: t.name,

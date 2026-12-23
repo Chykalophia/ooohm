@@ -9,3 +9,18 @@ export interface AllowanceRuleDto {
   levelId: string | null;
   days: number;
 }
+
+/** Which balances to read: people, years and optionally leave types. */
+export interface BalanceScopeDto {
+  userIds: readonly string[];
+  years: readonly number[];
+  /** Limit to these leave types; all types when omitted. */
+  leaveTypeIds?: readonly string[] | undefined;
+}
+
+/** Key identifying a person's allowance for one leave type and year. */
+export interface AllowanceLookupDto {
+  userId: string;
+  leaveTypeId: string;
+  year: number;
+}

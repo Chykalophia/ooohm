@@ -43,7 +43,7 @@ import {
 import { personLabel } from "@/modules/people/domain/person";
 import { log } from "@/lib/log";
 import type { ServiceContext } from "@/server/context";
-import { type CompanyRow, findCompany, lockCompany } from "@/modules/organisation/read-model";
+import { findCompany, lockCompany } from "@/modules/organisation/read-model";
 import {
   clearScrubSchedule,
   countDeletionFacts,
@@ -54,7 +54,9 @@ import {
   listReportsOf,
   scheduleScrub,
 } from "@/modules/people/infrastructure/drizzle-person-deletion.repository";
-import { findPerson, listActiveAdmins, lockPerson, type PersonRow } from "@/modules/people/infrastructure/drizzle-users.repository";
+import { findPerson, listActiveAdmins, lockPerson } from "@/modules/people/infrastructure/drizzle-users.repository";
+import type { PersonDto } from "@/modules/people/application/dto";
+import { toPersonDto } from "@/modules/people/application/queries";
 import { assertActiveAdmin, recordAdminChange } from "@/modules/audit/recording";
 import { inTransaction } from "@/modules/notifications";
 import { type DeletionCountsDone, executeDeletion } from "./admin-people-erasure";
@@ -72,7 +74,7 @@ const SCRUB_CHECKS_PER_RUN = 500;
 
 /** What the delete confirmation shows: what blocks it, or what each mode would remove. */
 export interface DeletionPreview {
-  person: PersonRow;
+  person: PersonDto;
   /** What the admin types to confirm: the name as shown (the email when it is blank). */
   confirmName: string;
   blockers: DeletionBlockers;
@@ -89,7 +91,7 @@ export interface DeletionPreview {
 }
 
 /** The facts behind the rules, read inside the caller's transaction (or on the pool for a preview). */
-async function loadFacts(ex: Executor, companyId: string, person: PersonRow) {
+async function loadFacts(ex: Executor, companyId: string, person: PersonDto) {
   const [reports, pendingApprovals, admins] = await Promise.all([
     listReportsOf(ex, companyId, person.id),
     countPendingAssignedTo(ex, companyId, person.id),
@@ -114,9 +116,10 @@ async function loadFacts(ex: Executor, companyId: string, person: PersonRow) {
 export async function getDeletionPreview(ctx: ServiceContext, actor: Actor, userId: string): Promise<DeletionPreview> {
   return withCompany(ctx, actor.companyId, async (ctx) => {
     assertCanAdminister(actor);
-    const [person, company] = await Promise.all([findPerson(ctx.db, actor.companyId, userId), findCompany(ctx.db, actor.companyId)]);
-    if (!person) throw new DomainError("not_found");
+    const [personRow, company] = await Promise.all([findPerson(ctx.db, actor.companyId, userId), findCompany(ctx.db, actor.companyId)]);
+    if (!personRow) throw new DomainError("not_found");
     if (!company) throw new DomainError("no_company");
+    const person = toPersonDto(personRow);
     const [facts, counts] = await Promise.all([loadFacts(ctx.db, actor.companyId, person), countDeletionFacts(ctx.db, actor.companyId, person.id)]);
     const blockers = deletionBlockers(facts);
     return {
@@ -155,11 +158,11 @@ function erasureContext(ctx: ServiceContext): ServiceContext {
 }
 
 /** Locks the company and checks the actor is still an active admin of it. */
-async function beginAdminChange(tx: Transaction, actor: Actor): Promise<CompanyRow> {
+async function beginAdminChange(tx: Transaction, actor: Actor): Promise<{ deletionGrace: boolean }> {
   const company = await lockCompany(tx, actor.companyId);
   if (!company) throw new DomainError("no_company");
   await assertActiveAdmin(tx, actor);
-  return company;
+  return { deletionGrace: company.deletionGrace };
 }
 
 /**
@@ -195,8 +198,9 @@ async function deleteOrSchedule(
   if (!isDeletionMode(mode)) throw new DomainError("invalid_input", "Unknown delete mode.");
   return inTransaction(erasureContext(ctx), actor.companyId, async (tx): Promise<DeletionOutcome> => {
     const company = await beginAdminChange(tx, actor);
-    const person = await lockPerson(tx, actor.companyId, userId);
-    if (!person) throw new DomainError("not_found");
+    const personRow = await lockPerson(tx, actor.companyId, userId);
+    if (!personRow) throw new DomainError("not_found");
+    const person = toPersonDto(personRow);
     assertConfirmed(input.confirmName, person);
     assertDeletable(await loadFacts(tx, actor.companyId, person));
     const now = ctx.now();
@@ -228,7 +232,7 @@ async function deleteOrSchedule(
  * Clears a scheduled scrub inside `tx` and records it (`user.deletion_cancelled`). The
  * caller holds the company and member locks. @returns Whether one was scheduled.
  */
-export async function cancelScheduledScrubIn(tx: Transaction, actor: Actor, person: PersonRow): Promise<boolean> {
+export async function cancelScheduledScrubIn(tx: Transaction, actor: Actor, person: PersonDto): Promise<boolean> {
   if (!person.scrubScheduledAt) return false;
   if (!(await clearScrubSchedule(tx, actor.companyId, person.id))) return false;
   const scheduledFor = person.scrubScheduledAt.toISOString();
@@ -260,9 +264,9 @@ async function cancelScheduled(ctx: ServiceContext, actor: Actor, userId: string
   assertCanAdminister(actor);
   return inTransaction(ctx, actor.companyId, async (tx) => {
     await beginAdminChange(tx, actor);
-    const person = await lockPerson(tx, actor.companyId, userId);
-    if (!person) throw new DomainError("not_found");
-    return cancelScheduledScrubIn(tx, actor, person);
+    const personRow = await lockPerson(tx, actor.companyId, userId);
+    if (!personRow) throw new DomainError("not_found");
+    return cancelScheduledScrubIn(tx, actor, toPersonDto(personRow));
   });
 }
 
@@ -314,8 +318,9 @@ async function runOneDueScrub(ctx: ServiceContext, id: string, companyId: string
   try {
     const outcome = await inTransaction(erasureContext(ctx), companyId, async (tx): Promise<DueScrubOutcome> => {
       if (!(await lockCompany(tx, companyId))) return "gone";
-      const person = await lockPerson(tx, companyId, id);
-      if (!person?.scrubScheduledAt || person.scrubScheduledAt.getTime() > now.getTime()) return "gone";
+      const personRow = await lockPerson(tx, companyId, id);
+      if (!personRow?.scrubScheduledAt || personRow.scrubScheduledAt.getTime() > now.getTime()) return "gone";
+      const person = toPersonDto(personRow);
       const facts = await loadFacts(tx, companyId, person);
       if (isBlocked(deletionBlockers(facts))) return "blocked";
       const request = await findScrubRequest(tx, companyId, person.id);
